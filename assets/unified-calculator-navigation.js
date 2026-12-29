@@ -111,6 +111,36 @@ window.NICCalculators=Object.freeze({
  get(id){return calculators.find(item=>item.id===id)||null;}
 });
 let active=null,financeHost=null,bypass=false;
+const scrollTargetKey='nic_route_scroll_target_v2';
+let scrollRequest=0;
+function calculatorStart(key){
+ const selector={budget:'#budgetHouseholdSection',own:'#dealCalculatorContent > .card',flip:'#dealCalculatorContent > .card',rent:'#rentSection > .card',finance:'#nicFinanceModule .card'}[key];
+ return selector?Array.from(document.querySelectorAll(selector)).find(el=>el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden'):null;
+}
+function scrollDestination(key){
+ const request=++scrollRequest;
+ const apply=()=>{
+  if(request!==scrollRequest)return;
+  const target=calculatorStart(key);
+  const bar=document.querySelector('.app > #nicBrandBar');
+  const sticky=bar&&['sticky','fixed'].includes(getComputedStyle(bar).position);
+  const offset=sticky?bar.getBoundingClientRect().height+8:8;
+  const top=target?Math.max(0,window.scrollY+target.getBoundingClientRect().top-offset):0;
+  window.scrollTo({top,left:0,behavior:'instant'});
+ };
+ apply();requestAnimationFrame(()=>{if(request===scrollRequest)requestAnimationFrame(apply);});
+}
+function rememberDestination(key){try{sessionStorage.setItem(scrollTargetKey,JSON.stringify({key,at:Date.now()}));}catch(_){}}
+function takeDestination(){try{const value=JSON.parse(sessionStorage.getItem(scrollTargetKey)||'null');sessionStorage.removeItem(scrollTargetKey);return value&&Date.now()-value.at<30000?value.key:null;}catch(_){return null;}}
+const incomingDestination=takeDestination();
+if('scrollRestoration' in history)history.scrollRestoration='manual';
+document.addEventListener('click',event=>{
+ if(event.defaultPrevented||event.button||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+ const link=event.target.closest('a[href]');if(!link||link.download||(link.target&&link.target!=='_self'))return;
+ const url=new URL(link.href,location.href),key=routeKey(url.pathname);
+ if(url.origin===location.origin&&!url.hash&&calculators.some(item=>item.id===key))rememberDestination(key);
+},true);
+
 function select(key,push=false){
  if(key!=='settlement')window.NICExplanations.show(key);
 
@@ -118,15 +148,15 @@ function select(key,push=false){
   const previousURL=location.href;
   if(push)pushRoute(key,previousURL);
   if(key==='home'){document.body.classList.remove('nic-content-active','nic-standard-header-page');document.documentElement.dataset.nicPage='website';initWelcome();setPage('home');}else showContent(key);
-  if(push)window.scrollTo({top:0,left:0,behavior:'instant'});
+  if(push)scrollDestination(key);
   return;
  }
  if(!calculators.some(item=>item.id===key))throw new Error('Unknown calculator: '+key);
- if(active===key&&!(key==='finance'&&(!financeHost||!financeHost.isConnected)))return;
+ if(active===key&&!(key==='finance'&&(!financeHost||!financeHost.isConnected))){if(push)scrollDestination(key);return;}
  document.body.classList.remove('nic-home-active','nic-content-active','nic-standard-header-page');
  document.documentElement.dataset.nicPage=key;
  const menu=document.querySelector('.deal-type-card');if(!menu)return;
- const y=scrollY,previousURL=location.href;
+ const previousURL=location.href;
  if(key==='finance'&&(!financeHost||!financeHost.isConnected)){
   const host=document.createElement('div');host.id='nicFinanceModule';host.hidden=true;(calculatorMenuAnchor||menu).after(host);
   financeHost=createFinance(host);
@@ -150,7 +180,7 @@ function select(key,push=false){
  try{localStorage.setItem('nic_last_calculator_v1',key);}catch(_){}
  setPage(key);
  window.NICSettings?.syncCalculatorMenu(key);
- window.scrollTo({top:y,left:0,behavior:'instant'});
+ if(push){takeDestination();scrollDestination(key);}
 }
 document.addEventListener('click',event=>{
  const tile=event.target.closest('[data-home-settlement]');
@@ -207,7 +237,7 @@ document.addEventListener('click',event=>{
   event.preventDefault();event.stopImmediatePropagation();financeHost.querySelector('[data-finance-id="'+id+'"]').click();
  }
 },true);
-window.addEventListener('popstate',()=>{const key=routeKey(location.pathname);if(key)select(key);});
+window.addEventListener('popstate',()=>{const key=routeKey(location.pathname);if(key){select(key);scrollDestination(key);}});
 function createSiteNavigation(){
  const links=[['/nebenkostenabrechnung/','Mieterabrechnung'],['/preise/','Preise'],['/warum-immocheck/','Warum ImmoCheck?']];
  const header=document.querySelector('.nic-brand-bar')||document.querySelector('.brand-logo-wrap')?.closest('header')||document.querySelector('header');
@@ -460,7 +490,7 @@ function initResponsiveCalculatorMenu(){
    // Standalone information shells do not contain calculator forms.
    // Load the full calculator document rather than switching an empty shell.
    const route=Object.keys(routes).find(path=>routes[path]===picker.value);
-   if(route)location.assign(routeHref(route));
+   if(route){rememberDestination(picker.value);location.assign(routeHref(route));}
   }else select(picker.value,true);
  });
  function refreshNavigationVisibility(){
@@ -606,7 +636,7 @@ window.addEventListener('DOMContentLoaded',()=>{
   const key=routeKey(location.pathname)||(
    document.documentElement.dataset.nicPage==='finance'?'finance':null
   );
-  if(key==='finance'){startDirectFinanceWhenMenuExists();return;}
+  if(key==='finance'){startDirectFinanceWhenMenuExists();if(incomingDestination===key)scrollDestination(key);return;}
   initResponsiveCalculatorMenu();
   if(key){
    if(key===active){
@@ -614,6 +644,7 @@ window.addEventListener('DOMContentLoaded',()=>{
     window.NICHeader?.refresh();
     window.NICSettings?.syncCalculatorMenu(key);
    }else select(key);
+   if(incomingDestination===key)scrollDestination(key);
   }
  }
  // Start the finance route immediately when its shared calculator menu appears;
@@ -631,5 +662,5 @@ window.addEventListener('DOMContentLoaded',()=>{
 });
 window.NICContent={refresh(){if(document.body.classList.contains('nic-content-active')&&contentRoutes[active])showContent(active,true);}};
 window.NICHome={refresh(){if(document.body.classList.contains('nic-home-active'))initWelcome();}};
-window.NICCalculatorNavigation={select,restore(){}};
+window.NICCalculatorNavigation={select,scrollDestination,restore(){}};
 })();
