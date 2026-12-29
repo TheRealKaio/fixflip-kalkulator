@@ -267,3 +267,24 @@
 @media (max-width:480px) {
  .ic-home-editorial .ic-steps { grid-template-columns: minmax(0,1fr); }
 }
+
+/* White/green inverse navigation on phones only. Tablet, desktop, the
+   primary settlement action and ordinary calculator buttons stay unchanged. */
+@media (max-width:700px), (max-width:1023px) and (max-height:500px) and (orientation:landscape) {
+ body:not(.nic-embed) .ic-home-editorial > section:not(:nth-of-type(4)) .ic-home-links > a.ic-cta:is(:link,:visited,:hover,:active,:focus) {
+  background:#fff; color:var(--nic-green-bg,#075c55);
+  border:1px solid var(--nic-green-bg,#075c55)!important;
+  border-radius:var(--nic-menu-radius,16px);
+  padding-inline:12px!important; text-align:center;
+ }
+ .ic-home-editorial > section:not(:nth-of-type(4)) .ic-home-links > a.ic-cta:has(>span:last-child) {
+  display:grid; grid-template-columns:1.15em minmax(0,1fr) 1.15em;
+  align-items:center; gap:4px;
+ }
+ .ic-home-editorial > section:not(:nth-of-type(4)) .ic-home-links > a.ic-cta:has(>span:last-child)::before {
+  content:""; display:block;
+ }
+ .ic-home-editorial > section:not(:nth-of-type(4)) .ic-home-links > a.ic-cta > span:last-child {
+  justify-self:end; color:inherit; white-space:nowrap;
+ }
+}

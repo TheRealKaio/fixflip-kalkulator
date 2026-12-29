@@ -210,12 +210,20 @@ const path=require('node:path');
  await page.setViewportSize({width:390,height:844});
  await costToggle.click({position:{x:14,y:10}});
  assert.equal(await costToggle.getAttribute('aria-expanded'),'false');
- await page.evaluate(()=>{window.NICSettings={
-  contentPageDefaults:{hausgeld:{title:'Test-Hilfe',boxTitle:'Kosten',description:'Test'}},
-  contentFragment:()=>document.createTextNode('Test'),
- };});
+ await page.evaluate(()=>{
+  document.documentElement.style.setProperty('--nic-section-title-size','23px');
+  document.documentElement.style.setProperty('--nic-section-title-color','#172033');
+  window.NICSettings={
+   contentPageDefaults:{hausgeld:{title:'Test-Hilfe',boxTitle:'Kosten',description:'Test'}},
+   contentFragment:()=>{const fragment=document.createDocumentFragment(),title=document.createElement('h3');title.textContent='Testabschnitt';fragment.append(title,document.createTextNode('Test'));return fragment;},
+  };
+ });
  await help.click();
  await page.getByRole('heading',{name:'Test-Hilfe',exact:true}).waitFor();
+ const guideHeadings=await page.locator('.hausgeld-guide :is(h1,h2,h3)').evaluateAll(headings=>headings.map(el=>{const c=getComputedStyle(el);return {size:c.fontSize,color:c.color,align:c.textAlign};}));
+ assert.equal(guideHeadings.length,3);
+ assert(guideHeadings.every(c=>c.size==='23px'&&c.color==='rgb(23, 32, 51)'&&c.align==='center'),'Hausgeld text uses the shared site title standard inside Shadow DOM: '+JSON.stringify(guideHeadings));
+
  assert.equal(new URL(page.url()).searchParams.get('info'),'umlagefaehigkeit-hausgeld');
  await page.locator('.hausgeld-guide').getByRole('link',{name:'Zurück',exact:true}).click();
  await help.waitFor();

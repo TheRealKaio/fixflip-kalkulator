@@ -17375,12 +17375,19 @@ ${form.elements.fromName.value}`;
       .hausgeld-link{color:var(--nic-green);text-decoration:underline;text-underline-offset:.18em;cursor:pointer}
       .hausgeld-link:hover{text-decoration-thickness:2px}
       .hausgeld-guide{box-sizing:border-box;width:100%;min-width:0;padding:24px 8px;line-height:1.55;hyphens:auto;-webkit-hyphens:auto;overflow-wrap:anywhere}
-      .hausgeld-title{display:flex;align-items:baseline;justify-content:space-between;gap:12px 24px;margin-bottom:20px}
-      .hausgeld-title a{white-space:nowrap;font-weight:650}
-      .hausgeld-title h1{margin:0;font-size:var(--nic-h1-font-size,28px);line-height:1.25}
+      .hausgeld-title{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:20px}
+      .hausgeld-title a{grid-row:1;justify-self:end;white-space:nowrap;font-weight:650}
+      .hausgeld-title h1{grid-row:2;margin:0}
       .hausgeld-guide article.card{padding:clamp(16px,2.4vw,32px);width:100%;box-sizing:border-box}
-      .hausgeld-guide article h2,.hausgeld-guide article h3{line-height:1.35;margin:26px 0 12px}
-      .hausgeld-guide article h2:first-child,.hausgeld-guide article h3:first-child{margin-top:0}
+      /* Shared site heading tokens cross the Shadow DOM; don't style the wizard's headings. */
+      .hausgeld-guide :is(.hausgeld-title > h1,article h1,article h2,article h3,article h4){
+       font-size:var(--nic-section-title-size,var(--nic-h2-font-size,18px))!important;
+       color:var(--nic-section-title-color,var(--nic-ink,#172033))!important;
+       line-height:var(--nic-section-title-line,1.3)!important;font-weight:var(--nic-section-title-weight,700);
+       letter-spacing:normal;text-align:var(--nic-section-title-align,center)!important;
+      }
+      .hausgeld-guide article :is(h1,h2,h3,h4){margin:26px 0 12px}
+      .hausgeld-guide article :is(h1,h2,h3,h4):first-child{margin-top:0}
       .hausgeld-guide article p{margin:0 0 14px}
       .hausgeld-guide article :last-child{margin-bottom:0}
       .hausgeld-guide ul{padding-inline-start:1.3em;margin:10px 0}
@@ -17394,8 +17401,7 @@ ${form.elements.fromName.value}`;
       .hausgeld-guide img{max-width:100%;height:auto}
       @media(max-width:700px),(orientation:portrait) and (max-width:900px){
        .hausgeld-guide{padding:16px 0}
-       .hausgeld-title{flex-direction:column-reverse;gap:12px;padding-inline:4px}
-       .hausgeld-title a{align-self:flex-end}
+       .hausgeld-title{padding-inline:4px}
        .hausgeld-guide .nic-content-columns{grid-template-columns:minmax(0,1fr)}
        .hausgeld-guide article.card{padding:16px 12px}
        .hausgeld-guide select,.hausgeld-guide summary{box-sizing:border-box;width:100%;max-width:100%}

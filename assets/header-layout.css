@@ -4,6 +4,8 @@
   white-space:normal;word-break:normal;overflow-wrap:break-word;
   -webkit-hyphens:auto;hyphens:auto;hyphenate-limit-chars:6 3 3;
 }
+/* Only the public page heading, including legal notices; not descriptions or admin views. */
+body:not(.nic-admin):not(.nic-admin-open):not(.nic-embed) .hero>#heroTitle{text-align:center}
 .hero>p,.card>.sub,.section-summary-subtitle{
   display:block;width:100%;max-width:none!important;min-width:0;
   text-align:justify;text-align-last:left;hyphens:auto;overflow-wrap:break-word;
