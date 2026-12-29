@@ -23,7 +23,7 @@ async function verify(browser,engine,viewport,slug,mode){
   const area=panel.locator('[data-area-key="bathArea"]'),row=panel.locator('.trade-row-fixed:has([data-area-key="bathArea"])'),amount=row.locator(rent?'.rent-trade-amount':'.trade-amount');
   await page.goto(origin+'/'+slug+'/');
   await page.waitForFunction(()=>window.NICSettings?.current);
-  const consent=page.locator('#nicConsentDialog[open]');if(await consent.isVisible())await consent.getByRole('button',{name:'Ablehnen',exact:true}).click();
+  const consent=page.locator('#nicConsentDialog[open]');await consent.waitFor({state:'visible'});await consent.getByRole('button',{name:'Ablehnen',exact:true}).click();await consent.waitFor({state:'hidden'});
   await button.click();await area.waitFor({state:'visible'});
   assert.equal(await panel.locator('.trade-area-input input').count(),4,'All four area trades');
   assert.equal(await area.inputValue(),'');
@@ -47,7 +47,7 @@ async function verify(browser,engine,viewport,slug,mode){
   await area.press('Tab');
   await page.reload();
   await page.waitForFunction(()=>window.NICSettings?.current);
-  if(await consent.isVisible())await consent.getByRole('button',{name:'Ablehnen',exact:true}).click();
+  await page.waitForFunction(()=>window.NICAnalytics?.readConsent()==='denied');await consent.waitFor({state:'hidden'});
   if(!await area.isVisible())await button.click();
   await area.waitFor({state:'visible'});
   assert.equal(await area.inputValue(),'5');assert.equal(await asNumber(await amount.inputValue()),7500);assert.equal(await asNumber(await total.inputValue()),baseline+7500);
