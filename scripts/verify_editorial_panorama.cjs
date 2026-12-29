@@ -16,10 +16,13 @@ const media=[
 const settings=JSON.parse(fs.readFileSync('assets/site-settings.json','utf8'));
 settings.mediaLibrary=Object.fromEntries(media.map(([id])=>[id,{id,name:id+'.png',type:'image'}]));
 function content(first,last,home){
- return '<div class="ic-landing'+(home?' ic-home-editorial':'')+'">'+media.slice(first,last).map(([id],i)=>'<section class="ic-split"><img class="ic-media'+(id.startsWith('11111111')?' ic-focus-lower':'')+'" src="{{media.'+id+'}}" alt="Synthetisches Testbild"><div><h2>Abschnitt '+i+'</h2><p>Testinhalt.</p></div></section>').join('')+'</div>';
+ return '<div class="ic-landing'+(home?' ic-home-editorial':'')+'">'+media.slice(first,last).map(([id],i)=>'<section class="ic-split'+(!home&&i<3?' ic-panel':'')+(home?' ic-editorial-line':'')+'"><img class="ic-media'+(id.startsWith('11111111')?' ic-focus-lower':'')+'" src="{{media.'+id+'}}" alt="Synthetisches Testbild"><div><h2>Abschnitt '+i+'</h2><p>Testinhalt mit Betriebskostenabrechnung.</p><a class="ic-cta" href="/budget/">Budget berechnen</a></div></section>').join('')+'</div>';
 }
 Object.assign(settings.content.welcome,{description:content(0,3,true),mobileReadMore:false});
 Object.assign(settings.content.settlement,{description:content(3,8,false),mobileReadMore:false});
+for(const key of ['why','about','contact','prices','budget','own','rent','flip','finance']){
+ Object.assign(settings.content[key],{description:'<p>Eine verständliche Betriebskostenabrechnung mit unterschiedlichen Finanzierungsvarianten.</p>',mobileReadMore:false});
+}
 const fixturePng=fs.readFileSync('_site/apple-touch-icon.png'); // existing square raster fixture, no real customer media
 (async()=>{
  for(const engine of [chromium,webkit]){
@@ -51,26 +54,48 @@ const fixturePng=fs.readFileSync('_site/apple-touch-icon.png'); // existing squa
      await images.nth(i).scrollIntoViewIfNeeded();
      await page.waitForFunction(id=>[...document.querySelectorAll('.ic-landing img.ic-media')].some(el=>el.dataset.nicMediaId===id&&el.naturalWidth===180),expected[i][0]);
     }
-    for(const [width,height,panorama] of [[667,375,true],[844,390,true],[932,430,true],[390,844,false],[1024,768,false],[1440,900,false]]){
+    for(const [width,height,panorama] of [[667,375,true],[844,390,true],[932,430,true],[320,844,false],[390,844,false],[768,1024,false],[1024,768,false],[1440,900,false]]){
      await page.setViewportSize({width,height});
      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
      const measured=await images.evaluateAll(nodes=>nodes.map(e=>{
       const s=getComputedStyle(e),b=e.getBoundingClientRect(),p=e.parentElement.getBoundingClientRect();
-      return {id:e.dataset.nicMediaId,ratio:b.width/b.height,width:b.width,parentWidth:p.width,position:s.objectPosition,fit:s.objectFit};
+      const panel=e.parentElement,css=getComputedStyle(panel),scale=p.width/panel.offsetWidth,t=panel.querySelector('div').getBoundingClientRect(),a=panel.querySelector('a.ic-cta').getBoundingClientRect(),text=panel.querySelector('p'),ts=getComputedStyle(text);
+      return {id:e.dataset.nicMediaId,ratio:b.width/b.height,width:b.width,parentWidth:p.width,position:s.objectPosition,fit:s.objectFit,
+       scale,pad:parseFloat(css.paddingLeft),bg:css.backgroundColor,radius:parseFloat(s.borderRadius),panelRadius:parseFloat(css.borderRadius),
+       left:b.left-p.left,right:p.right-b.right,top:b.top-p.top,textWidth:t.width,textLeft:t.left-p.left,ctaWidth:a.width,ctaLeft:a.left-p.left,
+       hyphens:ts.hyphens,lang:text.closest('[lang]')?.lang};
      }));
      for(const [i,m] of measured.entries()){
       assert(m.width>0&&Number.isFinite(m.ratio),'Image has real geometry');
-      const ratio=panorama?2.35:home?1:width<761?16/9:4/5;
+      const single=panorama||width<=760||(width<=1024&&height>width), panel=home||i<3, ratio=panorama?2.35:single?16/9:panel?1:4/5;
+      const close=(a,b)=>Math.abs(a-b)<=1.5;
       assert(Math.abs(m.ratio-ratio)<.035,'Correct aspect ratio: '+JSON.stringify({width,height,m,ratio}));
-      if(panorama){
-       assert(Math.abs(m.width-m.parentWidth)<=1,'Full available width: '+JSON.stringify(m));
-       assert.equal(m.position,'50% '+expected[i][1],'Motif-specific crop');
-       assert.equal(m.fit,'cover','No stretching or letterboxing');
-      }else assert.equal(m.position,'50% 50%','Existing crop preserved outside mobile panorama');
+      assert.equal(m.position,'50% '+expected[i][1],'Motif-specific crop');
+      assert.equal(m.fit,'cover','No stretching or letterboxing');
+      assert.equal(m.hyphens,'auto','German prose uses automatic hyphenation');assert.equal(m.lang,'de');
+      assert(close(m.ctaWidth,m.textWidth)&&close(m.ctaLeft,m.textLeft),'CTA stays flush with copy');
+      if(single&&panel){
+       assert(m.bg==='rgb(246, 241, 233)'&&m.radius>0&&m.panelRadius>0,'Shared cream panel and rounded photo: '+JSON.stringify(m));
+       assert([m.left,m.right,m.top].every(n=>close(n,6*m.scale)),'Exactly six-pixel photo inset: '+JSON.stringify(m));
+       assert(close(m.textLeft,m.pad*m.scale)&&close(m.textWidth,m.parentWidth-2*m.pad*m.scale),'Normal text and button padding: '+JSON.stringify(m));
+       assert(m.width>m.textWidth,'Photo wider than copy');
+      }else if(single){
+       assert(close(m.width,m.parentWidth),'Unframed photos still fill the available width: '+JSON.stringify(m));
+      }else assert(m.width<m.parentWidth&&close(m.width,m.textWidth),'Desktop preserves two proportional columns');
      }
     }
    }
-   console.log(engine.name()+': full-width panorama, per-motif focal points, desktop/tablet/portrait unchanged');
+   await page.setViewportSize({width:390,height:844});
+   // Verify the real public entry points, including older unwrapped content
+   // and the legal/company view, rather than only testing the landing class.
+   const prose='.nic-home-description p,.nic-explanation-card p,.nic-content-card:not(:has([data-settlement])) p,.nic-legal-card p,#companyContent p';
+   for(const slug of ['warum-immocheck/','ueber-uns/','kontakt/','preise/','immobilien-abc/','impressum/','unternehmen/','budget/','eigennutzung/','vermietung/','fix-flip/','finanzierungsrechner/']){
+    await page.goto('http://localhost/'+slug,{waitUntil:'domcontentloaded'});
+    await page.waitForFunction(sel=>[...document.querySelectorAll(sel)].some(e=>e.getBoundingClientRect().width>0&&e.textContent.trim()),prose);
+    const observed=await page.locator(prose).evaluateAll(nodes=>nodes.filter(e=>e.getBoundingClientRect().width>0&&e.textContent.trim()).map(e=>{const c=getComputedStyle(e);return {lang:e.closest('[lang]')?.lang,hyphens:c.hyphens||c.webkitHyphens,wordBreak:c.wordBreak,wrap:c.overflowWrap}}));
+    assert(observed.length&&observed.every(x=>x.lang==='de'&&x.hyphens==='auto'&&x.wordBreak==='normal'&&x.wrap==='break-word'),'German prose wrapping on '+slug+': '+JSON.stringify(observed.slice(0,4)));
+   }
+   console.log(engine.name()+': shared landing panels, 6px photo inset, responsive aspect ratios, motif focus, CTA widths and German hyphenation verified');
   } finally {await browser.close();}
  }
 })().catch(err=>{console.error(err);process.exit(1);});

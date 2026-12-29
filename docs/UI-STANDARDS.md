@@ -288,13 +288,16 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 
 ## 3. Inhaltsseiten und Abstände
 
-- Redaktionelle Fotos (Startseite und Inhaltsseiten) nutzen ausschließlich im Smartphone-Querformat bis 1023 px Breite und 500 px Höhe ein Panorama von 2,35:1 über die volle verfügbare Bildbreite. Originaldateien bleiben unverändert. Der Ausschnitt der vorhandenen Motive wird anhand der Medien-ID auf die Köpfe beziehungsweise wesentlichen Motivdetails ausgerichtet; neue Motive können über die vorhandene HTML-Klasse ic-focus-top/upper/center/lower/bottom individuell ausgerichtet werden. Hochformat, Tablet, Desktop, Logos und Dokumentvorschauen bleiben unverändert.
+- Redaktionelle Fotos (Startseite und Inhaltsseiten) nutzen ausschließlich im Smartphone-Querformat bis 1023 px Breite und 500 px Höhe ein Panorama von 2,35:1 über die volle verfügbare Bildbreite. Originaldateien bleiben unverändert. Der Ausschnitt der vorhandenen Motive wird anhand der Medien-ID auf die Köpfe beziehungsweise wesentlichen Motivdetails ausgerichtet; neue Motive können über die vorhandene HTML-Klasse ic-focus-top/upper/center/lower/bottom individuell ausgerichtet werden. Im mobilen Hochformat und bei einspaltigen redaktionellen Bildrastern gilt der gemeinsame Bildzuschnitt 16:9; zweispaltige Desktop-/Tablet-Raster nutzen in Creme-Bild-Panels quadratische Fotos, ungerahmte Fotos behalten den bestehenden 4:5-Standard. Dieselben individuellen Motivfokusse gelten bei allen Zuschnitten. Logos und Dokumentvorschauen bleiben unverändert.
+- Startseite und die vorhandenen cremefarbenen redaktionellen Bild-Panels (auch Nebenkostenabrechnung) nutzen den zentralen Landing-Standard in content-columns.css: bestehende Cremefarbe, gemeinsamer Panelradius und Text-/Button-Innenabstand. In einspaltigen Rastern reicht das Foto bis auf 6 CSS-px an die Paneloberkante und Seiten heran, mit vier abgerundeten Ecken. Text und Buttons behalten dieselbe innere Breite, weißer Außenabstand der Inhaltskarte bleibt sichtbar. Keine zusätzliche Startseiten-Einrückung oder getrennte Bildgrößen; Rechnerformulare und ungerahmte redaktionelle Abschnitte bleiben eigenständig. Bestehende gespeicherte HTML-Markups funktionieren ohne Inhaltsmigration.
+
+- Auf allen öffentlichen deutschsprachigen Inhaltsseiten, einschließlich Über uns, Kontakt, Unternehmens-/Rechtshinweisen und Rechner-Erklärungen, gilt deutsche automatische Silbentrennung (html lang=de / ererbte Sprachangabe, hyphens:auto samt Safari-Präfix). Fließtexte und Listen bevorzugen Wort-/Silbengrenzen; Notumbruch nur bei überlangen Wörtern. Keine Änderung an Eingabefeldern oder Admin-/Arbeitsmasken.
 
 - Mieterabrechnung, Preise und Warum ImmoCheck? zeigen ihre H1 im Bildheader;
   die weiße Inhaltskarte wiederholt keine zweite H1.
 - Weiße Inhaltskarte: zentriert, volle verfügbare Breite ohne zusätzliche schmale Textspalte,
   `border-box`, Rahmen 1 px `#e2e9e5`, Radius aus `--nic-brand-radius`.
-- Karten-Innenabstand: 18 px auf Desktop und Mobil. Die gemeinsame Erklärbox ist der Standard für neue Contentkarten.
+- Karten-Innenabstand: 18 px auf Desktop; auf Touch-Geräten horizontal der gemeinsame responsive Abstand clamp(8px,1.2vw,18px), für Landing-Startseite und Inhaltsseiten identisch. Die gemeinsame Erklärbox ist der Standard für neue Contentkarten.
 - Zwischen Unterkante der weißen Textkarte und Oberkante des Footers liegen
   **16 px**, wie auf den anderen Inhaltsseiten. Gemeinsamer Token:
   `--nic-content-footer-gap: 16px`. Bei den integrierten Informationsseiten setzt
