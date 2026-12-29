@@ -298,7 +298,7 @@ runs:
         python scripts/fingerprint_assets.py _site
         node scripts/verify_asset_refresh.js _site
         node scripts/verify_finance_updates.js _site
-        npm install --prefix /tmp/nic-pdf-check jspdf@2.5.1 linkedom@0.18.12 --silent
+        bash scripts/install_ci_pdf_dependencies.sh
         node scripts/test_export_filenames.cjs
         node scripts/verify_pdf_reports.cjs _site /tmp/nic-pdf-check/node_modules
         touch _site/.nojekyll

@@ -32,6 +32,13 @@ class BrowserCheckTests(unittest.TestCase):
                 main()
             run.assert_called_once_with(GROUPS[suite]["commands"][0], shell=True, executable="/bin/bash", check=True)
 
+    def test_intermediate_browser_jobs_install_shared_pdf_runtime(self):
+        workflow = (ROOT / ".github/workflows/pages.yml").read_text()
+        action = (ROOT / ".github/actions/build-site/action.yml").read_text()
+        self.assertIn("bash scripts/install_ci_pdf_dependencies.sh", action)
+        self.assertIn("if: matrix.stage == 'intermediate'\n        run: bash scripts/install_ci_pdf_dependencies.sh", workflow)
+        self.assertIn("jspdf@2.5.1 linkedom@0.18.12", (ROOT / "scripts/install_ci_pdf_dependencies.sh").read_text())
+
     def test_release_depends_on_all_gates_and_only_verified_artifacts(self):
         workflow = (ROOT / ".github/workflows/pages.yml").read_text()
         prepare = workflow.split("  prepare:\n", 1)[1].split("  browser-checks:\n", 1)[0]

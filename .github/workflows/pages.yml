@@ -129,6 +129,9 @@ jobs:
         run: |
           npm install --prefix /tmp/nic-browser playwright@1.56.1 pdf-lib@1.17.1 pdfjs-dist@4.10.38 --silent
           /tmp/nic-browser/node_modules/.bin/playwright install --with-deps chromium webkit
+      - name: Install pinned PDF report dependencies
+        if: matrix.stage == 'intermediate'
+        run: bash scripts/install_ci_pdf_dependencies.sh
       - name: Run required test suite
         env:
           SUITE: ${{ matrix.suite }}
