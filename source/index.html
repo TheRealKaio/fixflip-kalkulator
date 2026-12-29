@@ -4302,7 +4302,7 @@ if($("budgetFinanceTransfer")){
     try{localStorage.setItem("nic_financing_budget_transfer_v1",JSON.stringify(transfer));localStorage.setItem("nic_financing_interest_manual_v1","1");}
     catch(_){try{localStorage.removeItem("nic_financing_budget_transfer_v1");localStorage.removeItem("nic_financing_interest_manual_v1");}catch(__){}alert("Die Budgetwerte konnten nicht für den Finanzierungsrechner übernommen werden.");return;}
     if(window.NICCalculatorNavigation?.select) window.NICCalculatorNavigation.select("finance",true);
-    requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo({top:0,left:0,behavior:"instant"})));
+    requestAnimationFrame(()=>window.NICCalculatorNavigation?.scrollDestination?.("finance"));
   });
 }
 if($("budgetApplySuggestions")){

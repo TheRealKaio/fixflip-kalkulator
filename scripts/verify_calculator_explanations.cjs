@@ -9,7 +9,7 @@ const routes={budget:'budget',own:'eigennutzung',rent:'vermietung',flip:'fix-fli
    const page=await browser.newPage({viewport,serviceWorkers:'block'}),errors=[];
    let admin=false,saves=0;
    let settings=JSON.parse(fs.readFileSync('assets/site-settings.json','utf8'));
-   Object.assign(settings.layout,{font:'verdana',bodySize:20,h2:24,h3:22});
+   Object.assign(settings.layout,{font:'verdana',bodySize:20,subtextSize:18,h2:24,h3:22});
    page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/*',async route=>{
     const u=new URL(route.request().url());
@@ -184,6 +184,30 @@ const routes={budget:'budget',own:'eigennutzung',rent:'vermietung',flip:'fix-fli
      await row.waitFor({state:'visible'});
      const bounds=await row.evaluate(el=>({width:el.getBoundingClientRect().width,title:el.querySelector('h2').getBoundingClientRect().width}));
      assert(Math.abs(bounds.width-bounds.title)<=1,'ABC title centered across the row, not only left of the count');
+     const count=row.locator('.nic-abc-count');
+     await page.waitForFunction(()=>/\d+ Begriffe von \d+ Begriffen/.test(document.querySelector('.nic-abc-count')?.textContent||''));
+     const checkCount=async()=>{
+      const style=await row.evaluate(el=>{
+       const title=el.querySelector('h2'),count=el.querySelector('.nic-abc-count'),r=el.getBoundingClientRect(),t=title.getBoundingClientRect(),c=count.getBoundingClientRect(),s=getComputedStyle(count);
+       return {align:s.textAlign,font:s.fontSize,body:getComputedStyle(el).fontSize,center:(c.left+c.right-r.left-r.right)/2,below:c.top>=t.bottom-1,overflow:c.width>r.width+1};
+      });
+      assert.equal(style.align,'center','ABC count text is centered');
+      assert.equal(style.font,'18px','ABC count uses the configured subtext size rather than paragraph size');
+      assert(parseFloat(style.font)<parseFloat(style.body),'ABC count is smaller than the main text');
+      assert(Math.abs(style.center)<=1&&style.below&&!style.overflow,'ABC count is aligned immediately below the title: '+JSON.stringify(style));
+     };
+     await checkCount();
+     if(width===1440){
+      for(const size of [{width:768,height:1024},{width:320,height:900}]){
+       await page.setViewportSize(size);
+       await checkCount();
+      }
+      await page.setViewportSize(viewport);
+     }
+     await page.locator('.nic-abc-search').fill('zzzz-kein-begriff-zzzz');
+     assert.match(await count.innerText(),/^0 Begriffe von \d+ Begriffen$/,'Search updates the centered result count');
+     await checkCount();
+     await page.locator('.nic-abc-search').clear();
     }
    }
    await page.goto('http://localhost/#agbs',{waitUntil:'networkidle'});

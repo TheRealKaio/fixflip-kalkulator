@@ -550,9 +550,7 @@ body:not(.nic-admin) .decision:has(>.light){
 body:not(.nic-admin) .decision:has(>.light)>div:not(.light){display:contents}
 
 body:not(.nic-embed) .ic-landing a.ic-cta:is(:link,:visited,:hover,:active,:focus){
- box-sizing:border-box!important;font-size:inherit!important;font-weight:600!important;line-height:1.5!important;
- padding:10px 20px!important;min-height:44px!important;border-width:0!important;
- text-decoration:none!important;
+ font-size:inherit!important;font-weight:600!important;text-decoration:none!important;
 }
 body:not(.nic-admin) .decision>.light{
  grid-column:1;grid-row:1;width:50px;max-width:50px;min-width:0;

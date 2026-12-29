@@ -866,7 +866,7 @@ async function checkAbcClose(popup){
   }
   await page.waitForFunction(()=>window.NICCalculators?.active==='finance'&&document.body.dataset.calculator==='finance');
   await page.locator('#nicFinanceModule [data-finance-id="loan"]').waitFor({state:'visible'});
-  await page.waitForFunction(()=>window.scrollY===0,'',{timeout:5000});
+  await page.waitForFunction(()=>{const card=document.querySelector('#nicFinanceModule .card'),bar=document.querySelector('#nicBrandBar');return card&&Math.abs(card.getBoundingClientRect().top-(bar?.getBoundingClientRect().height||0)-8)<4;},null,{timeout:5000});
   const transferred=await page.evaluate(()=>{
    const root=document.getElementById('nicFinanceModule'),value=id=>root.querySelector('[data-finance-id="'+id+'"]').value,notice=root.querySelector('[data-finance-id="budgetTransferNotice"]');
    return {loan:Number(value('loan')),interest:Number(value('interest')),repay:Number(value('repay')),extra:Number(value('extra')),years:Number(value('years')),monthlyRate:Number(root.querySelector('[data-finance-id="rate"]').textContent.replace(/[^\d]/g,'')),noticeVisible:!!notice&&!notice.hidden&&getComputedStyle(notice).display!=='none',noticePosition:notice?getComputedStyle(notice).position:null,noticeTop:notice?.getBoundingClientRect().top,scrollY:window.scrollY};
@@ -878,7 +878,7 @@ async function checkAbcClose(popup){
   assert.equal(transferred.years,10,'Transferred observation period starts at ten years');
   assert.equal(transferred.monthlyRate,budgetValues.monthlyRate,'Transferred monthly rate remains fixed');
   assert(transferred.noticeVisible&&transferred.noticePosition==='fixed'&&transferred.noticeTop>=0,'Transfer confirmation remains visible at the top of financing: '+JSON.stringify(transferred));
-  assert.equal(transferred.scrollY,0,'Financing opens at the top of the page');
+  assert(transferred.scrollY>0,'Financing opens at the first input card below the sticky header');
   assert.deepEqual(errors,[]);
   console.log('Unified navigation and budget transfer passed',width,'same document, first activation, fixed rate, visible confirmation');
   await page.close();

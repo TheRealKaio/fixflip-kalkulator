@@ -81,6 +81,7 @@ GROUPS = {
         "commands": [
             'python -m unittest discover -s scripts -p test_calculator_explanations.py',
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_calculator_explanations.cjs',
+            'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_editorial_panorama.cjs',
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_action_footer_gap.cjs',
             'python scripts/verify_seo_safe_area.py _site',
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_requested_mobile_layout.cjs',
