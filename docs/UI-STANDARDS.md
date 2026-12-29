@@ -579,7 +579,7 @@ Weiterführende Architektur- und PDF-Beschreibung: [SHARED_LAYOUT.md](SHARED_LAY
 
 - Begriffstitel: Grundschrift fett, Erklärung und Beispiel: Grundschrift, Themen- und Statusangaben: Untertext aus den Admin-Layout-Variablen.
 - Suchfeld nimmt die gesamte verfügbare Contentbreite ein, mit Beispiel-Platzhalter „Begriff suchen, z. B. Grundschuld …“; diese Ausnahme betrifft nicht die platzhalterfreien Rechnereingaben.
-- Über der Liste steht links „Begriffe von A bis Z“, rechts die Trefferzahl als „X Begriffe von 120 Begriffen“; die Anzahl reagiert auf Filter und Suche.
+- Über der Liste stehen der Abschnittstitel „Begriffe von A bis Z“ und direkt darunter die Ergebnisanzahl („X Begriffe von Y Begriffen“) auf allen Geräten zentriert. Die Ergebnisanzahl nutzt die zentrale Untertextgröße aus Admin → Layout; die Anzahl reagiert auf Filter und Suche.
 - Unter jedem fett gesetzten Begriffstitel steht die hellgraue Kategorie linksbündig, nicht am rechten Kartenrand.
 - Auf Mobil sind Themenfilter horizontal scrollbar; Texte haben keine feste Höhe und bleiben barrierearm über native Details/Summary aufklappbar.
 - Rechner-Infohilfen verlinken auf den zugehörigen Begriff und erhalten den gemeinsamen Routencontroller. Die bisherigen Rechnereingaben werden beim Wechsel nicht zurückgesetzt.
