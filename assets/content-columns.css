@@ -196,19 +196,22 @@
 .ic-landing .ic-soft { background: var(--ic-pale); }
 .ic-landing .ic-eyebrow { font-size: var(--nic-subtext-font-size, 14px); letter-spacing: .06em; color: var(--ic-green); font-weight: 600; }
 .ic-landing a.ic-cta {
- display: inline-flex; align-items: center; justify-content: center;
- min-height: 44px; max-width: 100%; padding: 10px 20px;
+ display: flex; align-items: center; justify-content: center;
+ box-sizing:border-box; width:100%; max-width:100%;
+ /* Reserve two text lines at the current admin font size, without clipping zoomed text. */
+ min-block-size:max(48px,calc(2.5em + 10px)); padding:4px 12px;
+ overflow-wrap:anywhere;
  border: 1px solid var(--nic-green-bg,#075c55);
  border-radius: var(--nic-menu-radius,16px);
  background: var(--nic-green-bg,#075c55);
  color: var(--nic-green-text,#fff); text-decoration:none; font-weight:600;
- text-align:center; box-shadow:none; line-height:1.5;
+ text-align:center; box-shadow:none; line-height:1.25;
 }
 .ic-landing :is(.ic-home-links,.ic-links) { display:grid; gap:12px; }
 .ic-landing :is(.ic-home-links,.ic-links) > a.ic-cta { display:flex; justify-content:space-between; gap:12px; }
 .ic-landing a.ic-cta + a.ic-cta { margin-block-start:12px; }
 .ic-landing :is(.ic-home-links,.ic-links) > a.ic-cta + a.ic-cta { margin-block-start:0; }
-.ic-landing a.ic-cta > span:last-child { color:inherit; }
+.ic-landing a.ic-cta > span:last-child { color:inherit; flex-shrink:0; }
 @media (max-width:700px), (max-width:1023px) and (max-height:500px) and (orientation:landscape) {
  .ic-landing a.ic-cta:is(:link,:visited,:hover,:active,:focus) {
   background:#fff!important; color:var(--nic-green-bg,#075c55)!important;
