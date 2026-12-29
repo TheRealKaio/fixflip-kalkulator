@@ -663,6 +663,7 @@ Weiterführende Architektur- und PDF-Beschreibung: [SHARED_LAYOUT.md](SHARED_LAY
 - Eingeklappt zeigt die Box bis zu zwei Titelzeilen und den Anfang des ersten Absatzes. Bei aktueller Breite und Schriftgröße bestimmt der kürzeste erste Absatz aus Startseite und fünf Rechnern die gemeinsame Zahl der sichtbaren Zeilen. Längere Absätze werden an dieser Grenze mit Auslassungszeichen gekürzt.
 - „weiterlesen“ öffnet den gesamten Text. „weniger anzeigen“ klappt ihn wieder ein. Die Funktion ist mit der Tastatur bedienbar. Beim Seitenwechsel beginnt die Einleitung eingeklappt.
 - Die Startseite zeigt auf größeren Bildschirmen die ganze Einleitung. Die Mieterabrechnung ist eine durchgehende Contentbox in allen Ansichten. Die Texte bleiben im HTML vorhanden und über dieselben Adminfelder bearbeitbar.
+- „Weiterlesen mobil“ wird im Admin ausschließlich für die Startseite und die fünf Rechner angeboten, die diese automatische Einleitungs-Verkürzung tatsächlich unterstützen. Auf Mieterabrechnung, Umlagefähigkeit Hausgeld, Preisen, Warum ImmoCheck, Immobilien ABC, Über uns, Kontakt und Anmeldung entfällt nur die wirkungslose Checkbox. Inhalte, gespeicherte Altwerte und redaktionelle FAQ bleiben unverändert.
 
 ## Nummerierte Rechnerüberschriften auf allen Einstiegswegen
 - Die bestehenden nummerierten Ergebnisüberschriften gelten auf direkten Rechner-URLs ebenso wie beim Einstieg über die Startseite und beim internen Wechsel. Der Build muss die Korrektur auf alle fünf Rechner anwenden, nicht nur index.html.
