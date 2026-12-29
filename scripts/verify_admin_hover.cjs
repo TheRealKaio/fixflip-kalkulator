@@ -70,6 +70,17 @@ async function verify(browser,engine,profile){
   assert.equal(await selected(),starting);assert(await menu.isVisible());await expectHighlight(starting);
   await page.keyboard.press('Enter');assert(!(await menu.isVisible()));assert.equal(await selected(),focused.id);
   assert((await toggle.innerText()).includes(await menu.locator('#'+focused.id).innerText()));
+  // The actual import-feedback card uses a text-only refresh action. Stub
+  // only its local API method: no production report is read or written.
+  await page.evaluate(()=>{window.__refreshCount=0;window.NICAccess.importFeedback=async()=>{window.__refreshCount++;return {reports:[]};};});
+  await toggle.click();await menu.locator('#tab-import-feedback').click();
+  const refresh=admin.locator('#refreshImportFeedback'),summary=admin.locator('.import-feedback-summary');
+  await page.waitForFunction(()=>document.querySelector('#importFeedbackAdminStatus')?.textContent==='Keine Importfehler gemeldet.');
+  const metrics=()=>refresh.evaluate(e=>{const s=getComputedStyle(e),r=e.getBoundingClientRect(),p=e.closest('.import-feedback-summary').getBoundingClientRect(),i=e.querySelector('svg').getBoundingClientRect(),t=e.querySelector('span').getBoundingClientRect();return {background:s.backgroundColor,border:s.borderTopWidth,shadow:s.boxShadow,decoration:getComputedStyle(e.querySelector('span')).textDecorationLine,width:r.width,height:r.height,delta:Math.abs(r.top+r.height/2-p.top-p.height/2),iconWidth:i.width,iconHeight:i.height,iconLeft:i.right<t.left,overflow:r.right>p.right+.5};});
+  const initial=await metrics();
+  assert.equal(initial.background,'rgba(0, 0, 0, 0)');assert.equal(initial.border,'0px');assert.equal(initial.shadow,'none');assert.equal(initial.decoration,'none');assert.ok(initial.delta<=.5);assert.ok(initial.iconLeft&&!initial.overflow);assert.equal(initial.iconWidth,initial.iconHeight);assert.ok(initial.iconWidth>=16);
+  if(!options.hasTouch){await refresh.hover();const hovered=await metrics();assert.equal(hovered.decoration,'underline');assert.equal(hovered.width,initial.width);assert.equal(hovered.height,initial.height);}
+  const count=await page.evaluate(()=>window.__refreshCount);await refresh.click(); await page.waitForFunction(old=>window.__refreshCount===old+1,count);await page.waitForFunction(()=>document.querySelector('#importFeedbackAdminStatus')?.textContent==='Keine Importfehler gemeldet.');assert.equal(await refresh.isEnabled(),true);
   assert.deepEqual(errors,[]);
   console.log(engine+' '+name+': selected/hover/focus/touch highlight, unchanged geometry, real admin route');
  }finally{await page.close();}

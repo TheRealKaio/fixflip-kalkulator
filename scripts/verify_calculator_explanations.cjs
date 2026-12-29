@@ -10,6 +10,7 @@ const routes={budget:'budget',own:'eigennutzung',rent:'vermietung',flip:'fix-fli
    let admin=false,saves=0;
    let settings=JSON.parse(fs.readFileSync('assets/site-settings.json','utf8'));
    Object.assign(settings.layout,{font:'verdana',bodySize:20,subtextSize:18,h2:24,h3:22});
+   settings.content.about.mobileReadMore=false;settings.content.why.mobileReadMore=true;
    page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/*',async route=>{
     const u=new URL(route.request().url());
@@ -220,15 +221,32 @@ const routes={budget:'budget',own:'eigennutzung',rent:'vermietung',flip:'fix-fli
    await page.goto('http://localhost/#admin-content',{waitUntil:'networkidle'});
    await page.locator('#settingsForm').waitFor({state:'visible'});
    for(const key of Object.keys(routes))assert.equal(await page.locator('#content-'+key+'-description').count(),1,'Admin editor for '+key);
+   const supported=['welcome','budget','own','rent','flip','finance'];
+   const supportedFields=await page.locator('input[id$="-mobileReadMore"]').evaluateAll(es=>es.map(e=>e.id.replace(/^content-/,'').replace(/-mobileReadMore$/,'')).sort());
+   assert.deepEqual(supportedFields,supported.slice().sort(),'Only real automatic read-more routes have admin checkboxes');
+   for(const key of ['settlement','hausgeld','prices','why','immobilien-abc','about','contact','login']){
+    assert.equal(await page.locator('#content-'+key+'-mobileReadMore').count(),0,'No inactive checkbox on '+key);
+    assert.equal(await page.locator('#content-'+key+'-description').count(),1,'Content remains editable on '+key);
+   }
    await page.locator('[data-admin-page="settlement"] > summary').click();
    await page.locator('#content-settlement-boxTitle').fill('Meine Mieterabrechnung');
    await page.locator('#content-settlement-description').fill('<p>Meine eigene Einleitung</p><div class="nic-copy-tile-grid"><a class="nic-copy-tile" href="/nebenkostenabrechnung/"><strong class="nic-copy-tile__title">WEG-Abrechnung hochladen</strong></a><a class="nic-copy-tile" href="/nebenkostenabrechnung/"><strong class="nic-copy-tile__title">Manuelle Erfassung</strong></a></div><details><summary>Weiterlesen …</summary><h3>Meine Details</h3><p>Weitere Informationen <a href="/vermietung/">Vermietung</a></p></details><script>window.explanationInjected=true</script>');
    await page.locator('[data-admin-page="budget"] > summary').click();
    await page.locator('#content-budget-title').fill('Mein Budgettext');
+   if(mobile){
+    for(const key of supported){
+     const summary=page.locator('[data-admin-page="'+(key==='welcome'?'website':key)+'"] > summary');
+     if(!await summary.evaluate(e=>e.parentElement.open))await summary.click();
+     await page.locator('#content-'+key+'-mobileReadMore').uncheck();
+    }
+   }
    await page.locator('#saveSettings').click();
    await page.waitForFunction(()=>NICSettings.current.content.settlement.boxTitle==='Meine Mieterabrechnung');
    assert.equal(saves,1,'Admin saves through existing settings API');
    assert(!settings.content&&settings.meta.content.settlement.boxTitle==='Meine Mieterabrechnung','Legacy API retains the content transport');
+   assert.equal(settings.meta.content.about.mobileReadMore,false,'Unsupported stored false is preserved');
+   assert.equal(settings.meta.content.why.mobileReadMore,true,'Unsupported stored true is preserved');
+   if(mobile)for(const key of supported)assert.equal(settings.meta.content[key].mobileReadMore,false,'Checkbox saved for '+key);
    await page.goto('http://localhost/nebenkostenabrechnung/',{waitUntil:'networkidle'});
    const edited=page.locator('#nicContentView');
    assert.equal(await edited.locator(':scope > h2').innerText(),'Meine Mieterabrechnung','Information page uses the edited title');
@@ -248,6 +266,17 @@ const routes={budget:'budget',own:'eigennutzung',rent:'vermietung',flip:'fix-fli
    assert.equal(await page.getByRole('heading',{name:'Meine Details'}).count(),0,'Editorial details are not shown in the open workspace');
    await page.goto('http://localhost/budget/',{waitUntil:'networkidle'});
    assert.equal(await page.locator('[data-nic-explanation] h2').innerText(),'Mein Budgettext','Another box survives save and full reload');
+   if(mobile){
+    for(const [key,slug] of Object.entries(routes).filter(([k])=>k!=='settlement')){
+     await page.goto('http://localhost/'+slug+'/',{waitUntil:'networkidle'});
+     const intro=page.locator('[data-nic-explanation="'+key+'"]');
+     await intro.locator('.nic-explanation-rest').waitFor({state:'visible'});
+     assert.equal(await intro.locator('summary').isVisible(),false,'Disabled mobile checkbox opens all content on '+key);
+    }
+    await page.goto('http://localhost/',{waitUntil:'networkidle'});
+    await homeText.waitFor({state:'visible'});
+    assert.equal(await homeSummary.isVisible(),false,'Disabled mobile checkbox opens home content');
+   }
    assert.deepEqual(errors,[]);await page.close();
   }
   console.log('Six explanations passed: static HTML, equal sizes, admin typography, equal mobile previews on home and calculators, read-more/keyboard and route cleanup.');

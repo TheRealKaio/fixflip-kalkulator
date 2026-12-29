@@ -57,7 +57,7 @@ else{document.documentElement.classList.add('nic-admin-embedded');}
 </section>
 <section id="panel-import-feedback" role="tabpanel" aria-labelledby="tab-import-feedback" hidden>
 <div class="section-intro"><h2>Importfehler</h2><p>Anonyme Meldungen zur Belegerkennung. Belege nur zur Fehleranalyse verwenden und nach Abschluss löschen.</p></div>
-<div class="form-card" id="importFeedbackAdmin"><div class="card-top"><h3>Gemeldete Importfehler</h3><button type="button" id="refreshImportFeedback" class="button">Aktualisieren</button></div><p id="importFeedbackAdminStatus" role="status" class="helper"></p><div id="importFeedbackAdminList"></div></div>
+<div class="form-card" id="importFeedbackAdmin"><div class="import-feedback-summary"><div class="import-feedback-copy"><h3>Gemeldete Importfehler</h3><p id="importFeedbackAdminStatus" role="status" class="helper"></p></div><button type="button" id="refreshImportFeedback" class="admin-refresh-link"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-13.66-5.66L4 8M4 3v5h5M4 13a8 8 0 0 0 13.66 5.66L20 16M15 16h5v5"/></svg><span>Aktualisieren</span></button></div><div id="importFeedbackAdminList"></div></div>
 </section>
 <div class="save-bar"><div><strong id="saveState">Einstellungen werden geladen …</strong><span id="saveStatus" class="layout-body-copy" role="status" aria-live="polite"></span></div><div class="save-bar-actions"><button type="button" id="statsReset" hidden>Statistik zurücksetzen</button><button id="saveSettings" type="submit" disabled>Lokal speichern</button></div></div>
 </form>

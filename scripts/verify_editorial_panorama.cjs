@@ -23,6 +23,7 @@ Object.assign(settings.content.settlement,{description:content(3,8,false),mobile
 for(const key of ['why','about','contact','prices','budget','own','rent','flip','finance']){
  Object.assign(settings.content[key],{description:'<p>Eine verständliche Betriebskostenabrechnung mit unterschiedlichen Finanzierungsvarianten.</p>',mobileReadMore:false});
 }
+Object.assign(settings.content.why,{description:'<div class="ic-landing" lang="de"><section class="ic-panel"><div class="ic-center"><h2>Nur so viel Software, wie du brauchst.</h2><p>Keine Pflicht, ein Abonnement abzuschließen.</p></div><div class="ic-links"><a class="ic-cta" href="/budget/">Immobilienbudget berechnen <span>→</span></a><a class="ic-cta" href="/nebenkostenabrechnung/?modus=upload&amp;bereich=abrechnung">Nebenkostenabrechnung ausprobieren <span>→</span></a></div></section></div>',mobileReadMore:false});
 const fixturePng=fs.readFileSync('_site/apple-touch-icon.png'); // existing square raster fixture, no real customer media
 (async()=>{
  for(const engine of [chromium,webkit]){
@@ -84,6 +85,21 @@ const fixturePng=fs.readFileSync('_site/apple-touch-icon.png'); // existing squa
       }else assert(m.width<m.parentWidth&&close(m.width,m.textWidth),'Desktop preserves two proportional columns');
      }
     }
+   }
+   await page.goto('http://localhost/warum-immocheck/',{waitUntil:'networkidle'});
+   await page.locator('.ic-panel > .ic-links > a.ic-cta').last().waitFor({state:'visible'});
+   for(const [width,height] of [[320,844],[390,844],[844,390],[701,1024],[768,1024],[1024,768],[1440,900]]){
+    await page.setViewportSize({width,height});
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    const m=await page.locator('.ic-panel > .ic-links').evaluate(e=>{
+     const g=e.getBoundingClientRect(),p=e.previousElementSibling.querySelector('p').getBoundingClientRect(),a=[...e.querySelectorAll('a.ic-cta')].map(e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom,href:e.getAttribute('href')};});
+     return {w:g.width,left:g.left,right:g.right,scale:g.width/e.offsetWidth,paragraphBottom:p.bottom,a};
+    });
+    const [a,b]=m.a,stacked=width<=700||(width<=1023&&height<=500&&width>height),close=(x,y)=>Math.abs(x-y)<=1.5;
+    assert(a.y-m.paragraphBottom>=16*m.scale-1.5,'Visible spacing after prose '+JSON.stringify(m));
+    assert(close(a.w,b.w)&&a.right<=m.right+1&&b.right<=m.right+1,'Equal widths within content area '+JSON.stringify(m));
+    if(stacked){assert(close(a.w,m.w)&&close(a.x,b.x)&&close(b.y-a.bottom,12*m.scale),'Full-width mobile stack '+JSON.stringify(m));}
+    else {assert(close(a.y,b.y)&&close(a.h,b.h)&&close(b.x-a.right,12*m.scale)&&close(a.w,(m.w-12*m.scale)/2),'Two evenly spaced half-width tablet and desktop buttons '+JSON.stringify(m));}
    }
    await page.setViewportSize({width:390,height:844});
    // Verify the real public entry points, including older unwrapped content
