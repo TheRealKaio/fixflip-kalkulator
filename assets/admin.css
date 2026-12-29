@@ -344,6 +344,14 @@ body.nic-admin [data-admin-page="hausgeld"] {hyphens:auto;-webkit-hyphens:auto;o
  .nic-generator-icon-control .nic-generator-icon-preview svg{width:20px;height:20px}
 }
 
+/* An update is a text action; center it against the complete card summary. */
+.import-feedback-summary{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.import-feedback-copy{flex:1;min-width:0;overflow-wrap:break-word}
+.import-feedback-copy .helper{margin-bottom:0}
+button.admin-refresh-link{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;gap:6px;min-height:44px;padding:0;border:0;background:transparent;color:var(--nic-green-bg,#075c55);box-shadow:none;text-shadow:none;white-space:nowrap;font:inherit;font-weight:650;line-height:1.25;text-decoration:none}
+button.admin-refresh-link svg{width:22px;height:22px;flex:0 0 22px}
+@media (hover:hover) and (pointer:fine){button.admin-refresh-link:not(:disabled):hover span{text-decoration:underline;text-underline-offset:3px}}
+button.admin-refresh-link:focus-visible{outline:2px solid currentColor;outline-offset:3px}
 .import-feedback-admin-record{border-top:1px solid #e2e8f0;padding:16px 0;overflow-wrap:anywhere}
 .import-feedback-admin-record .import-feedback-open{color:#8a4c00}
 .import-feedback-admin-record .import-feedback-closed{color:#075c55}
