@@ -40,7 +40,7 @@ class CardParser(HTMLParser):
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         cls = attrs.get("class", "").split()
-        item = {"tag": tag, "class": cls, "id": attrs.get("id", ""), "start": self.source_offset(), "heading": ""}
+        item = {"tag": tag, "class": cls, "id": attrs.get("id", ""), "start": self.source_offset(), "heading": "", "calculator_only": attrs.get("data-nic-calculator-only", "")}
         self.stack.append(item)
         if tag == "h2":
             self.heading = {"text": [], "stack": list(self.stack)}
@@ -97,9 +97,14 @@ for page in SITE.rglob("*.html"):
         is_root = page == SITE / "index.html"
         if is_root and "budgetSection" not in card.get("ancestor_ids", []):
             continue
+        # Mode-specific cards may be shared in the document for in-app navigation,
+        # but their access rule and admin row belong to exactly one calculator.
+        calculator_only = card["calculator_only"]
+        if calculator_only and route != calculator_only:
+            continue
         # Own-use reveals this card at runtime; its initial mode-hidden class is not an access rule.
         own_price_check = route == "own" and card["id"] == "ownMarketCheckSection"
-        if not is_root and not own_price_check and any("mode-hidden" in classes for classes in card.get("ancestor_classes", [])):
+        if not is_root and not own_price_check and not calculator_only and any("mode-hidden" in classes for classes in card.get("ancestor_classes", [])):
             continue
         if route != "flip" and any("flip-section-card" in classes for classes in card.get("ancestor_classes", [])):
             continue

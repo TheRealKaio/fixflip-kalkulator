@@ -239,6 +239,15 @@ async function addEditorialEntries(page){
    assert(await page.locator('.app > .hero').isVisible(),'Admin shares the main website header');
    assert.equal(await page.locator('iframe').count(),0,'Admin is native, not a separate iframe');
    assert.equal((await page.locator('.nic-admin-back').textContent()).trim(),'Zurück','Admin back button retains its configured label despite CSS uppercase');
+   // Only the Fix & Flip scenario belongs to the content-access catalog.
+   await page.locator('.admin-menu-toggle').click();
+   await page.locator('#tab-users').click();
+   assert.equal(await page.locator('[id="content-visible-own.szenario-was-ware-wenn"]').count(),0,'No obsolete Eigennutzung scenario in the real Admin');
+   assert.equal(await page.locator('[id="content-visible-flip.szenario-was-ware-wenn"]').count(),1,'One real Fix & Flip scenario access switch');
+   assert(await page.locator('[id="content-visible-flip.szenario-was-ware-wenn"]').isVisible(),'Fix & Flip switch is available');
+   const scenarioRules=await page.evaluate(()=>{const raw=JSON.parse(JSON.stringify(NICSettings.current));raw.contentSections['own.szenario-was-ware-wenn']={visible:false,guestAllowed:false};raw.contentSections['flip.szenario-was-ware-wenn']={visible:true,guestAllowed:true};raw.access.budgetInsightsLoginRequired=false;return NICSettings.normalize(raw).contentSections;});
+   assert(!Object.hasOwn(scenarioRules,'own.szenario-was-ware-wenn'),'Obsolete rule removed from normalized settings');
+   assert.deepEqual(scenarioRules['flip.szenario-was-ware-wenn'],{visible:true,guestAllowed:true},'Independent Flip rule stays intact');
    // The former hardcoded budget notice belongs to the actual legal editor.
    // Legacy settings gain it once; later edits must never get an extra copy.
    const migration=await page.evaluate(()=>{

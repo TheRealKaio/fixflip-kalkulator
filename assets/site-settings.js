@@ -264,6 +264,8 @@
         if(previous)s.contentSections[canonical]={...s.contentSections[previous]};
       }
     }
+    // Retire only the wrong Eigennutzung rule; the real Fix & Flip rule remains independent.
+    delete s.contentSections['own.szenario-was-ware-wenn'];
     if(raw.access?.budgetInsightsLoginRequired===true)for(const [key,field] of [['wo-geht-das-geld-hin','guestAllowed'],['szenario-was-ware-wenn','guestAllowed']]){const match=Object.keys(s.contentSections).find(k=>k.includes(key));if(match)s.contentSections[match][field]=false;}
     s.meta.content=s.content;
     return s;
