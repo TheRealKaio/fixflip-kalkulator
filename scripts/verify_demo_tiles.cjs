@@ -76,7 +76,11 @@ async function run(browserType,options){
    }
    await page.setViewportSize({width:390,height:844});
    // Escape and close-X preserve the original indicator and its expanded state.
-   await page.keyboard.press('Escape');await modal.waitFor({state:'detached'});
+   await page.keyboard.press('Escape');
+   // A closed native dialog becomes invisible before its asynchronous close
+   // event runs. Wait for actual DOM removal and the accessibility state.
+   await page.locator('dialog.nic-demo-dialog[aria-label="Demo-Modus"]').waitFor({state:'detached'});
+   await page.locator('.nic-demo-indicator[aria-expanded="false"]').waitFor();
    assert.equal(await indicator.getAttribute('aria-expanded'),'false');
    await indicator.focus();await indicator.press('Enter');await modal.waitFor();
    const restore=modal.getByRole('button',{name:/Demo-Daten wiederherstellen/});
