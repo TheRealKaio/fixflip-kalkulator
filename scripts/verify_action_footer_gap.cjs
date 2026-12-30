@@ -35,8 +35,13 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
       const a=actions.getBoundingClientRect(),f=footer.getBoundingClientRect(),style=getComputedStyle(bar);
       const zoom=parseFloat(getComputedStyle(document.body).zoom)||1;
       return {gap:f.top-a.bottom,minimum:(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--nic-content-footer-gap'))||16)*zoom,
-       viewportBottom:innerHeight,footerBottom:f.bottom,margin:parseFloat(style.marginBottom),position:style.position,bottom:style.bottom,barBottom:a.bottom,barTop:a.top,footerTop:f.top};
+       viewportBottom:innerHeight,footerBottom:f.bottom,margin:parseFloat(style.marginBottom),position:style.position,bottom:style.bottom,barBottom:a.bottom,barTop:a.top,footerTop:f.top,
+       zoom,buttonRects:[...actions.querySelectorAll('button')].map(e=>{const r=e.getBoundingClientRect();return {width:r.width,height:r.height,top:r.top,left:r.left,right:r.right};})};
      });
+     const b=actual.buttonRects;
+     assert(b.length===3&&b.every(r=>Math.abs(r.height-50*actual.zoom)<1),'Three standard-height actions: '+JSON.stringify({viewport,slug,actual}));
+     const firstRowClear=b[0].right<b[1].left||b[0].top+b[0].height<b[1].top;
+     assert(Math.abs(b[2].width-b[2].height)<1&&firstRowClear&&b[1].right<b[2].left&&Math.abs(b[1].top-b[2].top)<1,'Square download button and no overlap, including stacked mobile layout: '+JSON.stringify({viewport,slug,actual}));
      const mobile=viewport.width===390||viewport.width===844;
      assert.equal(actual.position,mobile?'fixed':'sticky');
      assert.equal(actual.bottom,'5px');

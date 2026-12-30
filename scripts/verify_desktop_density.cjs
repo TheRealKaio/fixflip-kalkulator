@@ -39,7 +39,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     const expectedWidth=width>=1025?1220*1.1*.75:1220*.75;
     assert(Math.abs(before.app-expectedWidth)<=1.5,'Desktop container width at '+width+': '+JSON.stringify(before));
    }
-   const expectedButtonHeight=44*scale;
+   const expectedButtonHeight=50*scale;
    if(before.button>0)assert(Math.abs(before.button-expectedButtonHeight)<1,'Controls scale once at '+width+': '+JSON.stringify(before));
    assert(!before.overflow,'No horizontal overflow at '+width);
    assert(before.contentBottom<=before.bottom+1,'Header contains its text at '+width);
