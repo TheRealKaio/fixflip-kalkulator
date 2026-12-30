@@ -61,7 +61,7 @@ const plain=value=>JSON.parse(JSON.stringify(value));
   window:{NICAccess:{user:account},NICExportNames:globalThis.NICExportNames},privateSettlementStore:privateStore,demoStore:null,
   storageKey:'draft',archiveKey:'archive',settlementStorage:{getItem:key=>values.get(key),setItem:(k,v)=>values.set(k,v)},exportStatus:status,
   savedObjects:sourceMaster.objects,savedUnits:sourceMaster.units,savedLeases:sourceMaster.leases,contacts:sourceMaster.contacts,
-  settlementSettingsAccess:()=> 'all',adminDemoSettings:()=>false,demoActive:()=>false,dateDay:value=>Date.parse(value)/86400000,
+  settlementSettingsAccess:()=> 'all',authenticatedDemoStore:()=>null,demoActive:()=>false,dateDay:value=>Date.parse(value)/86400000,
   heatingTransaction:async(mode,operation,strict)=>operation({getAll:()=>{assert.equal(strict,true);return heating;},get:key=>restored.get(key),add:item=>{assert.equal(mode,'readwrite');if(restored.has(item.id))throw Error('duplicate');restored.set(item.id,item);}}),
   settlementPdfTransaction:async()=>undefined,downloadExportFile:(name,blob)=>{downloaded={name,blob};},
   readXlsx:async blob=>{assert.equal(await blob.text(),'workbook-bytes');return new Map([['ImmoCheck-Abrechnungen','rows']]);},
