@@ -53,16 +53,22 @@ def build(site, repo=ROOT):
     cookie = (site / "statistics.js").read_text(encoding="utf-8")
     for token in ["title.textContent='Cookies zustimmen'", "['denied','Ablehnen']",
                   "['granted','Zustimmen']", "b.textContent='Cookie-Hinweis'",
-                  "mit Wirkung für die Zukunft"]:
+                  "S.legalSource(settings,'cookie-hinweis')"]:
         if token not in cookie:
             raise SystemExit("Cookie notice verification failed: " + token)
+    # The default withdrawal disclosure and budget paragraph now live in the
+    # editable legal text source, not as hardcoded consent-dialog paragraphs.
+    settings = (site / "site-settings.js").read_text(encoding="utf-8")
+    for token in ("mit Wirkung für die Zukunft", "Mit deiner Zustimmung erfassen wir zusätzlich",
+                  "budgetStatisticsIntegrated", "appendBudgetStatisticsNotice"):
+        if token not in settings:
+            raise SystemExit("Editable cookie notice verification failed: " + token)
     css = (site / "statistics.css").read_text(encoding="utf-8")
     for selector in (".footer-legal-links a", ".public-footer a"):
         if f"{selector}{{font-weight:700" in css:
             raise SystemExit("Bold footer rule remains: " + selector)
     if 'class="footer-version"' in (site / "index.html").read_text(encoding="utf-8"):
         raise SystemExit("Public footer version must be removed")
-    settings = (site / "site-settings.js").read_text(encoding="utf-8")
     expected = "body:not(.nic-admin) :is(.footer-note,.nic-shared-footer,.public-footer),body:not(.nic-admin) :is(.footer-note,.nic-shared-footer,.public-footer) *{font-size:${l.subtextSize}px!important;line-height:1.5}"
     if settings.count(expected) != 1:
         raise SystemExit("Footer-to-subtext typography mapping is missing or duplicated")
