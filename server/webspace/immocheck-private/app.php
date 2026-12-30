@@ -444,6 +444,25 @@ function nic_audit(PDO $db, ?string $actor, string $action, ?string $target = nu
 }
 function nic_statistics_table(PDO $db): void { nic_ensure_table($db,'nic_statistics_daily'); }
 function nic_budget_statistics_table(PDO $db): void { nic_ensure_table($db,'nic_budget_statistics'); }
+function nic_budget_statistics_windows_table(PDO $db): void {
+    nic_budget_statistics_table($db);nic_ensure_table($db,'nic_budget_statistics_windows');
+}
+// Caller holds the transaction. The first accepted result starts a non-sliding
+// 24-hour window. A unique temporary key protects concurrent tabs; sequence
+// checks stop a delayed older result from replacing its newer counterpart.
+function nic_budget_statistics_record(PDO $db,array $c,string $token,int $sequence,string $today,array $budget): void {
+    $hash=nic_hash('budget-statistics-window|'.$token,$c);
+    $now=nic_now();$expires=nic_now(86400);
+    nic_query($db,'INSERT INTO nic_budget_statistics_windows(window_hash,expires_at) VALUES (?,?) ON DUPLICATE KEY UPDATE window_hash=VALUES(window_hash)',[$hash,$expires]);
+    $window=nic_query($db,'SELECT budget_id,expires_at,last_sequence FROM nic_budget_statistics_windows WHERE window_hash=? FOR UPDATE',[$hash])->fetch(PDO::FETCH_ASSOC);
+    if($window['budget_id']===null||$window['expires_at']<=$now){
+        nic_query($db,'INSERT INTO nic_budget_statistics(stat_date,monthly_income,monthly_expenses,loan_amount,adults,children) VALUES (?,?,?,?,?,?)',[$today,...$budget]);
+        nic_query($db,'UPDATE nic_budget_statistics_windows SET budget_id=?,expires_at=?,last_sequence=? WHERE window_hash=?',[$db->lastInsertId(),$expires,$sequence,$hash]);
+    }elseif($sequence>(int)$window['last_sequence']){
+        nic_query($db,'UPDATE nic_budget_statistics SET stat_date=?,monthly_income=?,monthly_expenses=?,loan_amount=?,adults=?,children=? WHERE id=?',[$today,...$budget,$window['budget_id']]);
+        nic_query($db,'UPDATE nic_budget_statistics_windows SET last_sequence=? WHERE window_hash=?',[$sequence,$hash]);
+    }
+}
 function nic_budget_statistics_values(mixed $value): ?array {
     if(!is_array($value)||count($value)!==5)return null;
     $limits=['income'=>[0,1000000,100],'expenses'=>[0,1000000,100],'loan'=>[0,100000000,1000],'adults'=>[1,4,1],'children'=>[0,5,1]];
@@ -493,14 +512,98 @@ function nic_email_change_valid(array $change, string $email, string $stage): bo
     return $change['old_email']===$email && $change['stage']===$stage && $change['expires_at']>=nic_now() && (int)$change['attempts']<5;
 }
 function nic_settlement_access(array $settings, string $action, bool $authenticated): bool {
+    if($action==='archive')return nic_settlement_access($settings,'reports',$authenticated)||nic_settlement_access($settings,'sending',$authenticated);
     $rules=$settings['access']['settlement']??[];
-    $keys=['module',$action];if(in_array($action,['import','manual','reports','download','share'],true))$keys[]='billing';
-    foreach (array_unique($keys) as $key) {
-        $legacy=['objectHeating'=>'heating','unitHeating'=>'heating','objectMeters'=>'meters','unitMeters'=>'meters'];
-        $mode=$rules[$key]??(isset($legacy[$key])?($rules[$legacy[$key]]??'users'):'all');
-        if ($mode==='hidden'||($mode==='users'&&!$authenticated)||!in_array($mode,['all','users','hidden'],true)) return false;
+    $parents=[
+        'app'=>['module'],'contacts'=>['app'],'properties'=>['app'],'objects'=>['properties'],'units'=>['properties'],
+        'objectHeating'=>['objects'],'unitHeating'=>['units'],'objectMeters'=>['objects'],'unitMeters'=>['units'],
+        'objectFinancing'=>['objects'],'unitFinancing'=>['units'],'objectWg'=>['objects'],'unitWg'=>['units'],
+        'subtenants'=>['contacts'],'subtenantConditions'=>['subtenants'],
+        'billing'=>['app'],'step1'=>['billing'],'step2'=>['billing'],'step3'=>['billing'],'step4'=>['billing'],'step5'=>['billing'],
+        'import'=>['step1'],'manual'=>['step2'],'reports'=>['billing'],'edit'=>['reports'],'view'=>['reports'],
+        'print'=>['reports'],'download'=>['reports'],'sending'=>['billing'],'share'=>['sending'],'markSent'=>['sending'],'statistics'=>['app']];
+    $legacy=['objectHeating'=>'heating','unitHeating'=>'heating','objectMeters'=>'meters','unitMeters'=>'meters','print'=>'download','markSent'=>'share','sending'=>'reports'];
+    $keys=[$action];
+    for($i=0;$i<count($keys);$i++)foreach($parents[$keys[$i]]??($keys[$i]==='module'?[]:['app']) as $parent)
+        if(!in_array($parent,$keys,true))$keys[]=$parent;
+    foreach($keys as $key){
+        $mode=$rules[$key]??($rules[$legacy[$key]??'']??(in_array($key,['objectHeating','unitHeating','objectMeters','unitMeters','heating','meters'],true)?'users':'all'));
+        if(!in_array($mode,['all','users','hidden'],true)||$mode==='hidden'||($mode==='users'&&!$authenticated))return false;
     }
     return true;
+}
+// Compare protected parts of one user's state before storing. Rule changes never remove existing records.
+function nic_settlement_changed_rules(array $next,array $previous): array {
+    $draft=static function(array $state): array {
+        $raw=$state['values']['nic-settlement-draft-v1']??null;
+        $value=is_string($raw)?json_decode($raw,true):null;
+        return is_array($value)?$value:[];
+    };
+    $before=$draft($previous);$after=$draft($next);$required=[];
+    foreach(['contacts','objects','units'] as $scope)
+        if(($before[$scope]??[])!==($after[$scope]??[]))$required[]=$scope;
+    foreach(['objects'=>'objectWg','units'=>'unitWg'] as $scope=>$rule){
+        $wg=static function(array $draft)use($scope):array{
+            $result=[];foreach($draft[$scope]??[] as $record)if(($record['wg']??false)===true)$result[]=$record['id']??'';
+            sort($result);return $result;
+        };
+        if($wg($before)!==$wg($after))$required[]=$rule;
+    }
+    $subtenants=static function(array $draft,bool $terms):array{
+        $result=[];
+        foreach($draft['leases']??[] as $lease)foreach($lease['residents']??[] as $resident){
+            if(($resident['role']??'')!=='Untermieter')continue;
+            $id=($lease['id']??'').'|'.($resident['id']??'');
+            if($terms){if(isset($resident['shortTerm']))$result[$id]=$resident['shortTerm'];}
+            else {unset($resident['shortTerm']);$result[$id]=$resident;}
+        }
+        ksort($result);return $result;
+    };
+    if($subtenants($before,false)!==$subtenants($after,false))$required[]='subtenants';
+    if($subtenants($before,true)!==$subtenants($after,true))$required[]='subtenantConditions';
+    // Main-tenancy changes may originate in the property editor or the wizard,
+    // but neither path is allowed to bypass contact access.
+    $mainLeases=static function(array $draft):array{
+        $result=[];foreach($draft['leases']??[] as $lease){unset($lease['residents']);$result[$lease['id']??'']=$lease;}
+        ksort($result);return $result;
+    };
+    if($mainLeases($before)!==$mainLeases($after))$required[]='contacts';
+    $masterFields=['billingObjectLandlord','objectName','objectStreet','objectPostal','objectCity','billingObjectArea',
+        'billingObjectUnits','billingObjectShare','billingBuildYear','reviewUnit','unitLocation','billingUnitArea',
+        'billingUnitObjectArea','billingUnitShare','tenantContact','tenantFrom','tenantTo','billingLandlord','billingObjectManager'];
+    // Date inputs may be prefilled by the UI before the first actual draft is saved.
+    if($before)$masterFields=array_merge($masterFields,['wizardYear','wizardFrom','wizardTo']);
+    foreach($masterFields as $field)
+        if(($before['fields'][$field]??'')!==($after['fields'][$field]??''))$required[]='step2';
+    if(($before['confirmedVacancy']??'')!==($after['confirmedVacancy']??''))$required[]='step2';
+    if(empty($before['manualTemplatePrepared'])&&!empty($after['manualTemplatePrepared']))$required[]='manual';
+    if(($before['taxDraftUnit']??'')!==($after['taxDraftUnit']??'')&&!empty($after['taxDraftUnit']))$required[]='step2';
+    if(($previous['values']['nic-settlement-statistics-v1']??null)!==($next['values']['nic-settlement-statistics-v1']??null))
+        $required[]='statistics';
+
+    $meaningful=static function(mixed $value) use (&$meaningful):mixed {
+        if(!is_array($value))return $value;
+        $result=[];foreach($value as $key=>$item){$item=$meaningful($item);if($item!==''&&$item!==null&&$item!==[])$result[$key]=$item;}
+        return $result;
+    };
+    foreach(['rows'=>'step3','references'=>'step3','settlementPayments'=>'step4'] as $key=>$rule)
+        if($meaningful($before[$key]??[])!==$meaningful($after[$key]??[]))$required[]=$rule;
+    if(($before['ocrImportAudit']??null)!==($after['ocrImportAudit']??null)&&!empty($after['ocrImportAudit']))$required[]='import';
+    $archive=static function(array $state):array{
+        $raw=$state['values']['nic-settlement-archive-v1']??null;$records=is_string($raw)?json_decode($raw,true):null;
+        $result=[];foreach(is_array($records)?$records:[] as $record)if(is_string($record['id']??null))$result[$record['id']]=$record;
+        return $result;
+    };
+    $old=$archive($previous);$new=$archive($next);
+    foreach($new as $id=>$record){
+        if(!isset($old[$id])){$required[]='step5';$required[]='reports';continue;}
+        if(($record['editing']??false)!==($old[$id]['editing']??false))$required[]='edit';
+        if(($record['sentBy']??null)==='user'||($old[$id]['sentBy']??null)==='user'){
+            foreach(['sentBy','sentAt','sentTo'] as $key)if(($record[$key]??null)!==($old[$id][$key]??null))$required[]='markSent';
+        }
+    }
+    if(array_diff_key($old,$new))$required[]='reports';
+    return array_values(array_unique($required));
 }
 function nic_mail_reply_address(PDO $db,array $u): string {
     $payload=nic_query($db,"SELECT payload FROM nic_user_data WHERE user_id=? AND namespace='settlement-mail-reply'",[$u['id']])->fetchColumn();
@@ -709,9 +812,9 @@ function nic_clean_settings(mixed $raw): array {
     }
     $s['access']['mailLimits']=nic_mail_limits($raw);
     $s['access']['settlement'] = [];
-    $legacySettlementRules=['objectHeating'=>'heating','unitHeating'=>'heating','objectMeters'=>'meters','unitMeters'=>'meters'];
-    foreach (['module','contacts','objects','units','billing','import','manual','reports','download','share','heating','meters','objectHeating','unitHeating','objectMeters','unitMeters'] as $key) {
-        $value = $raw['access']['settlement'][$key] ?? (isset($legacySettlementRules[$key])?($raw['access']['settlement'][$legacySettlementRules[$key]]??'users'):(in_array($key,['heating','meters'],true)?'users':'all'));
+    $legacySettlementRules=['objectHeating'=>'heating','unitHeating'=>'heating','objectMeters'=>'meters','unitMeters'=>'meters','print'=>'download','markSent'=>'share','sending'=>'reports'];
+    foreach (['module','app','contacts','properties','billing','reports','sending','statistics','objects','units','objectHeating','unitHeating','objectMeters','unitMeters','objectFinancing','unitFinancing','objectWg','unitWg','subtenants','subtenantConditions','step1','step2','step3','step4','step5','import','manual','edit','view','print','download','share','markSent','heating','meters'] as $key) {
+        $value = $raw['access']['settlement'][$key] ?? (isset($legacySettlementRules[$key])?($raw['access']['settlement'][$legacySettlementRules[$key]]??(in_array($key,['print','markSent','sending'],true)?'all':'users')):(in_array($key,['heating','meters'],true)?'users':'all'));
         if (!in_array($value,['all','users','hidden'],true)) nic_fail('Ungültiger Zugang zur Nebenkostenabrechnung.');
         $s['access']['settlement'][$key] = $value;
     }
@@ -728,22 +831,22 @@ function nic_clean_settings(mixed $raw): array {
     $s['contentSections'] = $sections;
     $visibility = $s['navigationVisibility'] ?? [];
     if (!is_array($visibility)) nic_fail('Ungültige Menü-Einstellungen.');
-    $allowedMenuKeys = ['budget','own','rent','flip','finance','settlement'];
+    $headerKeys = ['budget','own','rent','flip','finance','settlement','settlementApp'];
+    $navigationPages = ['website','company','budget','own','rent','flip','finance','settlement','settlementApp','prices','why','immobilien-abc','about','contact','login','impressum','agbs','datenschutz','haftungsausschluss','widerruf','avv','cookie-hinweis','admin'];
     $cleanVisibility = [];
-    $navigationPages = ['website','company','budget','own','rent','flip','finance','settlement','prices','why','immobilien-abc','about','contact','login','impressum','agbs','datenschutz','haftungsausschluss','widerruf','avv','cookie-hinweis','admin'];
-    foreach (['home','calculator','dropdown'] as $section) {
+    foreach (['header','dropdown'] as $section) {
         $values = $visibility[$section] ?? [];
         if (!is_array($values)) nic_fail('Ungültige Menü-Einstellungen.');
         $cleanVisibility[$section] = [];
         foreach (['mobile','desktop'] as $screen) {
-            $screenValues = $values[$screen] ?? ($visibility[$screen] ?? []);
+            $screenValues = $values[$screen] ?? [];
             if (!is_array($screenValues)) nic_fail('Ungültige Menü-Einstellungen.');
             $cleanVisibility[$section][$screen] = [];
-            foreach ($section === 'dropdown' ? $navigationPages : $allowedMenuKeys as $key) {
+            foreach ($section === 'dropdown' ? $navigationPages : $headerKeys as $key) {
+                $fallback = $key === 'settlementApp' ? 'settlement' : $key;
                 $legacySection = $key === 'website' ? 'dropdownHome' : 'dropdownOther';
-                $value = $section === 'dropdown'
-                    ? ($values[$screen][$key] ?? $visibility[$legacySection][$screen]['dropdown'] ?? $visibility[$screen]['dropdown'] ?? true)
-                    : ($screenValues[$key] ?? true);
+                $legacy = $section === 'dropdown' ? ($visibility[$legacySection][$screen]['dropdown'] ?? $visibility[$screen]['dropdown'] ?? true) : true;
+                $value = $screenValues[$key] ?? $screenValues[$fallback] ?? $legacy;
                 if (!is_bool($value)) nic_fail('Ungültige Menü-Einstellung.');
                 $cleanVisibility[$section][$screen][$key] = $value;
             }
@@ -1138,7 +1241,7 @@ function nic_validate_settlement_financing_update(PDO $db,array $next,array $pre
     if($after===null)nic_fail('Ungültige objektspezifische Finanzierungsdaten.');
     $before=nic_settlement_financing_records($previous)??['objects'=>[],'units'=>[]];
     foreach($after as $scope=>$records){
-        if($records!==$before[$scope])nic_require_settlement_access($db,$scope);
+        if($records!==$before[$scope]){nic_require_settlement_access($db,$scope);nic_require_settlement_access($db,$scope==='objects'?'objectFinancing':'unitFinancing');}
     }
     if(!$preserveImportedHistory&&nic_changed_model_loan_overpaid($after,$before))
         nic_fail('Rechnerische Übertilgung: Tilgung und Sondertilgung überschreiten die finanzierte Summe. Bitte prüfe die Kreditdaten.');
@@ -2167,7 +2270,7 @@ function nic_backup_json(mixed $v): string {
     return json_encode($v,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
 }
 function nic_backup_schema(PDO $db): array {
-    $classes=['nic_users'=>'data','nic_coupons'=>'data','nic_product_grants'=>'data','nic_product_usage'=>'data','nic_employee_defaults'=>'data','nic_employee_permissions'=>'data','nic_settings'=>'data','nic_audit'=>'data','nic_statistics_daily'=>'data','nic_budget_statistics'=>'data','nic_media'=>'data','nic_user_data'=>'data','nic_user_documents'=>'data','nic_totp'=>'security','nic_totp_reset_required'=>'security','nic_sessions'=>'temporary','nic_challenges'=>'temporary','nic_rate_limits'=>'temporary','nic_email_changes'=>'temporary'];
+    $classes=['nic_users'=>'data','nic_coupons'=>'data','nic_product_grants'=>'data','nic_product_usage'=>'data','nic_employee_defaults'=>'data','nic_employee_permissions'=>'data','nic_settings'=>'data','nic_audit'=>'data','nic_statistics_daily'=>'data','nic_budget_statistics'=>'data','nic_budget_statistics_windows'=>'temporary','nic_media'=>'data','nic_user_data'=>'data','nic_user_documents'=>'data','nic_totp'=>'security','nic_totp_reset_required'=>'security','nic_sessions'=>'temporary','nic_challenges'=>'temporary','nic_rate_limits'=>'temporary','nic_email_changes'=>'temporary'];
     $out=[];
     foreach(nic_query($db,"SELECT TABLE_NAME,ENGINE,TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() ORDER BY TABLE_NAME")->fetchAll(PDO::FETCH_ASSOC) as $row){
         $name=$row['TABLE_NAME'];
@@ -2523,9 +2626,9 @@ function nic_backup_migrate(array $snapshot,array $target): array {
     if(array_diff_key($source,$target))throw new InvalidArgumentException('Tabellenänderung benötigt eine explizite Migration.');
     $newTables=array_diff_key($target,$source);
     foreach($newTables as $name=>$spec){
-        if(!in_array($name,['nic_employee_defaults','nic_employee_permissions','nic_coupons','nic_product_grants','nic_product_usage','nic_budget_statistics'],true))
+        if(!in_array($name,['nic_employee_defaults','nic_employee_permissions','nic_coupons','nic_product_grants','nic_product_usage','nic_budget_statistics','nic_budget_statistics_windows'],true))
             throw new InvalidArgumentException('Tabellenänderung benötigt eine explizite Migration.');
-        $snapshot['tables'][$name]=['rows'=>[],'count'=>0,'sha256'=>hash('sha256','[]')];
+        if($spec['class']!=='temporary')$snapshot['tables'][$name]=['rows'=>[],'count'=>0,'sha256'=>hash('sha256','[]')];
     }
     $changed=array_keys($newTables);
     $roleExpanded=false;
@@ -2561,7 +2664,7 @@ function nic_backup_migrate(array $snapshot,array $target): array {
     }
     $snapshot['tables']=array_replace(array_intersect_key($target,$snapshot['tables']),$snapshot['tables']);
     $snapshot['schema']=$target;$snapshot['schemaHash']=hash('sha256',nic_backup_json($target));
-    $snapshot['migration']=['version'=>isset($newTables['nic_budget_statistics'])?'20261230-budget-statistics':(isset($newTables['nic_product_usage'])?'20261216-product-usage':($newTables?'20261216-product-access':($roleExpanded?'20261215-user-roles':'nullable-additions-v1'))),'columns'=>$changed];
+    $snapshot['migration']=['version'=>isset($newTables['nic_budget_statistics_windows'])?'20261230-budget-statistics-windows':(isset($newTables['nic_budget_statistics'])?'20261230-budget-statistics':(isset($newTables['nic_product_usage'])?'20261216-product-usage':($newTables?'20261216-product-access':($roleExpanded?'20261215-user-roles':'nullable-additions-v1')))),'columns'=>$changed];
     nic_backup_validate($snapshot,$target);
     return $snapshot;
 }
@@ -2752,7 +2855,7 @@ function nic_backup_replace(PDO $db,array $snapshot,string $scope='full'): array
     $db->beginTransaction();
     try{
         nic_backup_assert_deletions($db,$snapshot);
-        if($scope!=='website')foreach($schema as $name=>$spec)if($spec['class']==='temporary')$db->exec('DELETE FROM '.nic_backup_identifier($name));
+        foreach($schema as $name=>$spec)if($spec['class']==='temporary'&&($name==='nic_budget_statistics_windows'?$scope!=='users':$scope!=='website'))$db->exec('DELETE FROM '.nic_backup_identifier($name));
         foreach(array_reverse($ordered) as $name)$db->exec('DELETE FROM '.nic_backup_identifier($name));
         foreach($ordered as $name){
             $cols=array_column($schema[$name]['columns'],'COLUMN_NAME');
@@ -3135,7 +3238,7 @@ function nic_run(): void {
     // Private application data: the owner is always derived from the verified session.
     if ($route==='settlement-pdf-download' && $method==='POST') {
         $u=nic_session($db,$c);nic_require_personal_settlement_actor($u);
-        nic_require_settlement_access($db,'module');
+        nic_require_settlement_access($db,'app');
         nic_require_settlement_access($db,'download');
         if(($c['pdf_quota_enabled']??false)!==true)nic_fail('Die Kontingentprüfung beim PDF-Download ist noch deaktiviert.',409);
         $pdfId=$input['pdfId']??null;
@@ -3166,7 +3269,7 @@ function nic_run(): void {
     }
     if ($route==='settlement-contact-migration' && $method==='POST') {
         $u=nic_session($db,$c);
-        nic_require_settlement_access($db,'module');
+        nic_require_settlement_access($db,'app');
         $owner=$input['owner']??null;$revision=$input['revision']??null;$action=$input['action']??null;
         if(!is_string($owner)||!hash_equals($u['id'],$owner))nic_fail('Benutzerkonto gewechselt.',409);
         if(!is_int($revision)||$revision<0||!in_array($action,['check','apply'],true))nic_fail('Ungültiger Migrationsvorgang.');
@@ -3177,7 +3280,7 @@ function nic_run(): void {
         nic_reply($result);
     }
     if ($route === 'user-documents' && $method === 'POST') {
-        $u=nic_session($db,$c);nic_require_settlement_access($db,'module');
+        $u=nic_session($db,$c);nic_require_settlement_access($db,'app');
         $owner=$input['owner']??null;$kind=$input['kind']??null;$action=$input['action']??null;
         if(!is_string($owner)||!hash_equals($u['id'],$owner))nic_fail('Benutzerkonto gewechselt.',409);
         if(!in_array($kind,['logos','attachments','pdfs','contactdocs','objectdocs','migration'],true)||($kind==='migration')!==($action==='migrate'))nic_fail('Ungültiger Dokumentenbereich.');
@@ -3205,6 +3308,7 @@ function nic_run(): void {
                 try{$guestDraft=nic_validate_versioned_contact_draft($raw);nic_validate_new_record_ids($guestDraft,null,['values'=>$values],[]);}
                 catch(InvalidArgumentException $error){nic_fail($error->getMessage());}
             }
+            foreach(nic_settlement_changed_rules(['values'=>$values],[]) as $rule)nic_require_settlement_access($db,$rule);
             nic_validate_settlement_meter_update($db,['values'=>$values],[]);
             nic_validate_settlement_financing_update($db,['values'=>$values],[],true);
             $payload=json_encode(['values'=>(object)$values],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
@@ -3221,7 +3325,14 @@ function nic_run(): void {
             catch(Throwable $e){$db->rollBack();nic_fail('Übernahme abgebrochen. Persönliche Daten vorhanden oder Speicherung fehlgeschlagen.',409);}
             nic_reply(['ok'=>true,'revision'=>1]);
         }
-        if($kind==='pdfs')nic_require_settlement_access($db,$action==='write'?'reports':'download');
+        if($kind==='pdfs'){
+            if($action==='write'){nic_require_settlement_access($db,'reports');nic_require_settlement_access($db,'step5');}
+            else {
+                $settings=nic_auth_settings($db);
+                if(!array_filter(['view','print','download','share'],static fn($rule)=>nic_settlement_access($settings,$rule,true)))
+                    nic_fail('Diese Funktion ist deaktiviert.',403);
+            }
+        }
         if($kind==='attachments')nic_require_settlement_access($db,'billing');
         if($kind==='contactdocs')nic_require_settlement_access($db,'contacts');
         if($kind==='objectdocs')nic_require_settlement_access($db,'objects');
@@ -3279,7 +3390,7 @@ function nic_run(): void {
         if (!is_string($namespace) || !preg_match('/^[a-z][a-z0-9_-]{0,63}$/D', $namespace)) nic_fail('Ungültiger Datenbereich.');
         if(str_starts_with($namespace,'settlement-')){
             if($method!=='GET')nic_require_personal_settlement_actor($u);
-            nic_require_settlement_access($db,'module');
+            nic_require_settlement_access($db,'app');
         }
         if(in_array($namespace,['settlement-mail-oauth-connection',NIC_DOCUMENT_DELETIONS],true))nic_fail('Dieser Datenbereich ist geschützt.',403);
         if($method!=='GET'&&(str_starts_with($namespace,'settlement-mail-log-')||$namespace==='settlement-mail-reply'))nic_fail('Geschützte E-Mail-Daten können hier nicht geändert werden.',403);
@@ -3334,6 +3445,7 @@ function nic_run(): void {
                 try{nic_validate_new_record_ids($versionedDraft,is_string($previousDraft)?nic_contact_migration_json($previousDraft,'Abrechnungsentwurf'):null,$input['payload'],$previous);}
                 catch(InvalidArgumentException $error){$db->rollBack();nic_fail($error->getMessage());}
             }
+            foreach(nic_settlement_changed_rules($input['payload'],$previous) as $rule)nic_require_settlement_access($db,$rule);
             nic_validate_settlement_meter_update($db,$input['payload'],$previous);
             nic_validate_settlement_financing_update($db,$input['payload'],$previous);
             if(($previous['values']['nic-settlement-archive-v1']??null)!==($input['payload']['values']['nic-settlement-archive-v1']??null)){
@@ -4025,16 +4137,24 @@ function nic_run(): void {
         $calculator=is_string($calculator)?$calculator:'';
         $dimension=static function(mixed $value,int $max,string $fallback):string{if(!is_string($value)||!preg_match('//u',$value))return $fallback;$value=trim($value);if($value===''||strlen($value)>$max||preg_match('/[\\x00-\\x1f\\x7f]/u',$value))return $fallback;return $value;};
         $device=$event==='page_view'?$dimension($input['device']??null,32,'Unbekannt'):'';$system=$event==='page_view'?$dimension($input['system']??null,40,'Unbekannt'):'';$source=$event==='page_view'?$dimension($input['source']??null,120,'Direkt / unbekannt'):'';
-        $budget=null;
+        $budget=null;$budgetWindow=null;$budgetSequence=null;
         if(array_key_exists('budget',$input)){
             if($event!=='calculate'||$section!=='budget'||$calculator!=='budget'||($input['budgetConsent']??null)!==true||($budget=nic_budget_statistics_values($input['budget']))===null)nic_fail('Ungültige Budgetstatistik.');
-            nic_budget_statistics_table($db);
+            // Cached pre-upgrade clients may count the activity, but cannot
+            // bypass deduplication by omitting the new anonymous window.
+            if(!array_key_exists('budgetWindow',$input)&&!array_key_exists('budgetSequence',$input))$budget=null;
+            else{
+                $budgetWindow=$input['budgetWindow']??null;$budgetSequence=$input['budgetSequence']??null;
+                if(!is_string($budgetWindow)||!preg_match('/^[a-f0-9]{32}$/D',$budgetWindow)||!is_int($budgetSequence)||$budgetSequence<1||$budgetSequence>9007199254740991)nic_fail('Ungültiges Budgetstatistik-Zeitfenster.');
+                nic_budget_statistics_windows_table($db);
+                nic_query($db,'DELETE FROM nic_budget_statistics_windows WHERE expires_at<=?',[nic_now()]);
+            }
         }
         nic_limit($db,$c,'statistics-event',$_SERVER['REMOTE_ADDR']??'',60,120);nic_statistics_table($db);$today=(new DateTimeImmutable('now',new DateTimeZone('Europe/Berlin')))->format('Y-m-d');
         $db->beginTransaction();
         $dimensionHash=hash('sha256',json_encode([$section,$calculator,$device,$system,$source],JSON_THROW_ON_ERROR));nic_query($db,'INSERT INTO nic_statistics_daily(stat_date,event_name,dimension_hash,section_name,calculator,device,operating_system,source,hits) VALUES (?,?,?,?,?,?,?,?,1) ON DUPLICATE KEY UPDATE hits=hits+1',[$today,$event,$dimensionHash,$section,$calculator,$device,$system,$source]);
         if($budget!==null){
-            nic_query($db,'INSERT INTO nic_budget_statistics(stat_date,monthly_income,monthly_expenses,loan_amount,adults,children) VALUES (?,?,?,?,?,?)',[$today,...$budget]);
+            nic_budget_statistics_record($db,$c,$budgetWindow,$budgetSequence,$today,$budget);
             nic_query($db,'DELETE FROM nic_budget_statistics WHERE stat_date<?',[(new DateTimeImmutable($today))->modify('-89 days')->format('Y-m-d')]);
         }
         $db->commit();nic_reply(['ok'=>true]);
@@ -4109,7 +4229,7 @@ function nic_run(): void {
         nic_reply(['events'=>$events,'calculators'=>$calculators,'devices'=>$breakdowns['devices'],'systems'=>$breakdowns['systems'],'sources'=>$breakdowns['sources'],'from'=>$from,'through'=>$through,'budget'=>$budget]);
     }
     if ($route==='statistics-reset' && $method==='POST') {
-        nic_statistics_table($db);nic_budget_statistics_table($db);$db->beginTransaction();nic_query($db,'SELECT id FROM nic_settings WHERE id=1 FOR UPDATE');$deleted=$db->exec('DELETE FROM nic_statistics_daily');$deleted+=$db->exec('DELETE FROM nic_budget_statistics');nic_audit($db,$admin['id'],'statistics-reset');$db->commit();nic_reply(['ok'=>true,'deleted'=>max(0,(int)$deleted)]);
+        nic_statistics_table($db);nic_budget_statistics_windows_table($db);$db->beginTransaction();nic_query($db,'SELECT id FROM nic_settings WHERE id=1 FOR UPDATE');$deleted=$db->exec('DELETE FROM nic_statistics_daily');$db->exec('DELETE FROM nic_budget_statistics_windows');$deleted+=$db->exec('DELETE FROM nic_budget_statistics');nic_audit($db,$admin['id'],'statistics-reset');$db->commit();nic_reply(['ok'=>true,'deleted'=>max(0,(int)$deleted)]);
     }
     if ($route==='settings' && $method==='POST') {
         $s=nic_clean_settings($input['settings']??null);$revision=$input['revision']??null;

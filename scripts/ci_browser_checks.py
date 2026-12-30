@@ -12,6 +12,7 @@ GROUPS = {
             'node scripts/test_heating_catalog.cjs',
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_heating_catalog.cjs',
             'NODE_PATH=/tmp/nic-browser/node_modules IMMO_WEBKIT=1 node scripts/verify_settlement_close_focus.cjs',
+            'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_settlement_access.cjs',
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_financing_workbook.cjs',
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_settlement_master_data.cjs',
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_settlement_master_editors.cjs',

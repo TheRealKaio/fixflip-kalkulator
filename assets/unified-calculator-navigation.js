@@ -44,22 +44,13 @@ const calculatorTileTitles={
  settlement:['Nebenkosten','abrechnen']
 };
 function calculatorTitle(key){return calculatorTileTitles[key].join(' ');}
-const navigationKeys=['budget','own','rent','flip','finance','settlement'];
-function navigationAllowed(key,screen,section='calculator'){
+function navigationAllowed(key,screen,section){
  const v=window.NICSettings?.current?.navigationVisibility;
- return (v?.[section]?.[screen]?.[key]??v?.[screen]?.[key])!==false;
+ return v?.[section]?.[screen]?.[key]!==false;
 }
-function updateHomepageNavigationVisibility(){
- const intro=document.getElementById('nic-home-intro');
- if(!intro)return;
- const screen=navigationMobileQuery.matches?'mobile':'desktop';
- for(const tile of intro.querySelectorAll('.nic-home-options > .deal-type-option')){
-  const key=tile.dataset.calculator||(tile.hasAttribute('data-home-settlement')?'settlement':'');
-  if(navigationKeys.includes(key))tile.hidden=!navigationAllowed(key,screen,'home');
- }
- for(const group of intro.querySelectorAll('.nic-home-group')){
-  group.hidden=!Array.from(group.querySelectorAll('.nic-home-options > .deal-type-option')).some(tile=>!tile.hidden);
- }
+function displayPage(){
+ const key=document.documentElement.dataset.nicPage||routeKey(location.pathname)||'website';
+ return key==='settlement'&&new URLSearchParams(location.search).has('modus')?'settlementApp':key==='home'?'website':key;
 }
 function applyHeader(key){window.NICSettings?.applyHeader(key);}
 function showContent(key,refresh=false){
@@ -278,71 +269,12 @@ function initResponsiveCalculatorMenu(){
   console.error('Calculator menu initialization failed: missing menu or header', {menu:!!menu,header:!!header});
   return;
  }
- // The six-tile bar must never include legacy links into Immobilien ABC.
- const row=menu.querySelector('.deal-type-row');
- for(const oldLink of menu.querySelectorAll('.deal-type-row a[href*="immobilien-abc"],.deal-type-row [data-href*="immobilien-abc"]'))oldLink.remove();
- // Settlement is an existing content route, not a sixth calculation engine.
- // Avoid resurrecting a tile intentionally switched off on both devices.
- function ensureSettlementTile(){
- if(row&&!row.querySelector('[data-calculator="settlement"]')&&
-    (navigationAllowed('settlement','mobile','calculator')||navigationAllowed('settlement','desktop','calculator'))){
-  const tile=document.createElement('a');tile.className='deal-type-option';
-  tile.dataset.calculator='settlement';tile.dataset.href=contentRoutes.settlement;tile.href=routeHref(contentRoutes.settlement);
-  tile.innerHTML='<svg class="nic-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span><strong>Nebenkosten abrechnen</strong><small>Betriebskosten erfassen und abrechnen</small></span>';
-  row.append(tile);
- }
- }
- ensureSettlementTile();
- // Do not let legacy Immobilien-ABC or Sanierung entries survive in the six-tile calculator bar.
- const canonicalTileRoutes={budget:'/budget/',own:'/eigennutzung/',rent:'/vermietung/',flip:'/fix-flip/',finance:'/finanzierungsrechner/',settlement:'/nebenkostenabrechnung/'};
- const keyByPath=Object.fromEntries(Object.entries(canonicalTileRoutes).map(([key,url])=>[url,key]));
- const seenTiles=new Set();
+ // The original controls remain as a hidden state carrier for the calculator engines.
+ // Remove obsolete links and decorative navigation markup; never delete calculator inputs.
  for(const tile of menu.querySelectorAll('.deal-type-row > .deal-type-option')){
-  const heading=tile.querySelector('strong')?.textContent.trim().toLowerCase()||'';
-  const path=(tile.dataset.href||tile.getAttribute('href')||'').split('?')[0];
-  let key=tile.dataset.calculator;
-  if(!canonicalTileRoutes[key])key=keyByPath[path];
-  if(!canonicalTileRoutes[key]||heading==='sanierung'||seenTiles.has(key)){
-   // Legacy labels may contain checked calculator radio inputs. Never delete
-   // them when cleaning an obsolete visual navigation entry.
-   if(tile.querySelector('input')){tile.hidden=true;tile.dataset.nicNavObsolete='true';}
-   else tile.remove();
-   continue;
-  }
-  seenTiles.add(key);
-  tile.dataset.calculator=key;
-  tile.dataset.href=canonicalTileRoutes[key];
-  if(tile.tagName==='A')tile.setAttribute('href',routeHref(canonicalTileRoutes[key]));
+   if(tile.querySelector('input')||tile.id==='dealTypeRent')continue;
+   tile.remove();
  }
- // Only the six-button calculator bar gets short, deliberately two-line titles.
- // Homepage tiles and the shared dropdown retain their original labels and subtexts.
- function formatCalculatorTiles(){
-  for(const tile of menu.querySelectorAll('.deal-type-row > .deal-type-option')){
-   const lines=calculatorTileTitles[tile.dataset.calculator];
-   const heading=tile.querySelector('strong');
-   if(!lines||!heading||heading.dataset.nicTwoLine==='true')continue;
-   heading.replaceChildren(...lines.map(line=>{
-    const span=document.createElement('span');
-    span.className='nic-calculator-title-line';
-    span.textContent=line;
-    return span;
-   }));
-   heading.dataset.nicTwoLine='true';
-  }
- }
- // Align the original shared calculator tiles with the central menu label.
- for(const tile of menu.querySelectorAll('.deal-type-option')){
-  if(tile.dataset.calculator==='budget'||tile.dataset.href==='/budget/'){
-   const heading=tile.querySelector('strong');
-   if(heading?.textContent.trim()==='Budget')heading.textContent='Budgetrechner';
-  }
-  // Rename only visible navigation captions, never calculator routes or page titles.
-  if(tile.dataset.calculator==='own'||tile.dataset.href==='/eigennutzung/'){
-   const heading=tile.querySelector('strong');
-   if(heading&&heading.dataset.nicTwoLine!=='true')heading.textContent='Eigenheim';
-  }
- }
- formatCalculatorTiles();
  if(document.getElementById('nicMobileCalculatorSelect'))return;
  calculatorMenuAnchor=document.createComment('Original calculator menu position');
  menu.after(calculatorMenuAnchor);
@@ -465,7 +397,6 @@ function initResponsiveCalculatorMenu(){
  }
  positionGlobalDropdown();
  function sync(){
-  const isHome=document.body.classList.contains('nic-home-active')||location.pathname==='/'||location.pathname==='/index.html'||location.pathname==='/fixflip-kalkulator/';
   const pageKey=document.documentElement.dataset.nicPage;
   const key=active&&active!=='home'?active:pageKey&&pageKey!=='website'?pageKey:document.documentElement.dataset.calculator;
   // Keep the six calculator tiles in the content area on every screen.
@@ -474,7 +405,7 @@ function initResponsiveCalculatorMenu(){
   else picker.value='budget';
   setOpen(false);
   menu.classList.remove('nic-portrait-calculator-menu','nic-portrait-tiles-only');
-  menu.hidden=false;
+  menu.hidden=true;
   if(calculatorMenuAnchor?.parentNode&&menu.previousSibling!==calculatorMenuAnchor)calculatorMenuAnchor.after(menu);
   if(compact.parentElement!==dropdownShell)dropdownShell.append(compact);
   compact.classList.add('nic-desktop-calculator-controls');
@@ -494,27 +425,16 @@ function initResponsiveCalculatorMenu(){
   }else select(picker.value,true);
  });
  function refreshNavigationVisibility(){
-  ensureSettlementTile();
-  formatCalculatorTiles();
   const screen=navigationMobileQuery.matches?'mobile':'desktop';
-  const isHome=document.body.classList.contains('nic-home-active')||location.pathname==='/'||location.pathname==='/index.html'||location.pathname==='/fixflip-kalkulator/';
-  const dropdownPage=document.documentElement.dataset.nicPage||routeKey(location.pathname)||'website';
-  for(const tile of menu.querySelectorAll('.deal-type-row > .deal-type-option')){
-   const key=tile.dataset.calculator;
-   if(tile.dataset.nicNavObsolete==='true')continue;
-   if(navigationKeys.includes(key)){
-    const enabled=navigationAllowed(key,screen,'calculator');
-    tile.hidden=!enabled;
-    // Legacy calculator styles can override display:none even with [hidden].
-    // An inline important declaration guarantees that ONLY this tile disappears.
-    if(enabled)tile.style.removeProperty('display');
-    else tile.style.setProperty('display','none','important');
-   }
-  }
+  const dropdownPage=displayPage();
+  const publicView=!document.body.matches('.nic-admin-open,.nic-legal-open');
+  const showHeader=!publicView||navigationAllowed(dropdownPage,screen,'header');
+  header.classList.toggle('nic-hero-image-hidden',!showHeader);
   // Dropdown destinations are independent from the separately controlled tile bar.
   for(const item of rows)item.hidden=false;
   for(const option of picker.options)option.disabled=false;
-  const showDropdown=navigationAllowed(dropdownPage==='home'?'website':dropdownPage,screen,'dropdown')&&!document.body.matches('.nic-admin-open,.nic-legal-open');
+  const showDropdown=navigationAllowed(dropdownPage,screen,'dropdown')&&publicView;
+  header.classList.toggle('nic-hero-no-dropdown',!showDropdown);
   // Keep the entire dropdown row in normal flow so header height and title
   // position do not change with page-specific visibility settings.
   if(!showDropdown&&dropdownShell.contains(document.activeElement))document.activeElement.blur();
@@ -524,21 +444,18 @@ function initResponsiveCalculatorMenu(){
   dropdownShell.inert=!showDropdown;
   if(showDropdown)dropdownShell.removeAttribute('aria-hidden');
   else dropdownShell.setAttribute('aria-hidden','true');
-  if(!isHome){
-   // The admin controls each calculator tile independently. A single disabled
-   // tile must never hide its parent six-tile bar. Only hide that bar when all
-   // six calculator-navigation entries are explicitly disabled.
-   const anyEnabled=navigationKeys.some(key=>navigationAllowed(key,screen,'calculator'));
-   menu.hidden=!anyEnabled;
-  }
+  menu.hidden=true;
   renderSelection();
-  updateHomepageNavigationVisibility();
   if(!showDropdown)setOpen(false);
  }
  window.NICNavigationVisibility={refresh:sync};
  navigationMobileQuery.addEventListener('change',sync);
  window.addEventListener('nic-calculator-changed',sync);
  window.addEventListener('nic-route-changed',sync);
+ window.addEventListener('popstate',sync);
+ // Direct and in-document entry into the Mieter-App change the URL and replace the content.
+ let lastPage=displayPage();
+ new MutationObserver(()=>{const page=displayPage();if(page!==lastPage){lastPage=page;sync();}}).observe(main,{childList:true,subtree:true});
  sync();
 }
 
@@ -557,20 +474,6 @@ function initWelcome(){
   intro=template.content.firstElementChild;
  }
  if(intro.parentElement!==main)main.prepend(intro);
- const settlement=intro.querySelector('[data-home-settlement]');
- if(settlement){
-  settlement.querySelector('strong').textContent=calculatorTitle('settlement');
-  settlement.querySelector('small').textContent=home.settlementButtonText;
-  // The admin-managed URL remains editable. Normalize relative and preview URLs
-  // without adding the GitHub Pages project prefix twice.
-  if(home.settlementButtonUrl){
-   settlement.href=routeHref(home.settlementButtonUrl);
-   settlement.removeAttribute('aria-disabled');
-  }else{
-   settlement.removeAttribute('href');
-   settlement.setAttribute('aria-disabled','true');
-  }
- }
  const content=window.NICSettings.current.content.welcome;
  const signature=JSON.stringify([content.title,content.description,settings.company]);
  if(intro.dataset.contentSignature!==signature){
@@ -579,34 +482,13 @@ function initWelcome(){
   intro.dataset.contentSignature=signature;
  }
 
- // Copy the existing controls' content and classes; do not create a second
- // visual button system or duplicate calculator radio inputs and IDs.
- if(menu&&!intro.dataset.controlsSynced){
-  for(const link of intro.querySelectorAll('a[data-calculator]')){
-   const item=calculators.find(item=>item.id===link.dataset.calculator);
-   const original=menu.querySelector('[data-href="'+item.path+'"]');
-   if(!original)continue;
-   if(!original.querySelector('.nic-menu-icon')&&link.querySelector('.nic-menu-icon'))continue;
-   link.className=original.className.replace(/\b(?:nic-tile-active|current)\b/g,'').trim();
-   link.dataset.href=item.path;
-   link.innerHTML=original.innerHTML;
-   const heading=link.querySelector('strong');
-   heading.textContent=calculatorTitle(item.id);
-   delete heading.dataset.nicTwoLine;
-   link.querySelectorAll('input').forEach(input=>input.remove());
-  }
-  intro.dataset.controlsSynced='true';
- }
  document.body.classList.remove('nic-finance-active');
  document.body.classList.add('nic-home-active');
  active='home';
  window.NICExplanations.showHome(intro.querySelector('.nic-home-copy'));
  document.documentElement.dataset.calculator='home';document.body.dataset.calculator='home';
- // The real calculator menu becomes visible again when a calculator opens.
- if(menu){menu.hidden=false;menu.removeAttribute('aria-hidden');}
- updateHomepageNavigationVisibility();
+ if(menu)menu.hidden=true;
 }
-document.addEventListener('click',event=>{const button=event.target.closest('[data-nic-show-calculators]');if(!button)return;const menu=document.querySelector('.deal-type-card');if(menu){menu.hidden=false;menu.removeAttribute('aria-hidden');menu.scrollIntoView({behavior:'smooth',block:'start'});}});
 window.addEventListener('nic-settings-updated',()=>{if(document.body.classList.contains('nic-home-active'))initWelcome();});
 window.addEventListener('DOMContentLoaded',()=>{
  const css=document.createElement('style');css.textContent='.nic-finance-active main.section > :not(.deal-type-card):not(#nicFinanceModule):not(#nic-home-intro):not(.nic-explanation-card){display:none!important}#nicFinanceModule[hidden]{display:none!important}.deal-type-card[hidden]{display:none!important}.nic-home-intro{margin:20px 0 24px;padding:26px 30px;border:1px solid #e2e9e5;border-radius:12px;background:#f6f1e9;color:#263b3a}.nic-home-intro h2{margin:0;color:#075c55;font-size:26px}.nic-home-description{margin-top:10px;max-width:780px;line-height:1.55}.nic-home-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}.nic-home-actions a,.nic-home-actions button{display:inline-flex;min-height:44px;align-items:center;padding:10px 18px;border:1px solid #075c55;border-radius:12px;background:linear-gradient(135deg,#16867a,#075c55);color:#fff;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}.nic-home-actions a{background:#fff;color:#075c55}[data-nic-site-nav]{display:flex;align-items:center;justify-content:flex-end;gap:clamp(10px,1.4vw,20px);margin-left:auto}[data-nic-site-nav] a{color:#263b3a;font-size:14px;text-decoration:none;white-space:nowrap}.nic-brand-bar:has([data-nic-site-nav]){grid-template-columns:170px minmax(0,1fr) auto}.nic-brand-bar [data-nic-site-nav]{grid-column:1/-1;grid-row:2;padding-top:9px;border-top:1px solid #e9e1d6}.nic-menu-toggle{display:none;border:1px solid #dce6e1;border-radius:10px;background:#fff;color:#075c55;font-size:22px;padding:5px 10px}@media(max-width:700px),(max-width:1024px) and (max-height:600px) and (orientation:landscape){.nic-brand-bar:has([data-nic-site-nav]){grid-template-columns:minmax(0,1fr) auto auto!important;position:relative}.nic-brand-bar a.nic-login-button{grid-column:2!important;grid-row:1!important}.nic-brand-bar .nic-brand-description{display:none!important}.nic-brand-bar [data-nic-site-nav]{display:none;position:absolute;z-index:100;top:100%;left:0;right:0;grid-column:auto;grid-row:auto;margin:0;padding:16px;background:#fff;border-top:1px solid #e2e9e5;box-shadow:0 10px 20px #263b3a18;flex-direction:column;align-items:flex-start}.nic-brand-bar [data-nic-site-nav].is-open{display:flex}.nic-brand-bar .nic-menu-toggle{display:inline-flex!important;grid-column:3!important;grid-row:1!important;align-items:center;justify-content:center;box-sizing:border-box;width:44px;height:44px;min-width:44px;padding:9px;margin:0;flex:none;cursor:pointer}.nic-brand-bar .nic-menu-toggle:focus-visible{outline:3px solid #b37b00;outline-offset:3px}.nic-home-intro{padding:22px 18px}.nic-home-actions{flex-direction:column}.nic-home-actions>*{justify-content:center}}';css.textContent+='@media(max-width:700px) and (orientation:portrait){.nic-brand-bar a.nic-login-button{box-sizing:border-box!important;width:44px!important;height:44px!important;padding:9px!important;gap:0!important}.nic-brand-bar a.nic-login-button>span{display:none!important}}';document.head.append(css);

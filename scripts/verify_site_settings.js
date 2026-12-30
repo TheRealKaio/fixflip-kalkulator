@@ -24,12 +24,8 @@ context.window=context;vm.createContext(context);vm.runInContext(fs.readFileSync
  assert.equal((await S.init()).content.budget.headerTitle,'');
  assert.equal((await S.init()).content.budget.headerDescription,'');
  S.discard();
- const legacySettlement=S.normalize({...s,meta:{...s.meta,website:{...s.meta.website,settlementButtonTitle:'Mieterabrechnung erstellen',settlementButtonText:'Nebenkosten erfassen und Abrechnen'}}});
- assert.equal(legacySettlement.meta.website.settlementButtonTitle,'Nebenkosten abrechnen');
- assert.equal(legacySettlement.meta.website.settlementButtonText,'Betriebskosten erfassen und versenden');
  assert.equal(s.meta.website.homeTitle,S.homeFields.homeTitle.default);
- for(const url of ['/nebenkostenabrechnung/','https://example.com/abrechnung/'])assert.equal(S.normalize({...s,meta:{...s.meta,website:{...s.meta.website,settlementButtonUrl:url}}}).meta.website.settlementButtonUrl,url);
- for(const url of ['javascript:alert(1)','/\\example.com','//example.com'])assert(!S.normalize({...s,meta:{...s.meta,website:{...s.meta.website,settlementButtonUrl:url}}}).meta.website.settlementButtonUrl,'Unsafe action URL accepted');
+ assert.equal(Object.hasOwn(s.meta.website,'settlementButtonTitle'),false,'Retired homepage tile fields omitted');
 assert.equal(S.portals.length,10);assert.equal(S.pages.length,7);assert.equal(S.companyFields.length,29);
  assert.equal(s.layout.subtextSize,14);assert.equal(s.layout.hintSize,12);
  assert.equal(s.layout.expandGlyphSize,19.2);assert.equal(s.layout.expandPadding,0);

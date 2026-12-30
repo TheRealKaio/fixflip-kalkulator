@@ -938,8 +938,12 @@ async function assertPortfolioDropdowns(browser){
   await mobile.close();
 
   const blocked=await fixture(browser,{viewport:{width:1440,height:900}},{statistics:'hidden'});
-  assert.equal(await blocked.page.locator('.portfolio-tab').isVisible(),false);
-  await blocked.page.locator('.portfolio-tab').evaluate(button=>button.click());
+  const blockedTab=blocked.page.locator('.portfolio-tab');
+  assert.equal(await blockedTab.isVisible(),true,'Deactivated App features stay visible');
+  assert.equal(await blockedTab.getAttribute('aria-disabled'),'true','Deactivated statistics is not actionable');
+  assert.equal(await blockedTab.getAttribute('data-access-blocked'),'true');
+  assert.equal(await blockedTab.evaluate(button=>getComputedStyle(button).opacity),'0.5','Deactivated statistics is greyed out');
+  await blockedTab.evaluate(button=>button.click());
   assert.equal(await blocked.page.locator('#statistik').isVisible(),false);
   await blocked.page.close();
   const archiveFixture=await fixture(browser,{...devices['iPhone 13'],viewport:{width:390,height:844}});

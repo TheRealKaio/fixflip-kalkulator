@@ -35,7 +35,7 @@ const assert=require('node:assert/strict');
    assert.equal(await saveIcon.evaluate(el=>getComputedStyle(el).width),'24px');
    assert.equal(await saveIcon.getAttribute('aria-hidden'),'true');
    for(const key of ['primary','pdf','download']){
-    assert.equal(actionStyle[key].height,44,'Unified footer button height: '+key);
+    assert.equal(actionStyle[key].height,50,'Unified footer button height: '+key);
     assert.equal(actionStyle[key].radius,'9px','Unified footer button radius: '+key);
     assert(['flex','inline-flex'].includes(actionStyle[key].display),'Unified flex alignment: '+key);
    }

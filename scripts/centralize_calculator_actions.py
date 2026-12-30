@@ -17,7 +17,7 @@ target = re.compile(
 css = """/* Authoritative calculator action bar (all five routes).
    Only presentation is controlled here; click/PDF/reset handlers remain in JS. */
 :root {
-  --nic-action-height: 44px;
+  --nic-action-height: 50px;
   --nic-action-radius: 9px;
   --nic-action-gap: 8px;
   --nic-action-primary: var(--nic-red-bg, #B42318);
@@ -83,10 +83,10 @@ html body:not(.nic-admin) .bottom .bottom-actions > .bottom-pdf {
 }
 html body:not(.nic-admin) .bottom .bottom-actions > .bottom-save {
   background: var(--nic-action-secondary) !important;
-  flex: 0 0 52px !important;
-  width: 52px !important;
-  min-width: 52px !important;
-  max-width: 52px !important;
+  flex: 0 0 var(--nic-action-height) !important;
+  width: var(--nic-action-height) !important;
+  min-width: var(--nic-action-height) !important;
+  max-width: var(--nic-action-height) !important;
   padding: 0 !important;
 }
 html body:not(.nic-admin) .bottom .bottom-actions .save-arrow {
@@ -118,10 +118,10 @@ html body:not(.nic-admin) .bottom .bottom-actions > :is(button,.bottom-primary,.
     padding-inline: 7px !important;
   }
   html body:not(.nic-admin) .bottom .bottom-actions > .bottom-save {
-    width: 44px !important;
-    min-width: 44px !important;
-    max-width: 44px !important;
-    flex-basis: 44px !important;
+    width: var(--nic-action-height) !important;
+    min-width: var(--nic-action-height) !important;
+    max-width: var(--nic-action-height) !important;
+    flex-basis: var(--nic-action-height) !important;
     padding: 0 !important;
   }
 }

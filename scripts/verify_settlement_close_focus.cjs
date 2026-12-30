@@ -25,7 +25,7 @@ async function run(browserType,options){
    });
    await page.addInitScript(()=>{
     window.NICAccess={enabled:true,user:null,init:async()=>true,refresh:async()=>true};
-    window.NICSettings={current:{access:{settlement:{}}}};
+    window.NICSettings={current:{access:{settlement:{objectHeating:'all',unitHeating:'all',objectMeters:'all',unitMeters:'all'}}}};
    });
    await page.goto(url);
    await page.locator('#objectOverview').waitFor({state:'attached'});

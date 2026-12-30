@@ -86,6 +86,30 @@ if($mode==='normal'){
  check(!nic_settlement_access($rules,'unitHeating',true),'unit heating hidden');
  check(!nic_settlement_access($rules,'objectMeters',true),'object meters hidden');
  check(nic_settlement_access($rules,'unitMeters',false),'unit meters enabled separately');
+ $newRules=['app','properties','sending','statistics','step1','step2','step3','step4','step5','view','edit','print','markSent','objectWg','unitWg','objectFinancing','unitFinancing','subtenants','subtenantConditions'];
+ foreach($newRules as $rule)foreach(['all','users','hidden'] as $mode){
+    $matrix=nic_clean_settings(['version'=>1,'access'=>['settlement'=>[$rule=>$mode]]]);
+    check($matrix['access']['settlement'][$rule]===$mode,'new rule saved '.$rule);
+    check(nic_settlement_access($matrix,$rule,true)===($mode!=='hidden'),'authenticated '.$rule);
+    check(nic_settlement_access($matrix,$rule,false)===($mode==='all'),'guest '.$rule);
+ }
+ $locked=nic_clean_settings(['version'=>1,'access'=>['settlement'=>['app'=>'hidden']]]);
+ check(nic_settlement_access($locked,'module',false),'public content stays available');
+ foreach(array_diff($newRules,['app']) as $rule)check(!nic_settlement_access($locked,$rule,true),'app gate '.$rule);
+ foreach([['properties','objectWg'],['units','unitFinancing'],['subtenants','subtenantConditions'],['step1','import'],['step2','manual'],['reports','view']] as [$parent,$child])
+    check(!nic_settlement_access(['access'=>['settlement'=>[$parent=>'hidden',$child=>'all']]],$child,true),'parent rule '.$child);
+ $before=['values'=>['nic-settlement-draft-v1'=>json_encode(['objects'=>[['id'=>'a','wg'=>true]],'leases'=>[['id'=>'lease','residents'=>[['id'=>'r','role'=>'Untermieter','shortTerm'=>['amountCents'=>20]]]]]])]];
+ check(nic_settlement_changed_rules($before,$before)===[],'unchanged disabled data preserved');
+ $after=$before;$draft=json_decode($after['values']['nic-settlement-draft-v1'],true);$draft['objects'][0]['wg']=false;$draft['leases'][0]['residents'][0]['shortTerm']['amountCents']=22;
+ $after['values']['nic-settlement-draft-v1']=json_encode($draft);
+ check(in_array('objectWg',nic_settlement_changed_rules($after,$before),true),'direct WG mutation protected');
+ check(in_array('subtenantConditions',nic_settlement_changed_rules($after,$before),true),'direct subtenant condition mutation protected');
+ $reviewOff=['access'=>['settlement'=>['reports'=>'hidden','sending'=>'all']]];
+ check(nic_settlement_access($reviewOff,'archive',true)&&nic_settlement_access($reviewOff,'share',true)&&!nic_settlement_access($reviewOff,'view',true),'send only in combined archive');
+ $sendOff=['access'=>['settlement'=>['reports'=>'all','sending'=>'hidden']]];
+ check(nic_settlement_access($sendOff,'archive',true)&&nic_settlement_access($sendOff,'view',true)&&!nic_settlement_access($sendOff,'share',true),'review only in combined archive');
+ $legacyReviewOff=nic_clean_settings(['version'=>1,'access'=>['settlement'=>['reports'=>'hidden']]]);
+ check($legacyReviewOff['access']['settlement']['sending']==='hidden','legacy archive restriction migrates');
  $legacy=nic_clean_settings(['version'=>1,'access'=>['settlement'=>['heating'=>'hidden','meters'=>'users']]]);
  foreach(['objectHeating','unitHeating'] as $key)check($legacy['access']['settlement'][$key]==='hidden','legacy heating fallback '.$key);
  foreach(['objectMeters','unitMeters'] as $key)check($legacy['access']['settlement'][$key]==='users','legacy meters fallback '.$key);

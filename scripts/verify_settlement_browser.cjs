@@ -2813,6 +2813,10 @@ try{
  // status lines must be ellipsized independently without moving the text.
  for(const width of [320,390,820,1440]){
   await recoveryPage.setViewportSize({width,height:900});
+  // Let the responsive matchMedia change and initial route render settle
+  // before opening the native disclosure; otherwise it may close again.
+  await recoveryPage.locator('.wizard-progress').waitFor({state:'visible'});
+  await recoveryPage.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   // The manual entry route deliberately starts in step 2; use the actual
   // wizard navigation to return to the visible import panel before measuring.
   await clickWizard(recoveryPage,recoveryPage.locator('.wizard-step').nth(0));

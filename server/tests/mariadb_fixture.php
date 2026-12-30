@@ -13,14 +13,16 @@ if(($argv[1]??'')==='seed'){
  $schema=nic_backup_schema($db);
  // Exercise both the canonical fresh schema and lazy compatibility paths
  // before inserting data. Metadata, PKs, FK rules and indexes must match.
- $lazy=['nic_statistics_daily'=>'nic_statistics_table','nic_budget_statistics'=>'nic_budget_statistics_table','nic_media'=>'nic_media_table',
+ $lazy=['nic_statistics_daily'=>'nic_statistics_table','nic_budget_statistics'=>'nic_budget_statistics_table','nic_budget_statistics_windows'=>'nic_budget_statistics_windows_table','nic_media'=>'nic_media_table',
      'nic_user_data'=>'nic_user_data_table','nic_user_documents'=>'nic_user_documents_table',
      'nic_totp'=>'nic_totp_table','nic_totp_reset_required'=>'nic_totp_reset_table',
      'nic_email_changes'=>'nic_email_change_table'];
- if(count($schema)!==19||array_diff_key($lazy,$schema))throw new RuntimeException('Canonical schema incomplete');
+ if(count($schema)!==20||array_diff_key($lazy,$schema))throw new RuntimeException('Canonical schema incomplete');
  foreach($lazy as $table=>$ensure){
+    if($table==='nic_budget_statistics')$db->exec('DROP TABLE nic_budget_statistics_windows');
     $db->exec('DROP TABLE '.nic_backup_identifier($table));
     $ensure($db);
+    if($table==='nic_budget_statistics')nic_budget_statistics_windows_table($db);
     if(nic_backup_schema($db)!==$schema)throw new RuntimeException('Lazy schema differs from fresh schema: '.$table);
  }
 
@@ -34,6 +36,13 @@ if(($argv[1]??'')==='seed'){
  $destination=$argv[2]??'';if(!is_dir($destination)||file_exists($destination.'/config.php'))throw new RuntimeException('Invalid fixture path');
  file_put_contents($destination.'/config.php','<?php return '.var_export($c,true).';');
  echo json_encode(['a'=>nic_hash('csrf|'.str_repeat('a',64),$c),'b'=>nic_hash('csrf|'.str_repeat('b',64),$c)]);
+}elseif(($argv[1]??'')==='budget-window-expire'){
+ // Advance only one synthetic browser's server-side window in the disposable DB.
+ $token=$argv[2]??'';
+ if(!preg_match('/^[a-f0-9]{32}$/D',$token))throw new RuntimeException('Invalid window fixture');
+ nic_query($db,'UPDATE nic_budget_statistics_windows SET expires_at=? WHERE window_hash=?',[nic_now(-1),nic_hash('budget-statistics-window|'.$token,$c)]);
+}elseif(($argv[1]??'')==='budget-window-count'){
+ echo json_encode((int)nic_query($db,'SELECT COUNT(*) FROM nic_budget_statistics_windows')->fetchColumn());
 }elseif(($argv[1]??'')==='personal-backup-fixture'){
  $owner=str_repeat('f',32);$token=str_repeat('f',64);$csrf=nic_hash('csrf|'.$token,$c);
  if(($argv[2]??'')==='cleanup'){nic_query($db,'DELETE FROM nic_users WHERE id=?',[$owner]);exit;}
@@ -124,9 +133,14 @@ if(($argv[1]??'')==='seed'){
  }
  nic_query($db,"INSERT INTO nic_user_data(user_id,namespace,payload,revision,updated_at) VALUES (?,'settlement-mail-oauth-connection',?,1,?)",[$owner,'{"cipher":"synthetic-oauth-credential"}',nic_now()]);
  nic_query($db,'INSERT INTO nic_budget_statistics(stat_date,monthly_income,monthly_expenses,loan_amount,adults,children) VALUES (?,?,?,?,?,?)',[(new DateTimeImmutable('today',new DateTimeZone('Europe/Berlin')))->format('Y-m-d'),4600,2100,320000,2,1]);
+ $budgetId=$db->lastInsertId();nic_query($db,'INSERT INTO nic_budget_statistics_windows(window_hash,budget_id,expires_at,last_sequence) VALUES (?,?,?,?)',[str_repeat('f',64),$budgetId,nic_now(86400),2]);
  $snapshot=nic_backup_snapshot($db);$pass='synthetic backup test password';
  if($snapshot['tables']['nic_budget_statistics']['count']!==1)throw new RuntimeException('Budget statistics missing from backup');
- $legacy=$snapshot;unset($legacy['schema']['nic_budget_statistics'],$legacy['tables']['nic_budget_statistics']);
+ if(isset($snapshot['tables']['nic_budget_statistics_windows']))throw new RuntimeException('Temporary budget identifier present in backup');
+ $prior=$snapshot;unset($prior['schema']['nic_budget_statistics_windows']);$prior['schemaHash']=hash('sha256',nic_backup_json($prior['schema']));
+ $updated=nic_backup_migrate($prior,$snapshot['schema']);
+ if($updated['tables']['nic_budget_statistics']!==$snapshot['tables']['nic_budget_statistics']||isset($updated['tables']['nic_budget_statistics_windows']))throw new RuntimeException('Budget window migration changed saved statistics or exported temporary state');
+ $legacy=$prior;unset($legacy['schema']['nic_budget_statistics'],$legacy['tables']['nic_budget_statistics']);
  $legacy['schemaHash']=hash('sha256',nic_backup_json($legacy['schema']));
  $migrated=nic_backup_migrate($legacy,$snapshot['schema']);
  if($migrated['tables']['nic_budget_statistics']['count']!==0)throw new RuntimeException('Legacy backup migration creates unexpected budget records');
@@ -151,6 +165,7 @@ if(($argv[1]??'')==='seed'){
  if((int)nic_query($db,'SELECT monthly_income FROM nic_budget_statistics')->fetchColumn()!==4600)throw new RuntimeException('Budget statistics lost after restore');
  if(nic_query($db,"SELECT backup_probe FROM nic_user_data WHERE user_id=?", [str_repeat('b',32)])->fetchColumn()!=='Unicode test field')throw new RuntimeException('New field lost');
  if((int)nic_query($db,'SELECT COUNT(*) FROM nic_sessions')->fetchColumn()!==0)throw new RuntimeException('Old sessions restored');
+ if((int)nic_query($db,'SELECT COUNT(*) FROM nic_budget_statistics_windows')->fetchColumn()!==0)throw new RuntimeException('Old budget windows restored');
  foreach(['b','e'] as $label){
   $owner=str_repeat($label,32);
   $bytes=nic_query($db,'SELECT binary_data FROM nic_user_documents WHERE user_id=? AND kind=? AND document_key=?',[$owner,'pdfs','shared-key'])->fetchColumn();

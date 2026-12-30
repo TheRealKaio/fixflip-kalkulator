@@ -87,47 +87,11 @@ async function checkAbcClose(popup){
   assert.equal(await page.locator('script:not([src])').evaluateAll(nodes=>nodes.some(node=>node.textContent.includes('Explicit calculator URLs keep their'))),false,'Superseded calculator startup is removed from the final page');
   assert.equal(await page.locator('#nic-home-intro').evaluate(el=>el.parentElement.matches('.app>main.section')),true,'Homepage uses the shared content container');
   assert.equal(new URL(page.url()).pathname,'/','Bare domain must stay on the homepage');
-  assert.equal(await page.locator('#nic-home-intro .nic-home-group').count(),3);
-  const homeLayout=await page.locator('#nic-home-intro').evaluate(el=>{
-   const rect=selector=>{const r=el.querySelector(selector).getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,bottom:r.bottom};};
-   return {settlement:rect('.nic-home-settlement'),planning:rect('.nic-home-planning'),property:rect('.nic-home-property'),buttons:[...el.querySelectorAll('.nic-home-options>.deal-type-option')].map(button=>{const r=button.getBoundingClientRect();return {x:r.x,y:r.y,bottom:r.bottom};})};
-  });
-  if(width>700){
-   assert(homeLayout.settlement.x<homeLayout.planning.x,'Settlement must be on the left');
-   assert(Math.abs(homeLayout.settlement.y-homeLayout.planning.y)<2,'Top groups must share one row');
-   assert(homeLayout.property.y>=homeLayout.planning.bottom,'Property group must be below the top row');
-  }else{
-   assert(homeLayout.planning.y>=homeLayout.settlement.bottom,'Mobile groups must stack');
-   assert(homeLayout.property.y>=homeLayout.planning.bottom,'Mobile property group must stack');
-   homeLayout.buttons.slice(1).forEach((button,i)=>assert(button.y>=homeLayout.buttons[i].bottom-1,'Every mobile button must be below its predecessor'));
-  }
-
+  assert.equal(await page.locator('#nic-home-intro .nic-home-group').count(),0,'Retired homepage navigation is absent');
   assert(await page.locator('#nic-home-intro .nic-home-copy').isVisible());
   assert.equal(await page.locator('[data-home-title]').innerText(),require('../assets/site-settings.json').content.welcome.title);
-  const settlement=page.locator('[data-home-settlement]');
-  assert.equal(await settlement.getAttribute('href'),'/nebenkostenabrechnung/');
-  assert.equal(await settlement.locator('.nic-menu-icon').count(),1);
-  assert.equal(await page.locator('#nicHomeSettlementTitle').innerText(),'Mieterabrechnung');
-  assert.equal(await settlement.locator('strong').innerText(),'Nebenkosten abrechnen');
-  assert.equal(await settlement.locator('small').innerText(),'Betriebskosten erfassen und versenden');
-  assert((await settlement.locator('small').innerText()).length>0);
+  assert(await page.locator('#nicMobileCalculatorTrigger').isVisible(),'Shared dropdown is the homepage navigation');
   assert.equal(homeHeading,require('../assets/site-settings.json').meta.website.homeTitle);
-  if(width>700){
-   const startTile=page.locator('#nic-home-intro .nic-home-options>.deal-type-option').first();
-   await startTile.scrollIntoViewIfNeeded();
-   const stable=await startTile.boundingBox();
-   await startTile.hover();
-   await page.waitForTimeout(180);
-   const feedback=await startTile.evaluate(el=>({filter:getComputedStyle(el).filter,shadow:getComputedStyle(el).boxShadow}));
-   assert(feedback.filter.includes('brightness(0.95)')&&feedback.shadow==='none','Homepage: stationary hover feedback: '+JSON.stringify(feedback));
-   assert.deepEqual(await startTile.boundingBox(),stable,'Hover must not change button geometry');
-   await page.mouse.down();
-   await page.waitForTimeout(160);
-   assert.equal(await startTile.evaluate(el=>getComputedStyle(el).filter),'brightness(0.85)','Pointer press must show clear feedback');
-   assert.deepEqual(await startTile.boundingBox(),stable,'Press must not change button geometry');
-   await page.mouse.move(0,0);
-   await page.mouse.up();
-  }
   if(width<=700){
    // Real touchscreen input through the one shared touch adapter; test both
    // regular light-DOM buttons and the composed event from a shadow root.
@@ -151,7 +115,7 @@ async function checkAbcClose(popup){
    await checkTouch(false);await checkTouch(true);
   }
   for(const key of ['budget','finance','own','rent','flip']){
-   await page.locator('#nic-home-intro a[data-calculator="'+key+'"]').click();
+   await page.locator('#nicMobileCalculatorTrigger').click();await page.locator('#nicMobileCalculatorOptions [data-value="'+key+'"]').click();
    await page.waitForFunction(k=>document.body.dataset.calculator===k,key);
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
    if(['budget','own','flip'].includes(key))assert.equal(await page.evaluate(()=>currentDealType()),key,'Homepage selection retains actual calculation mode after header measurement');
@@ -160,7 +124,7 @@ async function checkAbcClose(popup){
    await page.goBack();
    await page.waitForFunction(()=>document.body.dataset.calculator==='home');
    assert(await page.locator('#nic-home-intro').isVisible());
-   assert.equal(await page.locator('[data-home-settlement] .nic-menu-icon').count(),1,'Settlement symbol survives return to homepage');
+   assert(await page.locator('#nicMobileCalculatorTrigger').isVisible(),'Dropdown survives return to homepage');
    assert.equal(await page.locator('#heroTitle').innerText(),homeHeading);
   }
   await page.reload();
@@ -173,7 +137,7 @@ async function checkAbcClose(popup){
   assert.equal(await page.locator('.deal-type-card .nic-abc-term').count(),0,'Immobilien ABC must not turn navigation terms into help buttons');
   await page.waitForFunction(()=>window.NICReferenceInterest?.rate===4.09);
   if(width<=700){
-   try{await page.locator('#nicMobileCalculatorSelect').waitFor({state:'visible',timeout:10000});}
+   try{await page.locator('#nicMobileCalculatorTrigger').waitFor({state:'visible',timeout:10000});}
    catch(error){
     const diagnostic=await page.evaluate(()=>{
      const menu=document.querySelector('.deal-type-card'),picker=document.getElementById('nicMobileCalculatorSelect');
@@ -198,14 +162,9 @@ async function checkAbcClose(popup){
   assert.equal(await page.locator('script[src*="calculator-finance"]').count(),0,'Finance must use the shared controller bundle');
   assert.equal(await page.evaluate(()=>typeof window.NICFinanceModule),'undefined','No second finance bootstrap');
   for(const key of ['finance','own','rent','flip','budget','finance']){
-   if(width<=700){
-    const picker=page.locator('#nicMobileCalculatorSelect');
-    assert(await picker.isVisible(),'Portrait dropdown must be visible before changing calculator');
-    await picker.selectOption(key);
-   }else{
-    await page.locator(`.deal-type-option[data-calculator="${key}"]`).click();
-   }
-   await page.waitForFunction(k=>document.querySelector('.nic-tile-active')?.dataset.calculator===k,key);
+   await page.locator('#nicMobileCalculatorTrigger').click();
+   await page.locator('#nicMobileCalculatorOptions [data-value="'+key+'"]').click();
+   await page.waitForFunction(k=>window.NICCalculators?.active===k,key);
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
    if(['budget','own','flip'].includes(key))assert.equal(await page.evaluate(()=>currentDealType()),key,'Menu selection retains actual calculation mode after header measurement');
    if(width<=700)assert.equal(await page.locator('#nicMobileCalculatorSelect').inputValue(),key,'Portrait dropdown reflects active calculator');
@@ -213,7 +172,7 @@ async function checkAbcClose(popup){
    assert.equal(stickyGap.position,width<=700?'fixed':'sticky','Calculator action row uses the expected viewport positioning');
    assert.equal(stickyGap.bottom,'5px','Sticky calculator action row stays five pixels above the viewport edge');
    assert.equal(await page.evaluate(()=>performance.timeOrigin),origin,'calculator changes must keep same document');
-   assert.equal(await page.locator('.nic-tile-active').count(),1);
+   assert.equal(await page.locator('.deal-type-card:visible').count(),0,'Legacy calculator state carrier is not displayed');
    await page.waitForFunction(()=>[...document.querySelectorAll('.app>main input[placeholder],.app>main textarea[placeholder]')].every(field=>field.closest('#ownBudgetTransferCard')));
    if(key==='finance')await page.waitForFunction(()=>{const host=document.getElementById('nicFinanceModule');return !host.shadowRoot&&!host.querySelector('input[placeholder],textarea[placeholder]')});
 
@@ -283,13 +242,13 @@ async function checkAbcClose(popup){
    if(key==='finance'){
     const geometry=await page.locator('#nicFinanceModule').evaluate(host=>{
      const cards=[...host.querySelectorAll(':scope > .card')].map(el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};});
-     const menu=document.querySelector('.deal-type-card').getBoundingClientRect();
+     const menu=host.parentElement.getBoundingClientRect();
      const grids=[...host.querySelectorAll('.grid:has(> .kpi)')].map(grid=>[...grid.children].map(el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};}));
      return {inMain:host.parentElement.matches('.app>main.section'),menu:{left:menu.left,right:menu.right},cards,grids,hasShadow:!!host.shadowRoot};
     });
     assert(geometry.inMain&&!geometry.hasShadow,'Finance must use the shared main DOM and frame');
     assert(geometry.cards.length>=2,'Financing content must include separate cards');
-    if(width>700)assert(geometry.cards.every(card=>Math.abs(card.left-geometry.menu.left)<2&&Math.abs(card.right-geometry.menu.right)<2),'Finance cards must align with the shared calculator frame');
+    if(width>700)assert(geometry.cards.every(card=>card.left>=geometry.menu.left-1&&card.right<=geometry.menu.right+1&&Math.abs(card.left-geometry.cards[0].left)<2&&Math.abs(card.right-geometry.cards[0].right)<2),'Finance cards must align within the shared calculator frame: '+JSON.stringify(geometry));
     else assert(geometry.cards.every(card=>card.right>card.left&&card.left>=0&&card.right<=width+1),'Financing cards must stay within the portrait viewport');
     for(let i=1;i<geometry.cards.length;i++)assert(geometry.cards[i].top>=geometry.cards[i-1].bottom-1,'Finance content cards must not overlap');
     for(const grid of geometry.grids){for(let i=0;i<grid.length;i++)for(let j=i+1;j<grid.length;j++){const a=grid[i],b=grid[j];const overlap=a.left<b.right-1&&a.right>b.left+1&&a.top<b.bottom-1&&a.bottom>b.top+1;assert(!overlap,'Finance result boxes must not overlap');}}
@@ -306,7 +265,7 @@ async function checkAbcClose(popup){
   await page.goBack();await page.waitForFunction(()=>!document.body.classList.contains('nic-finance-active'));
   await page.goForward();await page.waitForFunction(()=>document.body.classList.contains('nic-finance-active'));
   await page.reload();await page.waitForSelector('#nicFinanceModule [data-finance-id="loan"]');
-  assert.equal(await page.locator('.nic-tile-active').getAttribute('data-calculator'),'finance');
+  assert.equal(await page.locator('#nicMobileCalculatorSelect').inputValue(),'finance');
   await page.evaluate(()=>{const root=document.getElementById('nicFinanceModule');root.querySelector('[data-finance-id="newCalc"]').click();if(Number(root.querySelector('[data-finance-id="interest"]').value)!==4.09)throw Error('Finance reset must use shared reference');});
   await page.evaluate(()=>{
    const root=document.getElementById('nicFinanceModule');
@@ -372,15 +331,28 @@ async function checkAbcClose(popup){
     assert(copyLayout.choice.x>=copyLayout.size.right,'CC/BCC beside size field');
     assert(Math.abs(copyLayout.choice.bottom-copyLayout.size.bottom)<=2,'CC/BCC aligned with size field');
    }
+   let layoutAxes=null;
+   if(viewport.width>=701){
+    await page.evaluate(()=>NICAdminUI.select('layout'));
+    await page.locator('#nicNavigationVisibilityFields .nic-navigation-admin-head').first().waitFor({state:'visible'});
+    layoutAxes=await page.locator('#nicNavigationVisibilityFields .nic-navigation-admin-head').first().evaluate(h=>[...h.children].slice(1).map(el=>{const r=el.getBoundingClientRect();return (r.left+r.right)/2;}));
+    await page.evaluate(()=>NICAdminUI.select('users'));
+    await page.locator('#contentSectionControls').waitFor({state:'visible'});
+   }
    for(const id of ['contentSectionControls','mailAccessControls']){
     const matrix=await page.locator('#nicAdminContent #'+id).evaluate(root=>{
      const header=root.querySelector('.content-section-header');const bounds=header.getBoundingClientRect();
      return {headers:[...header.children].map(el=>{const r=el.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(el);return {left:r.left,right:r.right,lines:[...range.getClientRects()].map(x=>({left:x.left,right:x.right}))}}),left:bounds.left,right:bounds.right,
-      labels:[...root.querySelectorAll('.content-section-row>span')].map(el=>({hyphens:getComputedStyle(el).hyphens,wordBreak:getComputedStyle(el).wordBreak})),checkboxes:[...root.querySelectorAll('input')].map(el=>el.getBoundingClientRect().width)};
+      labels:[...root.querySelectorAll('.content-section-row>span')].map(el=>({hyphens:getComputedStyle(el).hyphens,wordBreak:getComputedStyle(el).wordBreak})),checkboxes:[...root.querySelectorAll('input')].map(el=>el.getBoundingClientRect().width),
+      axes:[...root.querySelectorAll('.content-section-row')].map(row=>[...row.querySelectorAll('input[type=checkbox]')].map(el=>{const r=el.getBoundingClientRect();return (r.left+r.right)/2;}))};
     });
     for(const cell of matrix.headers)assert(cell.lines.every(r=>r.left>=cell.left-.5&&r.right<=cell.right+.5),'Admin heading overlaps another column at '+viewport.width+': '+JSON.stringify(matrix));
     assert(matrix.labels.every(el=>el.hyphens==='auto'&&el.wordBreak==='normal'),'German content labels use word/syllable wrapping');
     assert(matrix.checkboxes.every(w=>Math.abs(w-22.5*scale)<.5),'Content-access checkboxes use the shared size');
+    if(layoutAxes){
+     assert(matrix.headers.slice(1).every(cell=>cell.lines.length===1),'Single-line checkbox headings on desktop/tablet: '+viewport.width);
+     assert(matrix.axes.every(row=>row.length===2&&row.every((x,i)=>Math.abs(x-layoutAxes[i])<=1.5)),'Content, mail and Layout checkboxes share the same column axes: '+viewport.width+' '+id+' '+JSON.stringify({layoutAxes,actual:matrix.axes[0]}));
+    }
    }
   }
   await page.setViewportSize({width,height:900});
@@ -431,7 +403,7 @@ async function checkAbcClose(popup){
    assert(await page.locator(slug==='nebenkostenabrechnung'?'#nicContentView':'#nicContentView').evaluate(el=>el.parentElement.matches('.app>main.section')),'Information uses the calculator main container');
    const h=await page.locator('.app>.hero').evaluate(el=>el.getBoundingClientRect().height);
    if(width<=700){
-    assert(await page.locator('#nicMobileCalculatorSelect').isVisible(),'Shared portrait selector on '+slug);
+    assert(await page.locator('#nicMobileCalculatorTrigger').isVisible(),'Shared portrait selector on '+slug);
     assert(h>0&&await page.locator('#nicMobileCalculatorTrigger').isVisible(),'Subpage retains usable mobile dropdown: '+slug);
     if(subpageHeaderHeight===null)subpageHeaderHeight=h;
     else assert(Math.abs(h-subpageHeaderHeight)<=1,'Information subpages retain equal header height: '+slug);
@@ -443,7 +415,7 @@ async function checkAbcClose(popup){
   assert.equal(await page.locator('#heroTitle').innerText(),require('../assets/site-settings.json').content.why.headerTitle);
   await page.goBack();await page.goBack();await page.goBack();await page.waitForURL('http://localhost/');
   assert.equal(await page.evaluate(()=>performance.timeOrigin),sharedOrigin,'Browser history returns home within the shared application');
-  await page.locator('[data-home-settlement]').click();
+  await page.locator('#nicMobileCalculatorTrigger').click();await page.locator('#nicMobileCalculatorOptions [data-value="settlement"]').click();
   await page.waitForURL('http://localhost/nebenkostenabrechnung/');
   const settlementStart=page.locator('#nicContentView');
   await page.waitForFunction(()=>window.NICSettlementEntry&&window.NICCalculators?.active==='settlement');
@@ -779,7 +751,7 @@ async function checkAbcClose(popup){
     const header=await page.locator('.app>.hero').evaluate(el=>({height:el.getBoundingClientRect().height,background:getComputedStyle(el).backgroundImage,font:getComputedStyle(el.querySelector('h1')).fontFamily,size:getComputedStyle(el.querySelector('h1')).fontSize,logo:document.querySelector('.brand-logo').getBoundingClientRect().width}));
     for(const key of ['background','font','size','logo'])assert.equal(header[key],standardHeader[key],'Standard header '+key+' differs on '+routeName);
     if(width<=700){
-     assert(await page.locator('#nicMobileCalculatorSelect').isVisible(),'Shared portrait selector on direct '+routeName);
+     assert(await page.locator('#nicMobileCalculatorTrigger').isVisible(),'Shared portrait selector on direct '+routeName);
      assert(header.height>0&&await page.locator('#nicMobileCalculatorTrigger').isVisible(),'Direct content route retains mobile dropdown: '+routeName);
      assert.equal(await page.locator('.app>.hero>.nic-global-dropdown-shell').count(),1,'Direct information page uses the shared header dropdown: '+routeName);
      assert.equal(await page.locator('.app>.hero>.deal-type-card').count(),0,'Calculator tiles stay outside the header: '+routeName);
@@ -808,11 +780,8 @@ async function checkAbcClose(popup){
     const footer=page.locator('.app > .footer-note');
     assert.equal(await footer.count(),1);
     assert(await footer.isHidden(),'Active settlement hides the shared footer');
-    if(width<=700)await page.locator('#nicMobileCalculatorSelect').selectOption('budget');
-    else {
-     await page.locator("#nicMobileCalculatorTrigger").click();
-     await page.locator('.nic-mobile-calculator-option[data-value="budget"]').click();
-    }
+    await page.locator('#nicMobileCalculatorTrigger').click();await page.locator('#nicMobileCalculatorOptions [data-value="budget"]').click();
+
     await page.waitForFunction(()=>window.NICCalculators?.active==='budget');
     await footer.waitFor({state:'visible'});
    }
@@ -828,8 +797,7 @@ async function checkAbcClose(popup){
   assert.equal(await page.locator('body').getAttribute('data-calculator'),'finance','Direct finance route must be selected when published settings are unavailable');
   assert(await financeModule.locator('h2').count()>0,'Direct finance module content must be present when published settings are unavailable');
   assert.equal(await financeModule.locator('[data-finance-id="loan"]').inputValue(),'300000','Direct finance keeps the default loan input when published settings are unavailable');
-  if(width<=700)await page.locator('#nicMobileCalculatorSelect').selectOption('budget');
-  else await page.locator('.deal-type-card .deal-type-option[data-calculator="budget"]').click();
+  await page.locator('#nicMobileCalculatorTrigger').click();await page.locator('#nicMobileCalculatorOptions [data-value="budget"]').click();
   await page.waitForFunction(()=>window.NICCalculators?.active==='budget'&&document.body.dataset.calculator==='budget'&&window.NICSettings.ready);
   await page.locator('#budgetNetIncome').waitFor({state:'visible'});
   await page.locator('#budgetNetIncome').fill('4000');

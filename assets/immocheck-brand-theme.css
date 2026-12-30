@@ -276,8 +276,8 @@ body:not(.nic-embed) .nic-actions-above-footer{
  backdrop-filter:none!important;-webkit-backdrop-filter:none!important
 }
 body:not(.nic-embed) .nic-actions-above-footer .bottom-actions{
- display:grid!important;grid-template-columns:minmax(0,1fr) max-content 56px!important;
- grid-template-rows:48px!important;gap:8px!important;
+ display:grid!important;grid-template-columns:minmax(0,1fr) max-content var(--nic-action-height,50px)!important;
+ grid-template-rows:var(--nic-action-height,50px)!important;gap:8px!important;
  width:100%!important;max-width:100%!important;min-width:0!important;
  padding:0!important;margin:0!important;
  background:transparent!important;border:0!important;box-shadow:none!important;
@@ -286,7 +286,7 @@ body:not(.nic-embed) .nic-actions-above-footer .bottom-actions{
 body:not(.nic-embed) .nic-actions-above-footer .bottom-actions>button{
  box-sizing:border-box!important;display:flex!important;
  align-items:center!important;justify-content:center!important;
- height:48px!important;min-height:48px!important;max-height:48px!important;
+ height:var(--nic-action-height,50px)!important;min-height:var(--nic-action-height,50px)!important;max-height:var(--nic-action-height,50px)!important;
  min-width:0!important;margin:0!important;white-space:nowrap!important;
  line-height:1.2!important;font-weight:650!important
 }
@@ -299,15 +299,15 @@ body:not(.nic-embed) .nic-actions-above-footer .bottom-actions>.nic-action-1{
  min-width:max-content!important;max-width:none!important;padding:8px 14px!important
 }
 body:not(.nic-embed) .nic-actions-above-footer .bottom-actions>.nic-action-2{
- grid-column:3!important;grid-row:1!important;width:56px!important;
- min-width:56px!important;max-width:56px!important;padding:8px!important
+ grid-column:3!important;grid-row:1!important;width:var(--nic-action-height,50px)!important;
+ min-width:var(--nic-action-height,50px)!important;max-width:var(--nic-action-height,50px)!important;padding:8px!important
 }
 @media(max-width:650px) and (orientation:portrait){
  body:not(.nic-embed) .nic-actions-above-footer{
   width:calc(100% - 28px)!important;max-width:calc(100% - 28px)!important;margin:10px auto 17px!important
  }
  body:not(.nic-embed) .nic-actions-above-footer .bottom-actions{
-  grid-template-columns:minmax(0,1fr) max-content 48px!important;gap:6px!important
+  grid-template-columns:minmax(0,1fr) max-content var(--nic-action-height,50px)!important;gap:6px!important
  }
  body:not(.nic-embed) .nic-actions-above-footer .bottom-actions>button{
   line-height:1.2!important
@@ -316,7 +316,7 @@ body:not(.nic-embed) .nic-actions-above-footer .bottom-actions>.nic-action-2{
   font-weight:650!important
  }
  body:not(.nic-embed) .nic-actions-above-footer .bottom-actions>.nic-action-2{
-  width:48px!important;min-width:48px!important;max-width:48px!important
+  width:var(--nic-action-height,50px)!important;min-width:var(--nic-action-height,50px)!important;max-width:var(--nic-action-height,50px)!important
  }
 }
 /* Shared footer legal text, 1px larger. */
@@ -912,7 +912,7 @@ body:not(.nic-embed) .footer-note{padding-top:5px!important}
 @media (max-width:700px) and (orientation:portrait), (max-width:1023px) and (max-height:500px) and (orientation:landscape) {
  body:not(.nic-admin):not(.nic-embed):not(.nic-home-active):not(.nic-content-page):not(.nic-content-active):not(.nic-admin-open):not(.nic-legal-open) .app:has(> .nic-actions-above-footer:not([hidden])) {
   --nic-viewport-action-inset:calc(5px + env(safe-area-inset-bottom, 0px));
-  padding-bottom:calc(var(--nic-visible-action-height, var(--nic-action-height, 44px)) + var(--nic-viewport-action-inset) + var(--nic-content-footer-gap, 16px)) !important;
+  padding-bottom:calc(var(--nic-visible-action-height, var(--nic-action-height, 50px)) + var(--nic-viewport-action-inset) + var(--nic-content-footer-gap, 16px)) !important;
  }
  :root body:not(.nic-admin):not(.nic-embed) .app > .bottom.nic-actions-above-footer {
   position:fixed !important;
@@ -961,8 +961,9 @@ body:not(.nic-embed) .footer-note{padding-top:5px!important}
 
 /* Direct browser-provided PWA installation: the same brand palette as the app. */
 .nic-pwa-install {
-  max-width:680px;margin:16px auto;padding:16px;
-  border:1px solid #e2e9e5;border-radius:12px;background:#fff;color:#172033;
+  align-self:stretch;width:auto;min-width:0;max-width:none;
+  margin:0 16px var(--nic-content-footer-gap,16px);padding:18px;
+  border:1px solid #e2e9e5;border-radius:var(--nic-brand-radius,22px);background:#fff;color:var(--ink,#172033);
   box-sizing:border-box;font:inherit;text-align:center;
 }
 .nic-pwa-install>strong {
@@ -972,8 +973,8 @@ body:not(.nic-embed) .footer-note{padding-top:5px!important}
 .nic-pwa-install-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .nic-pwa-install .nic-pwa-install-actions>button {
   appearance:none;-webkit-appearance:none;box-sizing:border-box;
-  width:100%;min-width:0;min-height:44px;margin:0;padding:10px 8px;
-  border:1px solid var(--nic-green-bg,#075c55);border-radius:11px;
+  width:100%;min-width:0;min-height:48px;margin:0;padding:12px 8px;
+  border:1px solid var(--nic-green-bg,#075c55);border-radius:var(--nic-bottom-button-radius,17px);
   color:var(--nic-green-bg,#075c55);background:#fff;font:inherit;font-weight:700;
   line-height:1.2;opacity:1;cursor:pointer;text-align:center;
 }
@@ -982,4 +983,12 @@ body:not(.nic-embed) .footer-note{padding-top:5px!important}
 }
 .nic-pwa-install .nic-pwa-install-actions>button:focus-visible {
   outline:2px solid var(--nic-green-bg,#075c55);outline-offset:3px;
+}
+
+/* Share the content card's horizontal gutters and mobile touch layout. */
+@media screen and (max-width:700px), screen and (pointer:coarse), screen and (hover:none) {
+  .nic-pwa-install{margin-inline:0}
+}
+@media screen and (min-width:1025px) and (hover:hover) and (pointer:fine) {
+  .nic-pwa-install .nic-pwa-install-actions>button{min-height:56px}
 }

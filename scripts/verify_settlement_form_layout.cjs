@@ -74,6 +74,7 @@ async function measure(scope,context){
    :{contentType:'text/html',body:'<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'</style><body class="nic-content-active"><main id="nicContentView" class="nic-content-card"></main><script src="/app.js"></script></html>'}));
   await page.addInitScript(()=>{
    window.NICAccess={enabled:true,user:null,init:async()=>true,refresh:async()=>true};
+   window.NICSettings={current:{access:{settlement:{objectHeating:'all',unitHeating:'all',objectMeters:'all',unitMeters:'all'}}}};
   });
   await page.goto(pageUrl,{waitUntil:'domcontentloaded',timeout:45000});
   await page.locator('#contactOverview').waitFor({state:'attached'});

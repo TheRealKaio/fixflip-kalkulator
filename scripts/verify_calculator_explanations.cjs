@@ -78,7 +78,7 @@ const routes={budget:'budget',own:'eigennutzung',rent:'vermietung',flip:'fix-fli
      const content=page.locator('#nicContentView');
      assert(await content.isVisible(),'Settlement content page is visible');
      assert.deepEqual(await content.locator(':scope > h2').evaluate(titleStyle),homeTitle,'Settlement page title matches the home page');
-     assert.equal(await page.locator('#heroTitle').evaluate(el=>getComputedStyle(el).textAlign),'center','Editable header title centered');
+     assert.equal(await page.locator('#heroTitle').evaluate(el=>getComputedStyle(el).textAlign),'left','Editable header title stays left aligned');
      assert.equal(await page.locator('[data-nic-explanation]').count(),0,'Settlement has no separate explanation accordion');
      assert.equal(await content.locator('summary').filter({hasText:'Weiterlesen'}).count(),0,'Settlement is never folded under read more');
      assert.equal(await content.locator('.nic-settlement-actions,[data-nic-settlement-action]').count(),0,'Unconfigured landing has no automatic buttons');
@@ -89,7 +89,7 @@ const routes={budget:'budget',own:'eigennutzung',rent:'vermietung',flip:'fix-fli
     assert.deepEqual(await card.locator(':scope > h2').evaluate(titleStyle),homeTitle,'All admin-managed content titles use the same style');
     for(const heading of await card.locator('h2,h3,h4').all())assert.deepEqual(await heading.evaluate(titleStyle),homeTitle,'Nested section titles also share the standard');
 
-    assert.equal(await page.locator('#heroTitle').evaluate(el=>getComputedStyle(el).textAlign),'center','Editable header title centered');
+    assert.equal(await page.locator('#heroTitle').evaluate(el=>getComputedStyle(el).textAlign),'left','Editable header title stays left aligned');
     assert.equal(await card.getAttribute('data-nic-explanation'),key);
     assert(await card.isVisible(),'Explanation visible: '+key+' at '+width);
     assert(await card.evaluate(e=>e.parentElement.firstElementChild===e),'Explanation comes first: '+key);
@@ -177,7 +177,7 @@ const routes={budget:'budget',own:'eigennutzung',rent:'vermietung',flip:'fix-fli
    for(const slug of ['kontakt','warum-immocheck','immobilien-abc','ueber-uns','preise']){
     await page.goto('http://localhost/'+slug+'/',{waitUntil:'networkidle'});
     await page.waitForFunction(()=>document.documentElement.dataset.nicLayoutReady);
-    assert.equal(await page.locator('#heroTitle').evaluate(el=>getComputedStyle(el).textAlign),'center','Centered public title on '+slug);
+    assert.equal(await page.locator('#heroTitle').evaluate(el=>getComputedStyle(el).textAlign),'left','Public header title stays left aligned on '+slug);
     const headings=page.locator('.nic-content-card h1,.nic-content-card h2,.nic-content-card h3,.nic-content-card h4');
     for(const heading of await headings.all())assert.deepEqual(await heading.evaluate(titleStyle),homeTitle,'Same section-heading typography on '+slug);
     if(slug==='immobilien-abc'){
@@ -213,9 +213,18 @@ const routes={budget:'budget',own:'eigennutzung',rent:'vermietung',flip:'fix-fli
    }
    await page.goto('http://localhost/#agbs',{waitUntil:'networkidle'});
    await page.locator('.nic-legal-card').waitFor({state:'visible'});
-   assert.equal(await page.locator('#heroTitle').evaluate(el=>getComputedStyle(el).textAlign),'center');
+   assert.equal(await page.locator('#heroTitle').evaluate(el=>getComputedStyle(el).textAlign),'left','Legal header stays left aligned');
    assert(await page.locator('.nic-legal-card h2').count()>0,'Legal sections present');
-   for(const heading of await page.locator('.nic-legal-card :is(h1,h2,h3,h4)').all())assert.deepEqual(await heading.evaluate(titleStyle),homeTitle,'Legal sections share the standard');
+   for(const heading of await page.locator('.nic-legal-card :is(h1,h2,h3,h4)').all())assert.deepEqual(await heading.evaluate(titleStyle),{...homeTitle,align:'left'},'Legal sections share the typography standard but are left aligned');
+   await page.goto('http://localhost/#impressum',{waitUntil:'networkidle'});
+   await page.locator('.nic-legal-card').waitFor({state:'visible'});
+   const imprintSections=await page.locator('.nic-legal-card h2').evaluateAll(headings=>headings.map(h=>{
+    const p=h.nextElementSibling;
+    if(!p||p.tagName!=='P')return null;
+    const rect=el=>{const range=document.createRange();range.selectNodeContents(el);return range.getBoundingClientRect();};
+    return {heading:h.textContent,align:getComputedStyle(h).textAlign,offset:Math.abs(rect(h).left-rect(p).left),above:h.getBoundingClientRect().bottom<=p.getBoundingClientRect().top+1};
+   }).filter(Boolean));
+   assert(imprintSections.length>0&&imprintSections.every(s=>s.align==='left'&&s.offset<=1.5&&s.above),'Imprint headings sit immediately above their content: '+JSON.stringify(imprintSections));
    await page.goto('http://localhost/nebenkostenabrechnung/',{waitUntil:'networkidle'});
    admin=true;
    await page.goto('http://localhost/#admin-content',{waitUntil:'networkidle'});

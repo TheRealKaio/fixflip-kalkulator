@@ -279,7 +279,7 @@ console.log('Vorauszahlungen: Volljahr, Mieterwechsel, Teilmonat im Schaltjahr, 
  vm.runInContext('settlementPayments[settlementPaymentKey(lease)]=""',paymentContext);
  assert.equal(paid(),300000);
  // Exercise persistence with the production save routine, including a real zero override.
- const saveContext=vm.createContext({settlementPayments:{},paymentEditors:new Map(),paymentInputCents:value=>value===''?null:Math.round(Number(value.replace(',','.'))*100),saveDraft:()=>true});
+ const saveContext=vm.createContext({settlementPayments:{},paymentEditors:new Map(),paymentInputCents:value=>value===''?null:Math.round(Number(value.replace(',','.'))*100),saveDraft:()=>true,permitSettlement:()=>true});
  vm.runInContext(section('    function savePaymentEditors()', '    function meterSegmentKey('),saveContext);
  const persist=(initial,value,scheduled)=>{saveContext.paymentEditors=new Map([['lease',{input:{value},status:{},initialValue:initial,scheduled}]]);return vm.runInContext('savePaymentEditors()',saveContext);};
  assert.equal(persist('3000,00','0,00',300000),true);
@@ -504,6 +504,26 @@ console.log('OCR-Randzeichen, Kontonummern, Mindestlänge und Flächeneinheiten 
  }
  assertAccess.equal(decide(rules({reports:'users'}),'reports',true,true),'all');
  assertAccess.equal(decide(rules({reports:'hidden'}),'reports',true,true),'hidden');
+ assertAccess.equal(decide(rules({app:'hidden'}),'module',false),'all');
+ for(const action of ['contacts','objects','units','billing','reports','statistics','step1','step2','step3','step4','step5','print','download','markSent','subtenantConditions','objectWg','unitFinancing']){
+   assertAccess.equal(decide(rules({app:'hidden',[action]:'all'}),action,true),'hidden',action);
+   assertAccess.equal(decide(rules({[action]:'users'}),action,false,true),['print','download','markSent'].includes(action)?'hidden':'users',action+' demo guest');
+ }
+ for(const [parent,child] of [['properties','objectFinancing'],['objects','objectWg'],['units','unitMeters'],['subtenants','subtenantConditions'],['step1','import'],['step2','manual'],['reports','view']]){
+   assertAccess.equal(decide(rules({[parent]:'hidden',[child]:'all'}),child,true),'hidden');
+ }
+ assertAccess.equal(decide(rules({download:'hidden',print:'all'}),'print',true),'all');
+ assertAccess.equal(decide(rules({share:'hidden',markSent:'all'}),'markSent',true),'all');
+ assertAccess.equal(decide(rules({contacts:'hidden'}),'statistics',true),'all');
+ assertAccess.equal(decide(rules({reports:'hidden',sending:'all'}),'archive',true),'all');
+ assertAccess.equal(decide(rules({reports:'hidden',sending:'all'}),'share',true),'all');
+ assertAccess.equal(decide(rules({reports:'hidden',sending:'all'}),'view',true),'hidden');
+ assertAccess.equal(decide(rules({reports:'all',sending:'hidden'}),'view',true),'all');
+ assertAccess.equal(decide(rules({reports:'all',sending:'hidden'}),'share',true),'hidden');
+ assertAccess.equal(decide(rules({reports:'hidden'}),'share',true),'hidden','historical report lock preserved');
+ assertAccess.equal(decide(rules({reports:'hidden',sending:'hidden'}),'archive',true),'hidden');
+
+
 
 }
 

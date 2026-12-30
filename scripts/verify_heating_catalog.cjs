@@ -20,6 +20,9 @@ let failWrite=false;
     if(url.endsWith('/checkbox.css'))return route.fulfill({contentType:'text/css',path:'assets/checkbox.css'});
     return route.fulfill(url.endsWith('.js')?{contentType:'text/javascript',body:source}:{contentType:'text/html',body:html});
    });
+   // This suite tests the heat/meter catalog and editors, not access denial.
+   // Explicitly enable these tools for both guests and users of the fixture.
+   await page.addInitScript(()=>{window.NICSettings={current:{access:{settlement:{objectHeating:'all',unitHeating:'all',objectMeters:'all',unitMeters:'all'}}}};});
    if(guestCatalog){
     await page.addInitScript(({key,catalog})=>localStorage.setItem(key,JSON.stringify(catalog)),{key,catalog:guestCatalog});
    }
@@ -197,7 +200,19 @@ async function openPropertyView(page,name){
   assert.equal(await mobile.page.locator('#unitEntryCard .entry-heading .editor-preparation-button').count(),4);
   await checkFooter(unitFooter,true,'unit 390');
   await mobile.page.locator('#unitEntryCard > .entry-heading').scrollIntoViewIfNeeded();await screenshot(mobile.page,'Einheit-Symbole.png');
-  await mobile.page.locator('#unitEntryCard .entry-heading').getByRole('button',{name:'Zählerverwaltung für die Einheit'}).click();
+  const meterButton=mobile.page.locator('#unitEntryCard .entry-heading').getByRole('button',{name:'Zählerverwaltung für die Einheit'});
+  const meterDialog=mobile.page.getByRole('dialog',{name:'Einheitenzähler erfassen'});
+  await mobile.page.evaluate(()=>{NICSettings.current.access.settlement.unitMeters='users';window.dispatchEvent(new Event('nic-settings-updated'));});
+  assert.equal(await meterButton.isVisible(),true,'Restricted meter editor remains visible');
+  assert.equal(await meterButton.getAttribute('aria-disabled'),'true','Guest cannot use user-only meter editor');
+  await meterButton.evaluate(button=>button.click());
+  assert.equal(await meterDialog.isVisible(),false,'Restricted guest click cannot open meter editor');
+  await mobile.page.evaluate(()=>{NICSettings.current.access.settlement.unitMeters='all';window.dispatchEvent(new Event('nic-settings-updated'));});
+  assert.equal(await meterButton.getAttribute('aria-disabled'),null,'Explicit permission re-enables the same control');
+  await meterButton.click();
+  await meterDialog.waitFor({state:'visible'});
+  await meterDialog.getByRole('button',{name:'Schließen',exact:true}).click();
+  await meterDialog.waitFor({state:'hidden'});
   await mobile.page.locator('#unitEntryCard .entry-heading').getByRole('button',{name:/Finanzierung/}).waitFor();
   assert.equal(await mobile.page.evaluate(()=>localStorage.getItem('nic-settlement-draft-v1')),draftBefore,'Preparation changed master data');
   async function navigateArea(name){await openPropertyView(mobile.page,name);}

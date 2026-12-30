@@ -32,8 +32,8 @@ class BackendImportTests(unittest.TestCase):
         self.assertEqual(patch_application(patched, self.tested), patched)
 
     def test_unknown_menu_validation_refuses_write(self):
-        unsafe = self.tested.replace("    $allowedMenuKeys = ['budget','own','rent','flip','finance','settlement'];",
-                                      "    $allowedMenuKeys = ['budget'];")
+        unsafe = self.tested.replace("    $headerKeys = ['budget','own','rent','flip','finance','settlement','settlementApp'];",
+                                      "    $headerKeys = ['budget'];")
         with self.assertRaises(CheckError):
             patch_application(unsafe, self.tested)
 
