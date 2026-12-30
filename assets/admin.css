@@ -410,12 +410,12 @@ body.nic-admin .content-media-panel button.content-media-remove:focus-visible{ou
 
 /* Four-column access matrix only; mail/layout retain their original grids. */
 #contentSectionControls :is(.content-section-header,.content-section-row){
- grid-template-columns:minmax(0,1fr) repeat(3,19%);
+ grid-template-columns:minmax(0,1fr) repeat(2,minmax(9ch,19%)) minmax(15ch,23%);
  column-gap:10px;
 }
 #contentSectionControls .content-section-header>strong:not(:first-child){white-space:nowrap;hyphens:manual}
 @media(max-width:700px){
- #contentSectionControls :is(.content-section-header,.content-section-row){grid-template-columns:minmax(0,1fr) 48px 46px 62px;column-gap:4px;padding-inline:6px}
+ #contentSectionControls :is(.content-section-header,.content-section-row){grid-template-columns:minmax(0,1fr) 54px 46px 62px;column-gap:4px;padding-inline:6px}
  #contentSectionControls .content-section-header>strong:not(:first-child){white-space:normal;overflow-wrap:normal;hyphens:manual;font-size:11px!important;line-height:1.15!important}
  #contentSectionControls .content-section-row>span{font-size:var(--nic-subtext-font-size,14px)}
 }
