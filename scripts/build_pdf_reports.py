@@ -1,12 +1,12 @@
 """Connect every report to shared branding, live settings and the current disclaimer."""
 from pathlib import Path
-import base64,json,re,shutil,sys
+import base64,json,re,shutil,sys,os
 site=Path(sys.argv[1] if len(sys.argv)>1 else '_site')
 root=(site/'index.html').read_text()
 default=re.search(r'<article class="legal-page-card">(.*?)</article>',root,re.S)
 if not default:raise SystemExit('Default disclaimer markup missing')
 html=re.sub(r'<h1\b[^>]*>.*?</h1>','',default[1],count=1,flags=re.S)
-payload={'disclaimer':html,'logo':'data:image/png;base64,'+base64.b64encode(Path('assets/share-logo.png').read_bytes()).decode(),'version':(site/'.release-version').read_text().strip()}
+payload={'disclaimer':html,'logo':'data:image/png;base64,'+base64.b64encode(Path('assets/header-logo.png').read_bytes()).decode(),'version':(site/'.release-version').read_text().strip()}
 data=json.dumps(payload,ensure_ascii=False).replace('<','\\u003c')
 wrappers='''async function preparePdfBrandLogo(){return window.NICPDF.prepare();}
 function drawPdfBrandLogo(doc){return window.NICPDF.logo(doc);}
@@ -47,6 +47,14 @@ shutil.copyfile('assets/pdf-reports.js',site/'pdf-reports.js')
 # Apply PDF viewer changes to generated output only. The archived original is immutable.
 pdf_asset=site/'pdf-reports.js'
 pdf_js=pdf_asset.read_text(encoding='utf-8')
+# The production browser receives the same pinned German spelling patterns
+# used by the settlement report, locally bundled so generation works offline.
+deps=Path(os.environ.get('NIC_PDF_DEPENDENCIES','/tmp/nic-pdf-check/node_modules'))/'hyphen'
+if json.loads((deps/'package.json').read_text())['version']!='1.10.6':
+    raise SystemExit('Expected hyphen@1.10.6 for German PDF typography')
+license_text=(deps/'LICENSE').read_text()
+pdf_js='/* hyphen@1.10.6, German de-1996 patterns.\n'+license_text+'\n*/\nwindow.NICGermanPDFHyphenate=(function(){var module={exports:{}},define;\n'+(deps/'hyphen.js').read_text()+'\nvar factory=module.exports;module.exports={};\n'+(deps/'patterns/de-1996.js').read_text()+'\nreturn factory(module.exports);})();\n'+pdf_js
+
 # Keep the financing results cards on page 1 and move detailed positions to page 2.
 finance_detail_start=''' let y=94;
  const section=title=>{doc.setFont('helvetica','bold');doc.setFontSize(13);doc.setTextColor(23,32,51);doc.text(title,16,y);y+=8;};'''

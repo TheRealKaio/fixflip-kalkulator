@@ -169,6 +169,7 @@ runs:
         node --check _site/statistics-admin.js
         node scripts/verify_statistics.js _site
         node scripts/verify_statistics_reporting.js _site
+        bash scripts/install_ci_pdf_dependencies.sh
         python scripts/build_pdf_reports.py _site
         python scripts/build_pdf_typography.py _site
         node --check _site/pdf-reports.js
@@ -298,7 +299,6 @@ runs:
         python scripts/fingerprint_assets.py _site
         node scripts/verify_asset_refresh.js _site
         node scripts/verify_finance_updates.js _site
-        bash scripts/install_ci_pdf_dependencies.sh
         node scripts/test_export_filenames.cjs
         node scripts/verify_pdf_reports.cjs _site /tmp/nic-pdf-check/node_modules
         touch _site/.nojekyll

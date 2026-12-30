@@ -1,29 +1,59 @@
 'use strict';
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 (async()=>{
- const browser=await chromium.launch({headless:true});
+ const browser=await chromium.launch({headless:true,...(process.env.IMMO_CHROMIUM?{executablePath:process.env.IMMO_CHROMIUM,args:['--no-sandbox','--disable-dev-shm-usage']}: {})});
  try{
  const page=await browser.newPage({serviceWorkers:'block'});
+ // The browser exercises the real UI, isolated from production, and records the
+ // PDF bytes passed to the actual report preview/download functionality.
+ await page.route('**/*',r=>r.abort());
  await page.route('**/jspdf.umd.min.js',r=>r.fulfill({path:'/tmp/nic-pdf-check/node_modules/jspdf/dist/jspdf.umd.min.js',contentType:'application/javascript'}));
  await page.route('http://127.0.0.1:8766/**',async r=>{
   let name=decodeURIComponent(new URL(r.request().url()).pathname);if(name.endsWith('/'))name+='index.html';
   const file=path.join(process.cwd(),'_site',name),ext=path.extname(file);
   if(!fs.existsSync(file))return r.fulfill({status:404,body:''});
-  let body=fs.readFileSync(file);
-  if(ext==='.html')body=Buffer.from(body.toString().replace('async function rentalPdf(kind){','window.NICQARental=buildRentalPdf;\nasync function rentalPdf(kind){'));
-  return r.fulfill({body,contentType:({'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml'})[ext]||'application/octet-stream'});
+  return r.fulfill({body:fs.readFileSync(file),contentType:({'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml'})[ext]||'application/octet-stream'});
  });
+ const publicSettings=process.env.IMMO_PDF_PUBLIC_SETTINGS?JSON.parse(fs.readFileSync(process.env.IMMO_PDF_PUBLIC_SETTINGS,'utf8')):null;
  fs.mkdirSync('tmp/pdfs',{recursive:true});
  for(const slug of ['budget','eigennutzung','vermietung','fix-flip','finanzierungsrechner']){
   await page.goto('http://127.0.0.1:8766/'+slug+'/',{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>window.NICPDF&&window.NICSettings&&window.jspdf);
-  for(const size of [16,20]){
-   const pdf=await page.evaluate(async({slug,size})=>{
-    const s=JSON.parse(JSON.stringify(NICSettings.current));s.layout.bodySize=size;s.layout.h2=size===16?18:24;s.layout.font=size===16?'system':'georgia';NICSettings.save(s);NICSettings.apply(s);await NICPDF.prepare();
-    const doc=slug==='budget'?buildBudgetPdf():slug==='vermietung'?NICQARental():slug==='finanzierungsrechner'?NICPDF.financeDocument({loan:300000,interest:4,repay:2,extra:5,years:10}):buildPdf();
-    return {pages:doc.getNumberOfPages(),data:btoa(doc.output())};
-   },{slug,size});
-   assert(pdf.pages>=2);fs.writeFileSync(`tmp/pdfs/${slug}-${size}.pdf`,Buffer.from(pdf.data,'base64'));console.log('PASS full report',slug,size,pdf.pages,'pages');
+  for(const size of [16,20,...(publicSettings?['live']:[])]){
+   await page.evaluate(({size,publicSettings})=>{
+    const s=JSON.parse(JSON.stringify(NICSettings.current));
+    if(size==='live')Object.assign(s,publicSettings);else {s.layout.bodySize=size;s.layout.h2=size===16?18:24;s.layout.font=size===16?'system':'georgia';}
+    NICSettings.save(s);NICSettings.apply(s);
+    // Synthetic session, no authorization or analytics calls reach a server.
+    if(window.NICAccess)window.NICAccess.authorize=async()=>true;
+    if(!window.__captureInstalled){
+     const create=URL.createObjectURL.bind(URL);
+     URL.createObjectURL=blob=>{if(blob?.type==='application/pdf')blob.arrayBuffer().then(buffer=>{const bytes=new Uint8Array(buffer);let binary='';for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.slice(i,i+32768));window.__reportPDF=btoa(binary);});return create(blob);};
+     // Popup-blocked branch exposes a real named download link in the page.
+     window.open=()=>null;window.__captureInstalled=true;
+    }
+    window.__reportPDF=null;
+   },{size,publicSettings});
+   const reject=page.getByRole('button',{name:'Ablehnen',exact:true});if(await reject.isVisible())await reject.click();
+   if(slug==='eigennutzung'&&size==='live')await page.evaluate(()=>{for(const [id,value] of Object.entries({purchase:'325000',area:'95',buildYear:'1998',plotArea:'420',energyClass:'D',energyDemand:'115',holding:'320',ownEquityInput:'85000',interest:'4,26',repayment:'1,50'})){const e=document.getElementById(id);if(e){e.value=value;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}}});
+   const button=page.locator(slug==='finanzierungsrechner'?'#download':'#savePdf');
+   await button.click({timeout:10000});
+   await page.waitForFunction(()=>typeof window.__reportPDF==='string',null,{timeout:15000});
+   const pdf=Buffer.from(await page.evaluate(()=>window.__reportPDF),'base64');
+   assert(pdf.subarray(0,5).toString()==='%PDF-');
+   const pages=(pdf.toString('latin1').match(/\/Type \/Page\b/g)||[]).length;assert(pages>=2);
+   fs.writeFileSync(`tmp/pdfs/${slug}-${size}.pdf`,pdf);console.log('PASS report download UI',slug,size,pages,'pages');
+   await page.evaluate(()=>document.querySelectorAll('a[download]').forEach(a=>a.remove()));
+   if(size==='live'){
+    await page.evaluate(()=>{window.__reportPDF=null;Object.defineProperty(navigator,'canShare',{value:()=>false,configurable:true});});
+    await page.locator(slug==='finanzierungsrechner'?'#share':'#sharePdf').click({timeout:10000});
+    await page.waitForFunction(()=>typeof window.__reportPDF==='string',null,{timeout:15000});
+    const shared=Buffer.from(await page.evaluate(()=>window.__reportPDF),'base64');
+    assert(shared.subarray(0,5).toString()==='%PDF-');
+    assert.equal((shared.toString('latin1').match(/\/Type \/Page\b/g)||[]).length,pages);
+    fs.writeFileSync(`tmp/pdfs/${slug}-share-live.pdf`,shared);console.log('PASS report share fallback UI',slug,pages,'pages');
+    await page.evaluate(()=>document.querySelectorAll('a[download]').forEach(a=>a.remove()));
+   }
   }
   await page.evaluate(()=>NICSettings.discard());
  }

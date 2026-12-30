@@ -576,7 +576,7 @@ body:not(.nic-admin) #budgetExpensesSection .budget-summary-row.total:has(#budge
 }
 
 /* Login dialog primary actions use the Admin brand green. */
-body:not(.nic-embed) .nic-auth-dialog :is(button,a.nic-auth-button,a.nic-auth-button:visited):not(.nic-demo-close){background:var(--nic-green-bg,#075c55)!important;border-color:var(--nic-green-bg,#075c55)!important;color:var(--nic-green-text,#fff)!important}
+body:not(.nic-embed) .nic-auth-dialog :is(button,a.nic-auth-button,a.nic-auth-button:visited):not(.nic-demo-close,.nic-demo-tile){background:var(--nic-green-bg,#075c55)!important;border-color:var(--nic-green-bg,#075c55)!important;color:var(--nic-green-text,#fff)!important}
 body:not(.nic-embed) .nic-auth-dialog :is(button,a.nic-auth-button):focus-visible{outline:2px solid currentColor;outline-offset:-5px}
 html.nic-pointer-focus body:not(.nic-embed) .nic-auth-dialog :is(button,a.nic-auth-button):focus{outline:none!important;box-shadow:none!important}
 

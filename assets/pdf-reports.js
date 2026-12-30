@@ -3,7 +3,7 @@
 const titles={budget:'Budget',own:'Eigennutzung',rent:'Vermietung',flip:'Fix und Flip',finance:'Finanzierungsrechner'};
 const defaults=JSON.parse(document.getElementById('nic-pdf-defaults')?.textContent||'{}');
 let prepared=null,latest=null;
-const snapshots=new WeakMap();
+const snapshots=new WeakMap(),rawFontSizes=new WeakMap();
 const pageLayout=Object.freeze({width:210,height:297,left:10,right:200,top:12,bottom:285,contentWidth:190});
 const safe=s=>String(s??'').replace(/€/g,'EUR').replace(/[–−]/g,'-').replace(/\u00ad/g,'');
 const money=n=>new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n)+' EUR';
@@ -20,29 +20,60 @@ async function prepare(){
  const s=settings(),source=s.websiteLogo||defaults.logo;
  if(prepared?.source===source)return prepared;
  const img=await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(new Error('Das hinterlegte Logo konnte nicht geladen werden.'));im.src=source;});
- const canvas=document.createElement('canvas');canvas.width=1800;canvas.height=680;const c=canvas.getContext('2d');c.fillStyle='#ffffff';c.fillRect(0,0,1800,680);
- const scale=Math.min(1800/img.naturalWidth,680/img.naturalHeight),w=img.naturalWidth*scale,h=img.naturalHeight*scale;c.drawImage(img,(1800-w)/2,(680-h)/2,w,h);
+ const canvas=document.createElement('canvas');canvas.width=1800;canvas.height=600;const c=canvas.getContext('2d');c.fillStyle='#ffffff';c.fillRect(0,0,1800,600);
+ const scale=Math.min(1800/img.naturalWidth,600/img.naturalHeight),w=img.naturalWidth*scale,h=img.naturalHeight*scale;c.drawImage(img,(1800-w)/2,(600-h)/2,w,h);
  prepared={source,data:canvas.toDataURL('image/png')};return prepared;
 }
 function create(options={},mode){
  if(!window.jspdf?.jsPDF)throw Error('PDF-Bibliothek konnte nicht geladen werden.');
  const doc=new window.jspdf.jsPDF({...options,unit:'mm',format:'a4',orientation:'portrait'}),s=JSON.parse(JSON.stringify(settings()));snapshots.set(doc,s);
+ rawFontSizes.set(doc,doc.setFontSize.bind(doc));
  const setFont=doc.setFont.bind(doc),setTextColor=doc.setTextColor.bind(doc),setFillColor=doc.setFillColor.bind(doc);
  doc.setFont=(name,style,...rest)=>setFont(name==='helvetica'?font(s):name,style,...rest);
  doc.setTextColor=(...args)=>setTextColor(...(args.length===3&&args[0]===23&&args[1]===32&&args[2]===51?rgb(s.layout?.text,args):args));
  doc.setFillColor=(...args)=>setFillColor(...(args.length===3&&args[0]===15&&args[1]===23&&args[2]===42?rgb(s.layout?.buttonBackground,args):args.length===3&&args[0]===247&&args[1]===249&&args[2]===252?rgb(s.layout?.background,args):args));
  doc.setProperties({author:s.company?.name||'Neustart ImmoCheck',creator:'Neustart ImmoCheck '+defaults.version,title:s.meta?.[mode]?.title||(mode?filename(mode).slice(0,-4):''),subject:s.meta?.[mode]?.description||''});return doc;
 }
+// A compact, fixed-height header leaves at least 7 mm of clear space above
+// the existing first report baseline (43 mm). Both title lines and the date
+// remain inside their own columns, even with a larger saved typography setting.
+const headerLayout=Object.freeze({height:20,logoX:14,logoY:16,logoW:36,logoH:12,titleX:55,dateRight:196,inset:3});
+function exactFontSize(doc,size){return (rawFontSizes.get(doc)||doc.setFontSize.bind(doc))(size);}
 function logo(doc){
- doc.setFillColor(255,255,255);doc.roundedRect(pageLayout.left+2,pageLayout.top+5,58,24,3,3,'F');
- const image=prepared?.data||defaults.logo;if(image)doc.addImage(image,'PNG',pageLayout.left+4,pageLayout.top+7,54,20,undefined,'FAST');
+ const h=headerLayout;
+ doc.setFillColor(255,255,255);doc.roundedRect(h.logoX,h.logoY,h.logoW,h.logoH,1.5,1.5,'F');
+ const image=prepared?.data||defaults.logo;if(image)doc.addImage(image,'PNG',h.logoX+1,h.logoY+(h.logoH-34/3)/2,34,34/3,undefined,'FAST');
 }
 function header(doc,title,subtitle,dateText=date()){
- const s=settings(doc);doc.setFillColor(...rgb(s.layout?.buttonBackground,[15,23,42]));doc.rect(pageLayout.left,pageLayout.top,pageLayout.contentWidth,30,'F');logo(doc);
- doc.setTextColor(...rgb(s.layout?.buttonText,[255,255,255]));doc.setFont('helvetica','bold');doc.setFontSize(14);
- const lines=doc.splitTextToSize(safe(title),114);doc.text(lines.slice(0,2),80,pageLayout.top+(lines.length>1?11:14),{lineHeightFactor:1.05});
- doc.setFont('helvetica','normal');doc.setFontSize(8.2);doc.text(doc.splitTextToSize(safe(subtitle),108).slice(0,2),80,pageLayout.top+(lines.length>1?23:20));
- if(dateText){doc.setFontSize(7.5);doc.text(safe(dateText),pageLayout.right,pageLayout.top+27,{align:'right'});}doc.setTextColor(23,32,51);
+ const s=settings(doc),h=headerLayout,center=pageLayout.top+h.height/2;
+ doc.setFillColor(...rgb(s.layout?.greenBackground,[7,92,85]));doc.roundedRect(pageLayout.left,pageLayout.top,pageLayout.contentWidth,h.height,1.7,1.7,'F');logo(doc);
+ doc.setTextColor(...rgb(s.layout?.greenText,[255,255,255]));
+ const dateValue=safe(dateText),titleValue=safe(title),subtitleValue=safe(subtitle);
+ doc.setFont('helvetica','normal');doc.setFontSize(8.2);let dateSize=Math.min(8.2,doc.getFontSize());exactFontSize(doc,dateSize);
+ if(dateValue&&doc.getTextWidth(dateValue)>24){dateSize*=24/doc.getTextWidth(dateValue);exactFontSize(doc,dateSize);}
+ const available=(dateValue?h.dateRight-doc.getTextWidth(dateValue)-6:h.dateRight)-h.titleX;
+ // Respect the configured font sizes inside the physical constraints; shrink
+ // only when the header would otherwise overflow its fixed-height band.
+ doc.setFont('helvetica','bold');doc.setFontSize(14);const titleBase=Math.min(14,doc.getFontSize());
+ doc.setFont('helvetica','normal');doc.setFontSize(8.2);const subBase=Math.min(8.2,doc.getFontSize());
+ let layout;
+ for(let factor=1;factor>=.1;factor*=.88){
+  const titleSize=titleBase*factor,subSize=subBase*factor;
+  doc.setFont('helvetica','bold');exactFontSize(doc,titleSize);const titleLines=doc.splitTextToSize(titleValue,available);
+  doc.setFont('helvetica','normal');exactFontSize(doc,subSize);const subLines=subtitleValue?doc.splitTextToSize(subtitleValue,available):[];
+  const t=titleSize/doc.internal.scaleFactor,u=subSize/doc.internal.scaleFactor;
+  const titleH=(titleLines.length-1)*t*1.05+t*.95;
+  const subH=subLines.length?(subLines.length-1)*u*1.15+u*.95:0;
+  const gap=subLines.length?1.2:0,total=titleH+gap+subH;
+  if(total<=h.height-2*h.inset){layout={titleSize,subSize,titleLines,subLines,t,u,titleH,gap,total};break;}
+ }
+ if(!layout)throw Error('Die PDF-Kopfzeile ist zu lang.');
+ const top=center-layout.total/2;
+ doc.setFont('helvetica','bold');exactFontSize(doc,layout.titleSize);
+ doc.text(layout.titleLines,h.titleX,top+layout.t*.78,{lineHeightFactor:1.05});
+ if(layout.subLines.length){doc.setFont('helvetica','normal');exactFontSize(doc,layout.subSize);doc.text(layout.subLines,h.titleX,top+layout.titleH+layout.gap+layout.u*.78,{lineHeightFactor:1.15});}
+ if(dateValue){doc.setFont('helvetica','normal');exactFontSize(doc,dateSize);doc.text(dateValue,h.dateRight,center+dateSize/doc.internal.scaleFactor*.30,{align:'right'});}
+ doc.setTextColor(23,32,51);
 }
 function footer(doc,page,total,version){
  const s=settings(doc),c=s.company||{};let domain='neustart-immocheck.de';try{if(c.website)domain=new URL(window.NICSettings.websiteUrl(c.website)).hostname.replace(/^www\./,'');}catch(_){}
@@ -63,17 +94,92 @@ function legalBlocks(s){
  for(const child of root.childNodes)visit(child);
  return blocks;
 }
-function disclaimer(doc){
- const blocks=legalBlocks(settings(doc));doc.addPage();header(doc,'Haftungsausschluss / Disclaimer','Hinweise zur Nutzung der Kalkulatoren und PDF-Berichte');let y=45;
- const drawHeader=()=>{doc.addPage();header(doc,'Haftungsausschluss / Disclaimer','Fortsetzung der rechtlichen Hinweise');y=45;};
- for(const block of blocks){
-  doc.setFont('helvetica',block.bold?'bold':'normal');doc.setFontSize(block.bold?9.2:7.8);doc.setTextColor(...(block.bold?[15,23,42]:[71,85,105]));
-  const lines=doc.splitTextToSize(safe(block.text),pageLayout.contentWidth),height=block.bold?4.6:3.8;
-  if(y+Math.min(lines.length,3)*height>277)drawHeader();
-  if(y+lines.length*height<=277){doc.text(lines,pageLayout.left,y,{align:block.bold?'left':(block.align||'justify'),maxWidth:pageLayout.contentWidth,lineHeightFactor:1.25});y+=lines.length*height;}
-  else for(const line of lines){if(y+height>277)drawHeader();doc.text(line,pageLayout.left,y);y+=height;}
-  y+=block.bold?1.2:5.5;
+// German 1996 hyphenation patterns are bundled during the build. Breakpoints
+// are spelling-aware; inserted hyphens appear only at a physical line ending.
+function wordBreaks(word){
+ const points=[];
+ for(let i=1;i<word.length-1;i++)if(word[i-1]==='-'||word[i-1]==='/')points.push({index:i,suffix:''});
+ for(const match of word.matchAll(/[\p{L}]+/gu)){
+  const part=match[0];if(part.length<6)continue;
+  let value;try{value=window.NICGermanPDFHyphenate?.(part);}catch{}
+  if(typeof value!=='string'||value.replace(/\u00ad/g,'')!==part)continue;
+  let index=match.index;
+  for(const piece of value.split('\u00ad').slice(0,-1)){index+=piece.length;if(index-match.index>=3&&match.index+part.length-index>=3)points.push({index,suffix:'-'});}
  }
+ return points.sort((a,b)=>b.index-a.index);
+}
+function wrapParagraph(doc,text,width){
+ const lines=[],fits=value=>doc.getTextWidth(value)<=width+.001;
+ for(const paragraph of safe(text).replace(/\r\n?/g,'\n').split('\n')){
+  let line='';
+  for(let word of paragraph.trim().split(/\s+/).filter(Boolean)){
+   while(!fits(line?line+' '+word:word)){
+    const prefix=line?line+' ':'';
+    const point=wordBreaks(word).find(p=>fits(prefix+word.slice(0,p.index)+p.suffix));
+    if(point){lines.push(prefix+word.slice(0,point.index)+point.suffix);word=word.slice(point.index);line='';continue;}
+    if(line){lines.push(line);line='';continue;}
+    // Extremely long non-word tokens (URLs or identifiers) must not leave the
+    // printable area. No invented syllable or additional hyphen is inserted.
+    let end=0;for(const letter of word){if(!fits(word.slice(0,end)+letter))break;end+=letter.length;}
+    if(!end)end=Array.from(word)[0].length;
+    if(end>=word.length)break;
+    lines.push(word.slice(0,end));word=word.slice(end);
+   }
+   line=line?line+' '+word:word;
+  }
+  lines.push(line);
+ }
+ return lines;
+}
+function lineHeight(doc,factor=1.28){return doc.getFontSize()/doc.internal.scaleFactor*factor;}
+function drawTextLine(doc,line,x,y,width,{align='justify',last=false,baseline='alphabetic',lineHeightFactor=1.28}={}){
+ if(!line)return;
+ const spaces=line.split(' ').length-1;
+ // jsPDF marks the last array line ragged. A trailing empty line enables a
+ // single justified line across page breaks; avoid excessive word spacing.
+ if(align==='justify'&&!last&&spaces>0&&(width-doc.getTextWidth(line))/spaces<=doc.getTextWidth(' ')*1.6){
+  doc.text([line,''],x,y,{align:'justify',maxWidth:width,baseline,lineHeightFactor});
+ }else if(align==='right'||align==='center'){
+  doc.text(line,x+(align==='right'?width:width/2),y,{align,baseline});
+ }else doc.text(line,x,y,{baseline});
+}
+function drawParagraph(doc,lines,x,y,width,options={}){
+ const step=lineHeight(doc,options.lineHeightFactor||1.28);
+ lines.forEach((line,i)=>drawTextLine(doc,line,x,y+i*step,width,{...options,last:i===lines.length-1||!lines[i+1]}));
+ return y+lines.length*step;
+}
+// Chosen report style B: the section is set in the brand green, with a
+// quiet rule across the printable area. Restore the caller's stroke style.
+function sectionHeading(doc,title,y,{fontSize=10.5,left=pageLayout.left,right=pageLayout.right}={}){
+ const s=settings(doc),previousColor=doc.getDrawColor(),previousWidth=doc.getLineWidth();
+ doc.setFont('helvetica','bold');doc.setFontSize(fontSize);doc.setTextColor(...rgb(s.layout?.greenBackground,[7,92,85]));
+ doc.text(safe(title),left,y);
+ doc.setDrawColor(167,201,196);doc.setLineWidth(.25);doc.line(left,y+1.6,right,y+1.6);
+ doc.setDrawColor(previousColor);doc.setLineWidth(previousWidth);doc.setTextColor(23,32,51);
+}
+function disclaimer(doc){
+ const s=settings(doc),blocks=legalBlocks(s),left=16,width=178,start=43,limit=276;
+ let y=start;
+ const next=()=>{doc.addPage();header(doc,'Haftungsausschluss / Disclaimer','Hinweise zur Nutzung der Kalkulatoren und PDF-Berichte');y=start;};
+ const style=block=>{
+  doc.setFont('helvetica',block.bold?'bold':'normal');
+  // One level smaller than regular H2/body prose, including legal headings.
+  exactFontSize(doc,block.bold?10.5*(s.layout?.h4||16)/16:8.2*(s.layout?.subtextSize||14)/14);
+  doc.setTextColor(...(block.bold?[23,32,51]:[71,85,105]));
+ };
+ next();
+ blocks.forEach((block,index)=>{
+  style(block);const lines=wrapParagraph(doc,block.text,width),height=lineHeight(doc,1.30);
+  let minimum=Math.min(lines.length,block.bold?lines.length:2)*height;
+  if(block.bold&&blocks[index+1]&&!blocks[index+1].bold){style(blocks[index+1]);minimum+=2+Math.min(2,wrapParagraph(doc,blocks[index+1].text,width).length)*lineHeight(doc,1.30);style(block);}
+  if(y+minimum>limit&&y>start){next();style(block);}
+  lines.forEach((line,i)=>{
+   if(y+height>limit){next();style(block);}
+   drawTextLine(doc,line,left,y,width,{align:block.bold?'left':(block.align||'justify'),last:i===lines.length-1||!lines[i+1],lineHeightFactor:1.30});
+   y+=height;
+  });
+  y+=block.bold?1.4:3.3;
+ });
  doc.setTextColor(23,32,51);
 }
 function model(v){
@@ -84,7 +190,7 @@ function model(v){
 }
 function financeOutlook(doc,m,values){
  doc.addPage();header(doc,'Finanzierungsrechner - Bericht','Anschlussfinanzierung und historische Hypothekenzinsen');
- doc.setFont('helvetica','bold');doc.setFontSize(13);doc.setTextColor(23,32,51);doc.text('4. Anschlussfinanzierung',pageLayout.left,45);
+ sectionHeading(doc,'4. Anschlussfinanzierung',45);
  doc.setFont('helvetica','normal');doc.setFontSize(8.2);doc.setTextColor(100,110,125);
  doc.text(doc.splitTextToSize('Wir können die Zinsen für die Zukunft nicht seriös vorhersagen. Wir können aber historische Schwankungen verwenden, um mögliche Belastungsszenarien zu simulieren.',pageLayout.contentWidth),pageLayout.left,52,{lineHeightFactor:1.3});
  [['Zinssatz fällt',-1.5],['Zinssatz stabil',0],['Zinssatz steigt',2]].forEach(([label,delta],i)=>{
@@ -94,7 +200,7 @@ function financeOutlook(doc,m,values){
   doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(100,110,125);doc.text('pro Monat · '+(delta>0?'+':'')+String(delta).replace('.',',')+' Prozentpunkte',x+3,88);doc.text(percent(rate)+' Sollzins p. a.',x+3,95);
  });
  doc.setFontSize(7.4);doc.setTextColor(148,163,184);doc.text(doc.splitTextToSize('Annuitätendarlehen mit konstantem Sollzins und gleichbleibender Monatsrate während der ersten Zinsbindung. Die Anschlussrate wird aus der Restschuld, dem Szenariozins und der gewählten neuen Anfangstilgung berechnet. Keine Sondertilgungen, Gebühren oder Zinsänderungen während der jeweiligen Bindung berücksichtigt.',pageLayout.contentWidth),pageLayout.left,108,{lineHeightFactor:1.3});
- doc.setFont('helvetica','bold');doc.setFontSize(13);doc.setTextColor(23,32,51);doc.text('5. Hypothekenzinsen - rollierende 10 Jahre',pageLayout.left,135);
+ sectionHeading(doc,'5. Hypothekenzinsen - rollierende 10 Jahre',135);
  doc.setFont('helvetica','normal');doc.setFontSize(7.8);doc.setTextColor(100,110,125);doc.text(doc.splitTextToSize('Bundesweiter durchschnittlicher Effektivzins für neue Wohnungsbaukredite mit über 1 bis 5 Jahren (SUD117) und über 5 bis 10 Jahren (SUD118) Zinsbindung.',pageLayout.contentWidth),pageLayout.left,142,{lineHeightFactor:1.25});
  const series=(Array.isArray(values.rateSeries)?values.rateSeries:[]).filter(r=>/^\d{4}-\d{2}$/.test(r.month)&&(Number.isFinite(r.five)||Number.isFinite(r.ten))).sort((a,b)=>a.month.localeCompare(b.month)).slice(-121);
  const colors=[[13,148,136],[99,102,241],[234,88,12]];
@@ -134,48 +240,13 @@ function financeSummaryParagraphs(m){
  }
  return paragraphs;
 }
-// Discretionary breaks for the fixed German copy in financeSummaryParagraphs.
-const financeHyphenation=new Map([
- 'Dar-le-hen','Zins-bin-dung','an-fäng-li-chen','Son-der-til-gun-gen',
- 'An-fangs-til-gung','Pro-zent','Ori-en-tie-rung','Ori-en-tie-rungs-wert',
- 'Rest-schuld','Mo-nats-ra-te','ent-schei-dend','Mo-dell-rech-nung',
- 'Dar-le-hens-sum-me','Jah-res-en-de','vor-ge-se-he-nen','Ver-trag',
- 'fi-nan-zi-el-len','Spiel-raum','Ab-schluss','aus-rei-chen-de','Rück-la-ge',
- 'An-schluss-fi-nan-zie-rung','Sze-na-ri-en','bei-spiel-haft','Zins-sät-zen',
- 'Kon-di-ti-o-nen','voll-stän-dig','zu-rück-ge-zahlt','An-nah-men',
- 'er-for-der-lich','ver-ein-barst','lang-fris-tig','Be-din-gun-gen',
- 'Son-der-til-gung','ur-sprüng-li-chen','kos-ten-frei','recht-zei-tig'
-].map(word=>[word.replace(/-/g,'').toLowerCase(),word.split('-')]));
-
-function wrapFinanceParagraph(doc,text,width){
- const lines=[];
- let line='';
- for(let word of safe(text).split(/\s+/)){
-  const candidate=line?line+' '+word:word;
-  if(doc.getTextWidth(candidate)<=width){line=candidate;continue;}
-  const match=word.match(/^[\p{L}]+/u);
-  const parts=match && financeHyphenation.get(match[0].toLowerCase());
-  let split=0;
-  if(line && parts){
-   for(let i=1,length=0;i<parts.length;i++){
-    length+=parts[i-1].length;
-    if(length>=3 && match[0].length-length>=3 && doc.getTextWidth(line+' '+word.slice(0,length)+'-')<=width)split=length;
-   }
-  }
-  if(line)lines.push(split?line+' '+word.slice(0,split)+'-':line);
-  line=word.slice(split);
- }
- if(line)lines.push(line);
- return lines;
-}
-
 function drawFinanceSummary(doc,m){
  const x=pageLayout.left,top=50,width=pageLayout.contentWidth,padding=10,fontSize=9,lineHeightFactor=1.18;
  const innerWidth=width-2*padding;
  doc.setFont('helvetica','bold');doc.setFontSize(13);doc.setTextColor(23,32,51);
  doc.text('Zusammenfassung deiner Finanzierung',x,45);
  doc.setFont('helvetica','normal');doc.setFontSize(fontSize);doc.setTextColor(45,55,70);
- const paragraphs=financeSummaryParagraphs(m).map(text=>wrapFinanceParagraph(doc,text,innerWidth));
+ const paragraphs=financeSummaryParagraphs(m).map(text=>wrapParagraph(doc,text,innerWidth));
  const lineHeight=doc.getFontSize()/doc.internal.scaleFactor*lineHeightFactor;
  const gap=lineHeight/2;
  const boxHeight=2*padding+paragraphs.reduce((sum,lines)=>sum+lines.length*lineHeight,0)+(paragraphs.length-1)*gap;
@@ -183,7 +254,7 @@ function drawFinanceSummary(doc,m){
  doc.roundedRect(x,top,width,boxHeight,3,3,'FD');
  let y=top+padding;
  for(const lines of paragraphs){
-  doc.text(lines,x+padding,y,{align:'justify',maxWidth:innerWidth,baseline:'top',lineHeightFactor});
+  drawParagraph(doc,lines,x+padding,y,innerWidth,{align:'justify',baseline:'top',lineHeightFactor});
   y+=lines.length*lineHeight+gap;
  }
  return top+boxHeight+11;
@@ -204,7 +275,7 @@ function financeDocument(values){
  doc.addPage();
  header(doc,'Finanzierungsrechner - Bericht','Übersicht der Einzelpositionen');
  let y=45;
- const section=title=>{doc.setFont('helvetica','bold');doc.setFontSize(13);doc.setTextColor(23,32,51);doc.text(title,pageLayout.left,y);y+=8;};
+ const section=title=>{sectionHeading(doc,title,y);y+=8;};
  const row=(label,value)=>{doc.setFont('helvetica','normal');doc.setFontSize(8.2);doc.setTextColor(100,110,125);doc.text(label,pageLayout.left,y);doc.setFont('helvetica','bold');doc.setTextColor(23,32,51);doc.text(value,pageLayout.right,y,{align:'right'});y+=6;};
  section('1. Deine Finanzierung');
  row('Darlehensbetrag',money(m.loan));row('Sollzins p. a.',percent(m.interest));row('Anfängliche Tilgung p. a.',percent(m.repay));row('Sondertilgung pro Jahr',money(m.annualExtra)+' ('+percent(m.extra)+')');row('Laufzeit für dein Darlehen',m.years+' Jahre');
@@ -225,5 +296,5 @@ async function exportFinance(values,download){
  const blob=doc.output('blob'),file=new File([blob],name,{type:'application/pdf'});
  if(navigator.canShare?.({files:[file]})&&navigator.share)await navigator.share({files:[file],title:name.slice(0,-4),text:name.slice(0,-4)});else{if(window.NICAccess&&!await window.NICAccess.authorize('pdfDownload','finance'))return;doc.save(name);}
 }
-window.NICPDF={pageLayout,prepare,create,logo,header,footer,disclaimer,filename,financeDocument,exportFinance,model,legalBlocks};
+window.NICPDF={pageLayout,prepare,create,logo,header,footer,disclaimer,sectionHeading,wrapParagraph,drawParagraph,lineHeight,filename,financeDocument,exportFinance,model,legalBlocks};
 })();

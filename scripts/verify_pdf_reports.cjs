@@ -14,4 +14,27 @@ const name=ctx.NICPDF.filename('finance',new Date('2026-10-26T13:47:59Z'));asser
 // Exercise each existing report's final-page helper with the same live settings.
 for(const mode of ['budget','own','rent','flip']){const d=ctx.NICPDF.create({unit:'mm',format:'a4'},mode);ctx.NICPDF.header(d,mode+' Bericht','QA Bestandsbericht');ctx.NICPDF.disclaimer(d);assert.equal(d.getNumberOfPages(),2);for(let p=1;p<=2;p++){d.setPage(p);ctx.NICPDF.footer(d,p,2,'V8.347');}fs.writeFileSync(dir+'/tmp/pdfs/'+mode+'-legal.pdf',Buffer.from(d.output('arraybuffer')));}
 const big=JSON.parse(JSON.stringify(ctx.NICSettings.current));big.layout.bodySize=20;big.layout.h2=24;big.layout.subtextSize=17;big.layout.hintSize=11;ctx.NICSettings.save(big);fs.writeFileSync(dir+'/tmp/pdfs/finance-size20.pdf',Buffer.from(ctx.NICPDF.financeDocument(values).output('arraybuffer')));const sized=ctx.NICPDF.create({},'budget');sized.setFont('helvetica','normal');sized.setFontSize(9);assert.equal(sized.getFontSize(),11.25);sized.setFontSize(7.5);assert(Math.abs(sized.getFontSize()-7.5*11/12)<.0001);sized.setFontSize(8.2);assert(Math.abs(sized.getFontSize()-8.2*17/14)<.0001);sized.setFont('helvetica','bold');sized.setFontSize(13);assert.equal(sized.getFontSize(),13*24/18);
+// Chosen section design: green text, light rule, no filled rectangle, and
+// reusable chart/row stroke state unaffected by the heading renderer.
+const sectionDoc=ctx.NICPDF.create({},'own'),sectionCalls=[];
+sectionDoc.setDrawColor('#123456');sectionDoc.setLineWidth(.9);
+const sectionText=sectionDoc.text.bind(sectionDoc),sectionLine=sectionDoc.line.bind(sectionDoc);
+sectionDoc.text=(value,x,y,options)=>{sectionCalls.push(['text',value,x,y,sectionDoc.getTextColor()]);return sectionText(value,x,y,options);};
+sectionDoc.line=(x,y,x2,y2)=>{sectionCalls.push(['line',x,y,x2,y2,sectionDoc.getDrawColor(),sectionDoc.getLineWidth()]);return sectionLine(x,y,x2,y2);};
+ctx.NICPDF.sectionHeading(sectionDoc,'Objekt & Ankauf',45);
+assert.equal(sectionCalls[0][1],'Objekt & Ankauf');assert.equal(sectionCalls[0][2],10);const colorNear=(a,b)=>[1,3,5].every(i=>Math.abs(parseInt(a.slice(i,i+2),16)-parseInt(b.slice(i,i+2),16))<=2);assert(colorNear(sectionCalls[0][4],'#075c55'));
+assert.deepEqual(sectionCalls[1].slice(0,5),['line',10,46.6,200,46.6]);assert.equal(sectionCalls[1][6],.25);
+assert(colorNear(sectionDoc.getDrawColor(),'#123456'));assert.equal(sectionDoc.getLineWidth(),.9);
+// Header geometry and real German syllabus patterns, with stress-length legal text.
+assert.equal(typeof ctx.NICGermanPDFHyphenate,'function');
+assert(ctx.NICGermanPDFHyphenate('Haftungsausschluss').includes('\u00ad'));
+const longDoc=ctx.NICPDF.create({},'own');longDoc.setFont('helvetica','normal');longDoc.setFontSize(9);
+const words=ctx.NICPDF.wrapParagraph(longDoc,'Haftungsausschluss Immobilienfinanzierungsbedingungen',30);
+assert(words.some(line=>line.endsWith('-')),'German compound words should break at syllables');
+assert(words.every(line=>longDoc.getTextWidth(line)<=30.001),'Wrapped lines must stay within the printable width');
+const headerTexts=[];const rawText=longDoc.text.bind(longDoc);longDoc.text=(value,x,y,options)=>{headerTexts.push({value,x,y,options,font:longDoc.getFontSize()});return rawText(value,x,y,options);};
+ctx.NICPDF.header(longDoc,'Lange Immobilienfinanzierungsbezeichnung und ausführliche Überschrift','Dieser ausführliche Untertitel darf weder Datum noch Kopfzeile verlassen','30.12.2026');
+assert(headerTexts.every(t=>t.y>12&&t.y<32));assert.equal(headerTexts.at(-1).x,196);assert.equal(headerTexts.at(-1).options.align,'right');
+const stress=JSON.parse(JSON.stringify(ctx.NICSettings.current));stress.legal.haftungsausschluss='<h2>QA Rechtsüberschrift</h2>'+Array.from({length:28},(_,i)=>'<p>Absatz '+i+' '+('Immobilienfinanzierungsbedingungen und Grundstücksbewertung werden nachvollziehbar erläutert. '.repeat(5))+' Ende '+i+'</p>').join('');ctx.NICSettings.save(stress);
+const multi=ctx.NICPDF.create({},'own');ctx.NICPDF.disclaimer(multi);assert(multi.getNumberOfPages()>3,'Long legal content must paginate instead of clipping');assert(multi.internal.pages.at(-1).join(' ').includes('Ende 27'));
 console.log('PDF QA passed: four-page finance report with results, itemized financing, historical rates and disclaimer on separate pages; all five final legal sections, live operator tokens/theme and Berlin minute filename.');
