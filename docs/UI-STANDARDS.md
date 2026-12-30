@@ -1,6 +1,6 @@
 # Verbindliche UI-Standards für Neustart ImmoCheck
 
-Stand: 12. November 2026. Diese Regeln halten die abgestimmte Darstellung fest,
+Stand: 30. Dezember 2026 (einschließlich der nachfolgend datierten Ergänzungen). Diese Regeln halten die abgestimmte Darstellung fest,
 damit spätere Änderungen dieselben Entscheidungen wiederverwenden. Sie gelten
 für die öffentliche Website und deren gemeinsame Einbindung von Admin- und
 Nutzeransichten. PDFs behalten ihre getrennte Druckgestaltung.
@@ -1119,3 +1119,11 @@ verlangt. Admin-Datensicherung unverändert; keine Demo-Daten auf den Server.
 Der allgemeine Bereich und die App sind getrennte Berechtigungen. Der gesamte Bereich hat Vorrang. In der App bleiben gesperrte Funktionen sichtbar und ausgegraut; registrierte Gäste, Demo-Gäste und normal angemeldete Nutzer unterliegen den jeweils gespeicherten Regeln. Die Admin-Gruppen unterscheiden Hauptmenü, Immobilien, Mietverhältnisse, Erfassungsschritte und Ausgabeaktionen. Untergeordnete Regeln bleiben bei Deaktivierung übergeordneter Bereiche unverändert gespeichert. Historische Daten werden durch Zugangsänderungen nicht gelöscht. In der App bleibt eine deaktivierte Funktion auch bei direkter Bedienung gesperrt; abgesicherte serverseitige Aktionen prüfen die Regeln unabhängig von der Oberfläche.
 
 - Cookie-Dialog: erste Aktion „Zustimmen“ in der zentralen grünen Aktionsfarbe mit sichtbarem Fokus beim Öffnen, zweite Aktion „Ablehnen“ neutral. Beide gleich groß und ohne automatische Zustimmung. Mobil (bis 700 px sowie Touch-Querformat bis 1000 px) untereinander über die gesamte Dialogbreite, Desktop nebeneinander. Ablehnen bleibt gleichwertig erreichbar; Einwilligungslogik unverändert.
+
+## Layout-Abnahme und Rechtstexte (30.12.2026, V8.445/446)
+
+- Alle Seiten der Rubrik Rechtliches (Impressum, AGBs, Datenschutz, Haftungsausschluss, Cookie-Hinweis sowie freigeschaltete AVV/Widerrufsseiten) verwenden linksbündige Titel und Abschnittsüberschriften direkt über ihrem Inhalt. Kein versehentlich zentrierter H2-/H3-Standard in rechtlichen Texten.
+- Die Box „App speichern“ nutzt die volle Breite der benachbarten Inhaltskarten. Buttons übernehmen zentrale Proportionen und responsive Größen. Rechner-Aktionsleiste „Neu berechnen“, „PDF teilen“ und Download: gemeinsame 50-CSS-px-Höhe, 9-px-Radius, Download quadratisch; keine Änderung von Farben oder Funktionen.
+- Admin: Berechtigungsmatrix „Anzeigen / Nur Nutzer“ sowie Layout „Mobil / Desktop / Rest“ mit konsistenten, klar zugeordneten Spalten. Auf Desktop/Tablet kein Umbruch der Spaltentitel; auf Mobil keine Überlappungen oder horizontales Überlaufen. Siehe [Admin-Formularstandards](ADMIN-FORMULARSTANDARDS.md).
+- V8.446: Der komplette HTML-Text im Cookie-Dialog stammt ausschließlich aus „Admin → Rechtliches → Cookie-Hinweis“. Die ursprüngliche Budget-Statistik-Erläuterung wird einmalig als editierbarer Bestandteil alter Cookie- und Datenschutz-Texte übernommen. Keine zusätzliche hartcodierte Fassung nach Bearbeitung. Einwilligungs-/Ablehnungs- und Erfassungslogik unverändert. Rechtliche Prüfung bleibt erforderlich.
+- Eigennutzung hat fünf sachlich passende Inhaltsboxen. „Szenario – Was wäre wenn?“ gehört ausschließlich zu Fix & Flip; gemeinsamer Dokument-DOM bedeutet nicht doppelte fachliche Funktion. Keine Eigennutzung-Berechtigung, kein Szenario-Ergebnis im Eigennutzung-PDF, keine Überschreibung der Flip-Stresswerte bei Eigennutzung-Reset.

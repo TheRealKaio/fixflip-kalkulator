@@ -10,6 +10,17 @@
     const pdfExportLimit=75000000;
     const excelImportLimit=10000000;
     const pdfDocumentLimit=12000000;
+    // ZIP CRC32 is defined on the uncompressed bytes (central directory).
+    // Reuse the same implementation for the writer and streaming reader.
+    const crcTable=Uint32Array.from({length:256},(_,value)=>{
+     for(let bit=0;bit<8;bit++)value=(value>>>1)^((value&1)?0xedb88320:0);
+     return value;
+    });
+    const crcUpdate=(value,bytes)=>{
+     for(const byte of bytes)value=(value>>>8)^crcTable[(value^byte)&255];
+     return value;
+    };
+    const crc32=bytes=>(crcUpdate(0xffffffff,bytes)^0xffffffff)>>>0;
     async function readZip(file,packageFile=false){
      const bytes=new Uint8Array(await file.arrayBuffer()), view=new DataView(bytes.buffer), files=new Map();
      if(bytes.length<22)throw Error(packageFile?'Keine gültige ZIP-Datei.':'Keine gültige XLSX-Datei.');
@@ -21,21 +32,37 @@
      let totalRawSize=0;
      for(let n=0;n<count;n++){
       if(offset+46>end||view.getUint32(offset,true)!==0x02014b50)throw Error('Ungültiges Excel-Archiv.');
-      const method=view.getUint16(offset+10,true), size=view.getUint32(offset+20,true), rawSize=view.getUint32(offset+24,true), nameSize=view.getUint16(offset+28,true), extra=view.getUint16(offset+30,true), comment=view.getUint16(offset+32,true), loc=view.getUint32(offset+42,true);
+      const method=view.getUint16(offset+10,true), checksum=view.getUint32(offset+16,true), size=view.getUint32(offset+20,true), rawSize=view.getUint32(offset+24,true), nameSize=view.getUint16(offset+28,true), extra=view.getUint16(offset+30,true), comment=view.getUint16(offset+32,true), loc=view.getUint32(offset+42,true);
       const name=new TextDecoder().decode(bytes.slice(offset+46,offset+46+nameSize));
       totalRawSize+=rawSize;
       if(rawSize>(packageFile?pdfDocumentLimit:20000000)||totalRawSize>(packageFile?pdfExportLimit:40000000))throw Error('Excel-Datei zu groß.');
       if(files.has(name)||offset+46+nameSize+extra+comment>end||loc+30>offset||view.getUint32(loc,true)!==0x04034b50)throw Error('Ungültiger Excel-Dateibestandteil.');
       const at=loc+30+view.getUint16(loc+26,true)+view.getUint16(loc+28,true);
-      if(at+size>offset||packageFile&&(method!==0||size!==rawSize))throw Error('Ungültiger ZIP-Dateibestandteil.');
-      files.set(name,{method,size,at});offset+=46+nameSize+extra+comment;
+      if(at+size>offset||method===0&&size!==rawSize||packageFile&&method!==0)throw Error('Ungültiger ZIP-Dateibestandteil.');
+      if(method===0&&crc32(bytes.subarray(at,at+size))!==checksum)throw Error('Ungültige ZIP-Prüfsumme eines Dateibestandteils.');
+      files.set(name,{method,size,rawSize,at,checksum});offset+=46+nameSize+extra+comment;
      }
      async function read(name){
       const f=files.get(name);if(!f)return '';
       const data=bytes.subarray(f.at,f.at+f.size);
       if(f.method===0)return new TextDecoder().decode(data);
       if(f.method!==8||typeof DecompressionStream==='undefined')throw Error('Excel-Entpacken wird in diesem Browser nicht unterstützt. Bitte CSV verwenden.');
-      return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+      // The declared ZIP size is not proof of the actual decompressed size.
+      // Bound the bytes before accumulating them and reject size mismatches.
+      const reader=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+      const decoder=new TextDecoder(),parts=[];let decodedSize=0,checksum=0xffffffff;
+      try{
+       while(true){
+        const {done,value}=await reader.read();if(done)break;
+        decodedSize+=value.byteLength;
+        if(decodedSize>f.rawSize)throw Error('Ungültige entpackte Größe eines Excel-Dateibestandteils.');
+        checksum=crcUpdate(checksum,value);
+        parts.push(decoder.decode(value,{stream:true}));
+       }
+       if(decodedSize!==f.rawSize)throw Error('Ungültige entpackte Größe eines Excel-Dateibestandteils.');
+       if(((checksum^0xffffffff)>>>0)!==f.checksum)throw Error('Ungültige ZIP-Prüfsumme eines Dateibestandteils.');
+       parts.push(decoder.decode());return parts.join('');
+      }catch(error){try{await reader.cancel();}catch{}throw error;}finally{reader.releaseLock();}
      }
      return {files,read,bytes:name=>{const f=files.get(name);if(!f)throw Error('Datei im ZIP fehlt: '+name);return bytes.subarray(f.at,f.at+f.size);}};
     }
@@ -44,6 +71,8 @@
      const parse=t=>new DOMParser().parseFromString(t,'application/xml');
      const shared=xmlNodes(parse(await read('xl/sharedStrings.xml')),'si').map(si=>xmlNodes(si,'t').map(t=>t.textContent).join(''));
      const workbook=parse(await read('xl/workbook.xml'));
+     const date1904=xmlNodes(workbook,'workbookPr')[0]?.getAttribute('date1904');
+     if(date1904!=null&&!['0','false'].includes(date1904))throw Error('Das Excel-Datumssystem 1904 wird nicht unterstützt. Bitte die Datei mit dem Datumssystem 1900 und korrekt umgerechneten Datumswerten speichern.');
      const relationships=xmlNodes(parse(await read('xl/_rels/workbook.xml.rels')),'Relationship');
      const sheets=xmlNodes(workbook,'sheet');
      if(!sheets.length||sheets.length>64)throw Error('Ungültige Anzahl von Excel-Tabellenblättern.');
@@ -78,17 +107,8 @@
     const xCol=i=>{let s='';for(i++;i;i=Math.floor((i-1)/26))s=String.fromCharCode(65+(i-1)%26)+s;return s;};
     function xZip(entries,type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'){
       const enc=new TextEncoder(),chunks=[],central=[];let offset=0,centralSize=0;
-      const crcTable=Uint32Array.from({length:256},(_,value)=>{
-       for(let bit=0;bit<8;bit++)value=(value>>>1)^((value&1)?0xedb88320:0);
-       return value;
-      });
-      const crc=bytes=>{
-       let value=0xffffffff;
-       for(const byte of bytes)value=(value>>>8)^crcTable[(value^byte)&255];
-       return (value^0xffffffff)>>>0;
-      };
       for(const [name,value] of Object.entries(entries)){
-        const n=enc.encode(name),b=typeof value==='string'?enc.encode(value):value,sum=crc(b),h=new Uint8Array(30),d=new DataView(h.buffer),q=new Uint8Array(46),e=new DataView(q.buffer);
+        const n=enc.encode(name),b=typeof value==='string'?enc.encode(value):value,sum=crc32(b),h=new Uint8Array(30),d=new DataView(h.buffer),q=new Uint8Array(46),e=new DataView(q.buffer);
         d.setUint32(0,0x04034b50,true);d.setUint16(4,20,true);d.setUint16(6,0x0800,true);d.setUint32(14,sum,true);d.setUint32(18,b.length,true);d.setUint32(22,b.length,true);d.setUint16(26,n.length,true);
         e.setUint32(0,0x02014b50,true);e.setUint16(4,20,true);e.setUint16(6,20,true);e.setUint16(8,0x0800,true);e.setUint32(16,sum,true);e.setUint32(20,b.length,true);e.setUint32(24,b.length,true);e.setUint16(28,n.length,true);e.setUint32(42,offset,true);
         chunks.push(h,n,b);central.push(q,n);offset+=h.length+n.length+b.length;centralSize+=q.length+n.length;
@@ -113,7 +133,9 @@
        'xl/workbook.xml':'<workbook xmlns="'+ns+'" xmlns:r="'+rel+'"><sheets>'+tabs.map((tab,i)=>'<sheet name="'+xEsc(tab.name)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets></workbook>',
        'xl/_rels/workbook.xml.rels':'<Relationships xmlns="'+pkg+'">'+tabs.map((_,i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+rel+'/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'<Relationship Id="rId'+(tabs.length+1)+'" Type="'+rel+'/styles" Target="styles.xml"/></Relationships>','xl/styles.xml':style};
       tabs.forEach((tab,i)=>{entries['xl/worksheets/sheet'+(i+1)+'.xml']=tab.xml;});
-      return {filename,blob:xZip(entries)};
+      const blob=xZip(entries);
+      if(blob.size>excelImportLimit)throw Error('Die Excel-Exportdatei überschreitet die Importgrenze von 10 MB. Es kann keine wieder importierbare Excel-Datei erstellt werden.');
+      return {filename,blob};
     }
  return Object.freeze({readZip,readXlsx,pdfExportLimit,excelImportLimit,pdfDocumentLimit,xEsc,xCol,xZip,buildWorkbook});
 });

@@ -271,7 +271,39 @@ assert.deepEqual(unitWithLegacy,{id:'u',tenant:'t',heating:{enabled:true},heatin
  assert.deepEqual(unpacked.bytes('ä.pdf'),Uint8Array.of(1,2,3));
  assert.equal(await unpacked.read('Manifest.json'),'{"a":1}');
  await assert.rejects(readZip(new Blob([Uint8Array.of(1,2,3)]),true),/ZIP-Datei/);
- console.log('PASS: extracted workbook/ZIP module produces identical bytes and rejects invalid ZIP.');
+ const {deflateRawSync}=require('node:zlib');
+ const archiveWithSize=async(payload,declaredRawSize,method,badChecksum=false)=>{
+  const stored=method===8?deflateRawSync(payload):payload;
+  const bytes=new Uint8Array(await xZip({'test.xml':stored}).arrayBuffer()),view=new DataView(bytes.buffer);
+  const central=view.getUint32(bytes.length-22+16,true);
+  // Correct CRC32 of uncompressed payload from known-good independent writer path.
+  const uncompressed=new DataView(await xZip({'test.xml':payload}).arrayBuffer());
+  const checksum=uncompressed.getUint32(14,true)^(badChecksum?1:0);
+  view.setUint32(14,checksum>>>0,true);view.setUint32(central+16,checksum>>>0,true);
+  view.setUint16(8,method,true);view.setUint16(central+10,method,true);
+  view.setUint32(22,declaredRawSize,true);view.setUint32(central+24,declaredRawSize,true);
+  return new Blob([bytes]);
+ };
+ const content=Buffer.from('Müller – gültige UTF-8-Daten');
+ const compressed=await readZip(await archiveWithSize(content,content.length,8));
+ assert.equal(await compressed.read('test.xml'),content.toString(),'Gültige DEFLATE-XLSX-Inhalte unverändert lesbar.');
+ const badCompressed=await readZip(await archiveWithSize(content,content.length,8,true));
+ await assert.rejects(badCompressed.read('test.xml'),/Ungültige ZIP-Prüfsumme/);
+ // Flip a stored PDF byte while retaining its exported CRC and size. Neither
+ // ZIP version nor document type may bypass the reader's integrity check.
+ const corruptedPdf=new Uint8Array(await xZip({'PDFs/1.pdf':'%PDF-1.4 fixture 1'},'application/zip').arrayBuffer());
+ const pdfView=new DataView(corruptedPdf.buffer),pdfAt=30+pdfView.getUint16(26,true)+pdfView.getUint16(28,true);
+ corruptedPdf[pdfAt+'%PDF-1.4 fixture '.length]='2'.charCodeAt(0);
+ await assert.rejects(readZip(new Blob([corruptedPdf]),true),/Ungültige ZIP-Prüfsumme/);
+ const tooSmall=await readZip(await archiveWithSize(content,1,8));
+ await assert.rejects(tooSmall.read('test.xml'),/Ungültige entpackte Größe/);
+ const tooLarge=await readZip(await archiveWithSize(content,content.length+1,8));
+ await assert.rejects(tooLarge.read('test.xml'),/Ungültige entpackte Größe/);
+ await assert.rejects(readZip(await archiveWithSize(content,1,0)),/Ungültiger ZIP-Dateibestandteil/);
+ const forgedBomb=await readZip(await archiveWithSize(Buffer.alloc(20_000_001,97),1,8));
+ await assert.rejects(forgedBomb.read('test.xml'),/Ungültige entpackte Größe/);
+ assert.throws(()=>buildWorkbook('Zu-gross.xlsx',['Beispiel'],[['Daten',1,'344B65']],[],[],[{name:'Archiv',headers:['Daten'],rows:Array.from({length:1100},()=>['x'.repeat(10000)])}]),/Importgrenze von 10 MB/);
+ console.log('PASS: extracted workbook/ZIP bytes unchanged, valid compression, bounded decoding, exact sizes and CRC32, oversized Excel export rejected.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
 
 // Financing history shares the same workbook and validation path.

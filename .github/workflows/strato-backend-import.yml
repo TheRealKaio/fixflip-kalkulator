@@ -1,20 +1,7 @@
-name: STRATO Nutzerimport gezielt aktualisieren
+name: STRATO Nutzerimport pruefen (lesend)
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/strato-backend-import.yml'
-      - 'scripts/strato_backend_import.py'
-      - 'server/webspace/immocheck-private/app.php'
-      - 'server/tests/**'
   workflow_dispatch:
-    inputs:
-      mode:
-        type: choice
-        description: Nur pruefen oder getestete Import-Route aktivieren
-        options: [inspect, apply, media, settlement-mail]
-        default: inspect
 
 permissions:
   contents: read
@@ -37,10 +24,9 @@ jobs:
           python -m unittest discover -s scripts -p 'test_strato_backend_import.py'
       - name: Install pinned SFTP client
         run: python -m pip install --disable-pip-version-check paramiko==5.1.0
-      - name: Inspect or atomically activate admin import route
+      - name: Inspect admin import route (read only)
         env:
-          STRATO_BACKEND_IMPORT_MODE: >-
-            ${{ inputs.mode || (startsWith(github.event.head_commit.message, 'Backend only: activate settlement mail') && 'settlement-mail') || (github.event.head_commit.message == 'Activate media upload and fix tile code copying' && 'media') || ((contains(github.event.head_commit.message, 'activate user-import route') || contains(github.event.head_commit.message, 'activate settings persistence')) && 'apply' || 'inspect') }}
+          STRATO_BACKEND_IMPORT_MODE: inspect
           STRATO_SFTP_HOST: ${{ secrets.STRATO_SFTP_HOST }}
           STRATO_SFTP_USER: ${{ secrets.STRATO_SFTP_USER }}
           STRATO_SFTP_PASSWORD: ${{ secrets.STRATO_SFTP_PASSWORD }}
