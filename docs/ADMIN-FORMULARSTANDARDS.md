@@ -35,3 +35,5 @@ Berechtigungsmatrix und Layoutmatrix verwenden bei genügend Platz dasselbe Spal
 Die Berechtigungen für PDF-Download und Teilen stehen jeweils direkt bei den fünf Kalkulatoren unter Inhalte und Nutzerzugang. Keine doppelten globalen PDF-Schalter; die bisherigen Werte bleiben bei der Migration erhalten.
 
 Die dritte Spalte „Kostenpflichtig“ ist eine Planungskennzeichnung für jeden Eintrag der fünf Kalkulatoren und der Nebenkostenabrechnung. Sie wird zentral in `access.paidFeatures` gespeichert, einschließlich Export/Import; ältere Konfigurationen beginnen ohne Markierung. Sie hat bis zur späteren Zahlungsintegration keine Auswirkung auf Zugriff, Preise oder Zahlungen. Die drei Spalten bleiben mobil beschriftet und bündig, bei schmalen Ansichten mit kontrolliertem Textumbruch.
+
+Die Nutzerzugangsmatrix gilt für angemeldete normale Nutzer auch im Demo-Modus. Nur der angemeldete Administrator kann im isolierten Demo-/Testarbeitsbestand unabhängig von den veröffentlichten Schaltern sämtliche Funktionen testen. Gast-Demo-Ausgaben bleiben gesperrt; Demo-E-Mail-Ausgaben werden lokal simuliert.

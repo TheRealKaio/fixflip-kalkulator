@@ -77,29 +77,30 @@ const html='<!doctype html><html lang="de"><meta charset="utf-8"><meta name="vie
    assert.equal(await settingsGear.getAttribute('aria-disabled'),null,person+' signed in: settings available');
    await settingsGear.click();await page.locator('.settings-dialog[open]').waitFor();
    await page.evaluate(()=>{NICSettings.current.access.settlement.settings='hidden';window.dispatchEvent(new Event('nic-settings-updated'));});
-   assert.equal(await page.locator('.settings-dialog[open]').count(),0,person+' disabled settings closes');
-   assert.equal(await settingsGear.getAttribute('aria-disabled'),'true',person+' settings disabled');
+   assert.equal(await page.locator('.settings-dialog[open]').count(),person==='admin'?1:0,person+' settings access');
+   assert.equal(await settingsGear.getAttribute('aria-disabled'),person==='admin'?null:'true',person+' settings policy');
+   if(person==='admin')await page.getByRole('button',{name:'Einstellungen schließen'}).click();
    await page.evaluate(()=>{Object.assign(NICSettings.current.access.settlement,{reports:'hidden',sending:'all'});window.dispatchEvent(new Event('nic-settings-updated'));});
    await page.evaluate(()=>document.querySelector('[data-settlement]').shadowRoot.querySelector('[data-page="abrechnungen"]').click());
    await page.locator('#abrechnungen.page.active').waitFor();
    const preview=page.locator('.archive-actions [data-settlement-feature="view"]').first();
    await preview.waitFor({state:'attached'});
-   assert.equal(await preview.getAttribute('aria-disabled'),'true',person+' review disabled');
+   assert.equal(await preview.getAttribute('aria-disabled'),person==='admin'?null:'true',person+' review policy');
    const mark=page.locator('.archive-actions [data-settlement-feature="markSent"]').first();
    if(person==='normal'){
     assert.equal(await mark.getAttribute('aria-disabled'),null,'normal user can mark sent when review disabled');
     await mark.evaluate(el=>el.click());
     await page.waitForFunction(()=>document.querySelector('[data-settlement]').shadowRoot.querySelector('.archive-status')?.textContent.includes('Versand selbst bestätigt'));
     assert.equal(JSON.parse(stored.payload.values['nic-settlement-archive-v1'])[0].sentBy,'user','only authorized action updates archive');
-   }else assert.equal(await mark.getAttribute('aria-disabled'),'true',person+' demo never sends');
+   }else assert.equal(await mark.getAttribute('aria-disabled'),null,person+' authenticated demo permits local marking');
    await page.evaluate(()=>{Object.assign(NICSettings.current.access.settlement,{reports:'all',sending:'hidden'});window.dispatchEvent(new Event('nic-settings-updated'));});
    assert.equal(await preview.getAttribute('aria-disabled'),null,person+' review re-enabled');
-   assert.equal(await mark.getAttribute('aria-disabled'),'true',person+' send disabled independently');
+   assert.equal(await mark.getAttribute('aria-disabled'),person==='admin'?null:'true',person+' send policy');
    const before=JSON.stringify(stored);
    await mark.evaluate(el=>el.click());
    assert.equal(JSON.stringify(stored),before,'disabled click cannot write account data');
    await page.evaluate(()=>{NICSettings.current.access.settlement.app='hidden';window.dispatchEvent(new Event('nic-settings-updated'));});
-   await page.locator('[data-settlement-access-gate]').waitFor();
+   if(person==='admin')assert.equal(await page.locator('[data-settlement-access-gate]').count(),0);else await page.locator('[data-settlement-access-gate]').waitFor();
    assert.equal(JSON.stringify(stored),before,'disabled app preserves saved data');
   }
   assert.notEqual(JSON.stringify(stored),baseline,'normal mode permitted mark operation exercised');

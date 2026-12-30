@@ -1293,8 +1293,9 @@ Mit freundlichen Grüßen
    return year?{...entity.financing[year],startYear:null}:null;
   }
   // The global module rule always takes precedence over an individual feature.
-  function settlementAccessDecision(settings, action, authenticated, demo=false) {
-    if(demo&&['print','download','share','markSent'].includes(action))return 'hidden';
+  function settlementAccessDecision(settings, action, authenticated, demo=false, administrator=false) {
+    if(demo&&authenticated&&administrator)return 'all';
+    if(demo&&!authenticated&&['print','download','share','markSent'].includes(action))return 'hidden';
     if(action==='archive'){
       const review=settlementAccessDecision(settings,'reports',authenticated,demo),send=settlementAccessDecision(settings,'sending',authenticated,demo);
       return review==='all'||send==='all'?'all':review==='users'||send==='users'?'users':'hidden';
@@ -1315,22 +1316,22 @@ Mit freundlichen Grüßen
     if(!authenticated&&keys.some(key=>mode(key)==='users'))return 'users';
     return 'all';
   }
-  // Admin-only exception to the demo lock, scoped to the current local
-  // demo workspace. Never enable the account's private settlement store or
-  // direct statement output. Central access rules still take precedence.
-  function adminDemoSettings(){
+  // Only an authenticated owner can use local demo output. Admins can test
+  // all functions without changing published permissions or private data.
+  function authenticatedDemoStore(){
     const user=window.NICAccess?.user;
-    return !!demoStore&&!privateSettlementStore&&user?.role==='admin'&&!!user.id&&storageOwner===user.id;
+    return demoStore&&!privateSettlementStore&&user?.id&&storageOwner===user.id?demoStore:null;
   }
-  function settlementSettingsAccess(action){
-    if(!adminDemoSettings())return settlementAccess(action);
-    return settlementAccessDecision(window.NICSettings?.current,action,true,false);
-  }
+  function adminDemoSettings(){return !!authenticatedDemoStore()&&window.NICAccess?.user?.role==='admin';}
+  function guestDemoLocked(){return (demoActive()||window.NICDemo?.active===true||window.NICDemo?.testActive===true)&&!window.NICAccess?.user?.id;}
+  function settlementSettingsAccess(action){return settlementAccess(action);}
   function settlementAccess(action) {
     const demo=demoActive()||window.NICDemo?.active===true||window.NICDemo?.testActive===true;
-    return settlementAccessDecision(window.NICSettings?.current,action,Boolean(window.NICAccess?.user),demo);
+    const user=window.NICAccess?.user;
+    return settlementAccessDecision(window.NICSettings?.current,action,Boolean(user?.id),demo,user?.role==='admin');
   }
     function settlementMailMethodHidden(method,settings=false){
+     if(adminDemoSettings())return false;
      const rules=window.NICSettings?.current?.access?.mail;
      return (settings===true?settlementSettingsAccess('share'):settlementAccess('share'))==='hidden'||rules?.module==='hidden'||rules?.[method]==='hidden';
     }
@@ -1342,8 +1343,12 @@ Mit freundlichen Grüßen
   }
   function permitSettlement(action, notify=true) {
     const decision=settlementAccess(action);
+    if(decision==='all'&&demoActive()&&['print','download','share','markSent'].includes(action)&&!authenticatedDemoStore()){
+      if(notify)settlementNotice('Demo-Anmeldung nicht bestätigt.');
+      return false;
+    }
     if(decision==='all')return true;
-    if(notify)settlementNotice((demoActive()||window.NICDemo?.active===true)&&['print','download','share','markSent'].includes(action)
+    if(notify)settlementNotice(guestDemoLocked()&&['print','download','share','markSent'].includes(action)
      ?'Im Demo-Modus kannst du Abrechnungen ansehen. Download, Export, Druck und Versand sind deaktiviert.'
      :decision==='users'?'Bitte melde dich an, um diese Funktion zu nutzen.':'Diese Funktion ist deaktiviert.');
     return false;
@@ -6110,6 +6115,7 @@ Mit freundlichen Grüßen
     }
     async function updateArchivedDelivery(record,store,redraw,delivery){
      if(privateSettlementStore!==store)throw Error('Benutzerkonto gewechselt.');
+     if(demoActive()&&!authenticatedDemoStore())throw Error('Demo-Anmeldung nicht bestätigt.');
      const entries=JSON.parse(settlementStorage.getItem(archiveKey)||'[]');
      const index=entries.findIndex(item=>item.id===record.id&&item.savedAt===record.savedAt&&!item.editing);
      if(index<0)throw Error('Die Abrechnung wurde inzwischen geändert.');
@@ -6181,7 +6187,7 @@ Mit freundlichen Grüßen
       unmount();startManual();
      });
     }
-    function settlementMailDialog(record, recipient, user, pdf, modes, personalReplyReady, connection, defaultCc, previewOnly=false, alternateRecipient='') {
+    function settlementMailDialog(record, recipient, user, pdf, modes, personalReplyReady, connection, defaultCc, previewOnly=false, alternateRecipient='', simulation=false) {
      const dialog=document.createElement('section');
      dialog.className='card settlement-mail-page settlement-mail-dialog';
      dialog.setAttribute('aria-labelledby','settlementMailTitle');
@@ -6199,7 +6205,8 @@ Mit freundlichen Grüßen
       </form>`;
      const form=dialog.querySelector('form');
      form.elements.fromName.value=[user?.first_name,user?.last_name].filter(Boolean).join(' ');
-     const method=defaultMailMethod(privateSettlementStore);
+     let method=defaultMailMethod(authenticatedDemoStore()||privateSettlementStore);
+     if(simulation&&settlementMailMethodHidden(method))method=method==='account'?'central':'account';
      const replyTo=method==='account'?(connection?.email||''):(user?.mailReplyTo||user?.email||'');
      form.querySelector('[data-reply-value]').textContent=replyTo;
      form.elements.recipient.value=recipient;
@@ -6222,7 +6229,8 @@ Mit freundlichen Grüßen
 ${form.elements.fromName.value}`;
      const submit=form.querySelector('[type=submit]');
      const testRecipient=method==='account'?connection?.testRecipient:'';
-     const ready=!previewOnly&&modes.includes(method)&&(method==='account'?connection?.deliveryReady:personalReplyReady);
+     const ready=simulation||!previewOnly&&modes.includes(method)&&(method==='account'?connection?.deliveryReady:personalReplyReady);
+     if(simulation)submit.textContent='Testversand simulieren';
      submit.disabled=!ready;
      if(testRecipient){form.elements.recipient.value=testRecipient;form.elements.recipient.readOnly=true;}
      form.querySelector('[data-central-mail]').hidden=method!=='central';
@@ -6233,10 +6241,10 @@ ${form.elements.fromName.value}`;
      form.elements.cc.disabled=!copiesAllowed;
      const automaticBcc=defaultCc&&copiesAllowed&&method==='central'?replyTo:'';
      dialog.querySelector('[data-mail-attachment]').textContent='PDF-Abrechnung einschließlich archivierter Anlagen · '+mailMB(pdf.size);
-     if(previewOnly){
+     if(previewOnly||simulation){
       const notice=document.createElement('p');
       notice.className='full settlement-mail-preview-notice';
-      notice.textContent='Dies ist eine Testvorschau. Der E-Mail-Versand ist hier deaktiviert.';
+      notice.textContent=simulation?'Demo-Testversand: Es wird keine echte E-Mail verschickt.':'Dies ist eine Testvorschau. Der E-Mail-Versand ist hier deaktiviert.';
       form.prepend(notice);
      }
      return new Promise(resolve=>{
@@ -6277,7 +6285,23 @@ ${form.elements.fromName.value}`;
      settlementSending.add(record.id);
      try {
       const access=window.NICAccess;
-      if(demoActive()||(access?.init && await access.init()===false)){
+      if(demoActive()){
+       const localDemo=authenticatedDemoStore(),user=access?.user;
+       if(!localDemo||!user?.id)throw Error('Bitte melde dich an.');
+       const pdf=await archivedPdf(current);
+       const message=await settlementMailDialog(current,recipient||'demo@example.invalid',{first_name:'Demo',last_name:'ImmoCheck',email:'demo@example.invalid'},pdf,[],false,null,false,false,'',true);
+       if(!message)return;
+       if(localDemo!==authenticatedDemoStore()||!permitSettlement('share',false)||settlementMailMethodHidden(message.method))throw Error('Berechtigung oder Demo-Speicher geändert.');
+       localDemo.assertCurrent();
+       const entries=JSON.parse(localDemo.getItem(archiveKey)||'[]');
+       const index=entries.findIndex(item=>item.id===current.id&&item.savedAt===current.savedAt&&!item.editing);
+       if(index<0)throw Error('Die Abrechnung wurde inzwischen geändert.');
+       entries[index]={...entries[index],sentAt:new Date().toISOString(),sentBy:'demo',sentTo:null};
+       localDemo.setItems({[archiveKey]:JSON.stringify(entries)});settlementArchive=entries;redraw();
+       settlementNotice('Demo-Testversand erfolgreich simuliert. Es wurde keine echte E-Mail versendet.');
+       return;
+      }
+      if(access?.init && await access.init()===false){
        const pdf=await archivedPdf(current);
        await settlementMailDialog(current,recipient||'demo@example.invalid',null,pdf,[],false,null,false,true);
        return;
@@ -6597,7 +6621,7 @@ ${form.elements.fromName.value}`;
      const addControl = (symbol, name, handler, icon, demoLocked=false, rule='reports') => {
       // A locked demo action remains focusable/clickable but never runs its
       // output handler. The existing permission checks remain in place.
-      const showDemoNotice=demo&&demoLocked;
+      const showDemoNotice=guestDemoLocked()&&demoLocked;
       const button = action(symbol, showDemoNotice?showDemoAccessDialog:()=>{if(permitSettlement(rule))handler();});
       button.className = 'contact-edit';
       if (icon) {
@@ -6625,6 +6649,7 @@ ${form.elements.fromName.value}`;
        try {
         const pdf=await archivedPdf(record);
         if(!demoActive())await window.NICAccess?.authorizeSettlementPdfDownload?.(record.pdfId);
+        if(!permitSettlement('download',false))return;
         downloadHeating({name: settlementFilename(record), pdf});
        } catch (error) { settlementNotice(error.message || 'PDF konnte nicht erstellt werden.'); }
       }, archiveDownloadIcon,true,'download');
@@ -6632,7 +6657,7 @@ ${form.elements.fromName.value}`;
      if (redraw && record) {
       const canSend = canSendArchivedSettlement(record);
       const send = addControl('', 'Abrechnung versenden', () => sendArchivedSettlement(record, redraw), sendIcon,true,'share');
-      if(!demo){
+      if(!guestDemoLocked()){
        send.disabled = !canSend;
        if(settlementMailMethodHidden('central')&&settlementMailMethodHidden('account'))markSettlementControl(send,'share');
        if (!canSend) send.title = 'Versand ist für vollständig gespeicherte Abrechnungen verfügbar.';
@@ -6642,7 +6667,7 @@ ${form.elements.fromName.value}`;
        const undo=record.sentBy==='user'&&!!record.sentAt;
        const mark=addControl('',locked?'Bereits per E-Mail versendet':undo?'Versandmarkierung zurücknehmen':'Als versendet markieren',
         ()=>toggleArchivedManualDelivery(record,redraw),undo?archiveUndoIcon:archiveConfirmIcon,true,'markSent');
-       if(!demo){
+       if(!guestDemoLocked()){
         mark.disabled=!!locked||!!record.editing||!record.id;
         if(record.editing)mark.title='Bitte zuerst die Korrektur abschließen.';
         else if(!record.id)mark.title='Eindeutige Abrechnungskennung fehlt.';
@@ -10738,12 +10763,12 @@ ${form.elements.fromName.value}`;
      return {lease,unit,object:objectMatches[0],tenant};
     }
     async function downloadPdfExport(kind,workbook){
-     const adminStore=adminDemoSettings()?demoStore:null;
+     const localDemo=authenticatedDemoStore();
      const store=privateSettlementStore,owner=window.NICAccess?.user?.id;
      const snapshot=settlementStorage.getItem(storageKey),archiveSnapshot=kind==='archive'?settlementStorage.getItem(archiveKey):null;
      const checkOwner=()=>{
-      if(settlementSettingsAccess('download')!=='all'||owner!==window.NICAccess?.user?.id||store!==privateSettlementStore||store&&owner!==store.owner||adminStore&&(!adminDemoSettings()||adminStore!==demoStore))throw Error('Benutzerkonto oder Exportberechtigung geändert.');
-      adminStore?.assertCurrent();
+      if(settlementSettingsAccess('download')!=='all'||owner!==window.NICAccess?.user?.id||store!==privateSettlementStore||store&&owner!==store.owner||localDemo&&localDemo!==authenticatedDemoStore())throw Error('Benutzerkonto oder Exportberechtigung geändert.');
+      localDemo?.assertCurrent();
       if(snapshot!==settlementStorage.getItem(storageKey)||kind==='archive'&&archiveSnapshot!==settlementStorage.getItem(archiveKey))throw Error('Daten wurden geändert. Bitte Export erneut starten.');
      };
      const entries=Object.create(null),documents=[],attachments=[];
@@ -10763,7 +10788,7 @@ ${form.elements.fromName.value}`;
       (attachment?attachments:documents).push(entry);
      }
      if(kind==='master'){
-      if(!store&&!adminStore)throw Error('Bitte für den Export der Kontakt- und Objekt-PDFs anmelden.');
+      if(!store&&!localDemo)throw Error('Bitte für den Export der Kontakt- und Objekt-PDFs anmelden.');
       if(store)await store.flush();
       checkOwner();
       for(const [transaction,foreignKey,exists] of [
@@ -16187,13 +16212,23 @@ ${form.elements.fromName.value}`;
         </div>
        </details></div><div class="field full" data-account><strong>Eigenes E-Mail-Konto</strong><p data-status role="status"></p><p class="mini" data-google-unavailable hidden>Google / Gmail ist für dieses Konto derzeit nicht freigegeben.</p><div class="mail-provider-actions"><label class="field"><span>Anbieter</span><select data-provider></select></label><button type="button" class="btn settlement-highlight" data-connect>E-Mail-Konto verbinden</button></div><button type="button" class="btn" data-disconnect hidden>Verbindung trennen</button></div><p class="full" data-message role="status"></p></div></article>`;
     let mailGeneration=0,renderedMailContext=null,mailConnecting=null;
-    const mailContext=()=>JSON.stringify([window.NICAccess?.user?.id,window.NICAccess?.user?.email,window.NICAccess?.user?.mailReplyTo,adminDemoSettings(),mailSettingsAllowed('account'),settlementMailMethodHidden('central',true),window.NICSettings?.current?.access?.mailLimits?.allowCopies]);
-    function mailSettingsVisible(){return window.NICDemo?.testActive!==true&&(!demoActive()||adminDemoSettings())&&(!settlementMailMethodHidden('central',true)||!settlementMailMethodHidden('account',true));}
+    const mailContext=()=>JSON.stringify([window.NICAccess?.user?.id,window.NICAccess?.user?.email,window.NICAccess?.user?.mailReplyTo,adminDemoSettings(),mailSettingsAllowed('account'),settlementMailMethodHidden('central',true),simulateMailConfig('central'),simulateMailConfig('account'),window.NICSettings?.current?.access?.mailLimits?.allowCopies]);
+    function mailSettingsVisible(){return !guestDemoLocked()&&(!settlementMailMethodHidden('central',true)||!settlementMailMethodHidden('account',true));}
     function mailSettingsAllowed(method){return settlementSettingsAccess('settings')==='all'&&!settlementMailMethodHidden(method,true)&&!!window.NICAccess?.user?.id&&settlementSettingsAccess('share')==='all';}
-    const mailPreferenceStore=()=>adminDemoSettings()?demoStore:privateSettlementStore;
+    // In a demo, simulate configuration if a real account operation is not
+    // expressly available. The existing admin-owned OAuth/verification path
+    // remains intact when actual server rules permit it.
+    function simulateMailConfig(method){
+      if(!authenticatedDemoStore())return false;
+      const settings=window.NICSettings?.current, rules=settings?.access?.mail;
+      return !adminDemoSettings()||window.NICDemo?.testActive===true||
+        settlementAccessDecision(settings,'settings',true)!=='all'||settlementAccessDecision(settings,'share',true)!=='all'||
+        rules?.module==='hidden'||rules?.[method]==='hidden';
+    }
+    const mailPreferenceStore=()=>authenticatedDemoStore()||privateSettlementStore;
     async function saveMailPreference(store,owner,key,value){
      if(store!==mailPreferenceStore()||owner!==window.NICAccess?.user?.id)throw Error('Benutzerkonto gewechselt.');
-     if(adminDemoSettings())store.setItems({[key]:value});
+     if(store===authenticatedDemoStore())store.setItems({[key]:value});
      else{store.setItem(key,value);await confirmSettlementStorage(store,owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);}
     }
     function refreshMailMenu(){
@@ -16201,7 +16236,7 @@ ${form.elements.fromName.value}`;
       ['datenexport',settlementSettingsAccess('download')!=='hidden',exportPage],
       ['mailkonfiguration',mailSettingsVisible(),mailPage]
      ]){
-      const demo=(demoActive()||window.NICDemo?.active===true)&&!adminDemoSettings();
+      const demo=guestDemoLocked();
       const option=settingsNavigation.element.querySelector('[data-section-option="'+id+'"]');
       if(option){
        option.parentElement.hidden=!demo&&!available;
@@ -16226,7 +16261,7 @@ ${form.elements.fromName.value}`;
      central.hidden=settlementMailMethodHidden('central',true);account.hidden=settlementMailMethodHidden('account',true);connect.disabled=true;connect.hidden=true;disconnect.hidden=true;provider.replaceChildren();provider.disabled=false;provider.closest('label').hidden=true;status.textContent='';message.textContent='';connect.onclick=null;disconnect.onclick=null;
      const ccRow=central.querySelector('[data-default-cc-row]'),cc=ccRow.querySelector('input'),ccStatus=central.querySelector('[data-default-cc-status]');
      const store=mailPreferenceStore();
-     const validStore=()=>!!store&&(adminDemoSettings()?store===demoStore:store.owner===owner);
+     const validStore=()=>!!store&&(store===authenticatedDemoStore()||store.owner===owner);
      mailPage.querySelector('[data-default-method-row]').hidden=true;
      central.querySelector('.mail-reply-settings').hidden=true;
      central.querySelector('[data-current-reply]').hidden=true;
@@ -16240,16 +16275,18 @@ ${form.elements.fromName.value}`;
       }catch(error){if(generation===mailGeneration){ccStatus.hidden=false;ccStatus.textContent=settlementErrorMessage(error);}}
       finally{if(generation===mailGeneration)cc.disabled=false;}
      };
-     if(window.NICDemo?.testActive===true||demoActive()&&!adminDemoSettings())return;
+     if(guestDemoLocked())return;
      if(!owner){message.textContent='Bitte melde dich an, um den E-Mail-Versand einzurichten.';return;}
      try{
       const mail=window.NICAccess.settlementMail;
       const session=await mail.status();
       const current=()=>generation===mailGeneration&&window.NICAccess?.user?.id===owner;
       if(!current())return;if(session.user?.id!==owner||!session.csrf)throw Error('Anmeldung nicht bestätigt.');
-      const providers=settlementOAuthProviders(session);
+      const simulatedAccount=simulateMailConfig('account');
+      const providers=simulatedAccount?{google:'Google / Gmail (Demo)',microsoft:'Microsoft (Demo)'}:settlementOAuthProviders(session);
       for(const [key,label] of Object.entries(providers))provider.add(new Option(label,key));
-      const linked=settlementOAuthConnection(session,providers);
+      const simulatedProvider=simulatedAccount?store?.getItem('nic-demo-mail-provider'):null;
+      const linked=simulatedAccount?(simulatedProvider&&Object.hasOwn(providers,simulatedProvider)?{provider:simulatedProvider,email:'demo@example.invalid',deliveryReady:true}:null):settlementOAuthConnection(session,providers);
       const methodSelect=mailPage.querySelector('[data-default-method]');
       const methodRow=methodSelect.closest('label');
       methodRow.hidden=!validStore();
@@ -16268,7 +16305,7 @@ ${form.elements.fromName.value}`;
        if(!mailSettingsAllowed(value)||value==='account'&&!linked?.deliveryReady){methodSelect.value=previous;return;}
        methodSelect.disabled=true;
        try{await saveMailPreference(store,owner,defaultMailMethodKey,value);}
-       catch(error){if(!adminDemoSettings()&&mailPreferenceStore()===store)store.setItem(defaultMailMethodKey,previous);methodSelect.value=previous;message.textContent=settlementErrorMessage(error);}
+       catch(error){if(store===authenticatedDemoStore())store.setItems({[defaultMailMethodKey]:previous});else if(mailPreferenceStore()===store)store.setItem(defaultMailMethodKey,previous);methodSelect.value=previous;message.textContent=settlementErrorMessage(error);}
        finally{methodSelect.disabled=false;}
       };
       const replyDetails=central.querySelector('.mail-reply-settings');
@@ -16282,13 +16319,14 @@ ${form.elements.fromName.value}`;
       replyValue.textContent=session.user.mailReplyTo||session.user.email||'';
       email.value=replyValue.textContent;code.value='';replyStatus.textContent='';
       for(const button of addressButtons){
-       button.hidden=adminDemoSettings()&&button.dataset.mailAddress==='test';
+       button.hidden=false;
        button.disabled=button.hidden;
        button.onclick=async()=>{
         if(!current()||!mailSettingsAllowed('central'))return;
         const action=button.dataset.mailAddress;
-        if(adminDemoSettings()&&action==='test')return;
+        if(authenticatedDemoStore()&&action==='test'){replyStatus.textContent='Demo-Test-E-Mail erfolgreich simuliert. Es wurde keine echte E-Mail verschickt.';return;}
         if(action!=='test'&&(!email.value||!email.reportValidity())){replyStatus.textContent='Bitte eine gültige E-Mail-Adresse eingeben.';return;}
+        if(simulateMailConfig('central')){replyStatus.textContent=action==='request'?'Demo: Bestätigungscode simuliert.':'Demo: Adresse bestätigt (nur Test).';return;}
         addressButtons.forEach(control=>control.disabled=true);
         try{
          const fresh=await mail.status();
@@ -16310,7 +16348,7 @@ ${form.elements.fromName.value}`;
       }
       if(!mailSettingsAllowed('account')){account.hidden=true;return;}
       googleUnavailable.hidden=!!linked||Object.hasOwn(providers,'google');
-      status.textContent=settlementMailConnectionStatus(linked,provider.options.length);
+      status.textContent=simulatedAccount?(linked?'Demo-Kontoverbindung simuliert. Kein echtes E-Mail-Konto verbunden.':'Wähle einen Anbieter für die lokale Demo-Verbindung.'):settlementMailConnectionStatus(linked,provider.options.length);
       provider.closest('label').hidden=!!linked||!provider.options.length;connect.hidden=!!linked||!provider.options.length;connect.disabled=!provider.options.length;disconnect.hidden=!linked;
       const request=async fields=>{
        if(!current()||!mailSettingsAllowed('account'))throw Error('Berechtigung oder Benutzerkonto geändert.');
@@ -16323,6 +16361,7 @@ ${form.elements.fromName.value}`;
        const operation={context:mailContext()};
        mailConnecting=operation;connect.disabled=true;provider.disabled=true;status.textContent='Verbindung wird geöffnet …';
        try{
+        if(simulatedAccount){store.setItems({'nic-demo-mail-provider':provider.value});mailConnecting=null;await renderMailSettings();return;}
         const data=await request({provider:provider.value});
         if(current())location.assign(data.authorizationUrl);
        }catch(error){if(current()){status.textContent=error.message;connect.disabled=false;}}
@@ -16332,7 +16371,7 @@ ${form.elements.fromName.value}`;
         else if(settings.open&&mailPage.classList.contains('settings-active')&&!mailConnecting&&renderedMailContext!==mailContext())void renderMailSettings();
        }
       };
-      disconnect.onclick=async()=>{if(!window.confirm('E-Mail-Kontoverbindung wirklich trennen?'))return;disconnect.disabled=true;try{await request({action:'disconnect'});if(current())await renderMailSettings();}catch(error){status.textContent=error.message;}finally{disconnect.disabled=false;}};
+      disconnect.onclick=async()=>{if(simulatedAccount){store.setItems({'nic-demo-mail-provider':null,[defaultMailMethodKey]:'central'});await renderMailSettings();return;}if(!window.confirm('E-Mail-Kontoverbindung wirklich trennen?'))return;disconnect.disabled=true;try{await request({action:'disconnect'});if(current())await renderMailSettings();}catch(error){status.textContent=error.message;}finally{disconnect.disabled=false;}};
      }catch(error){if(generation===mailGeneration)message.textContent=error.message;}
     }
     settingsPages.push(heatingPage, templates, logoPage, exportPage, mailPage);
@@ -16342,7 +16381,7 @@ ${form.elements.fromName.value}`;
     root.append(settings);
     function selectSettings(id) {
       if(settlementAccess('settings')!=='all')return;
-      if((demoActive()||window.NICDemo?.active===true)&&!adminDemoSettings()&&['datenexport','mailkonfiguration'].includes(id)){
+      if(guestDemoLocked()&&['datenexport','mailkonfiguration'].includes(id)){
        // Close only the selector, not the current settings dialog. It remains
        // on its former page when the demo dialog is dismissed.
        settingsNavigation.element.open=false;

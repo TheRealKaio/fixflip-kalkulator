@@ -391,19 +391,19 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   const assertOutputLocked=async()=>{
    const archived=page.locator('#settlementArchive .settlement-archive-row');
    await archived.first().waitFor();
+   const signedIn=await page.evaluate(()=>NICAccess.user?.role||'');
    // Complete demo rows show the same seven actions as real accounts.
    for(const row of await archived.all()){
     const actions=row.locator('.archive-actions > button');
     assert.equal(await actions.count(),7);
     assert.equal(await row.locator('.archive-actions > button:visible').count(),7);
-    assert.equal(await row.locator('.archive-actions > button[aria-disabled="true"]').count(),4);
-    assert.equal(await row.locator('.archive-actions > button:not([aria-disabled="true"]):enabled').count(),3);
+    assert.equal(await row.locator('.archive-actions > button[aria-disabled="true"]').count(),signedIn?0:4);
+    if(!signedIn)assert.equal(await row.locator('.archive-actions > button:not([aria-disabled="true"]):enabled').count(),3);
    }
    assert.equal(await page.locator('#printPreviewButton').isHidden(),true);
    assert.equal(await page.getByRole('button',{name:'PDF mit Anlagen herunterladen',exact:true}).count(),0);
    const before=outputAttempts.length;
    const archiveBefore=await page.evaluate(key=>NICDemo.store().getItem(key),archiveKey);
-   const signedIn=await page.evaluate(()=>NICAccess.user?.role||'');
    const demoDialog=page.getByRole('dialog',{name:'Demo-Modus',exact:true});
    const verifyDemoDialog=async()=>{
     await demoDialog.waitFor({state:'visible'});
@@ -418,7 +418,28 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
     await button.click({force:true});
     await verifyDemoDialog();
    }
-   assert.equal(await page.evaluate(key=>NICDemo.store().getItem(key),archiveKey),archiveBefore,'Demo actions cannot change delivery status');
+   assert.equal(await page.evaluate(key=>NICDemo.store().getItem(key),archiveKey),archiveBefore,'Guest demo actions cannot change delivery status');
+   if(signedIn){
+     const row=archived.filter({has:page.getByRole('button',{name:'Als versendet markieren',exact:true})}).first();
+     const [download]=await Promise.all([page.waitForEvent('download'),row.getByRole('button',{name:'Gespeichertes PDF mit Anlagen herunterladen'}).click()]);
+     assert.match(download.suggestedFilename(),/\.pdf$/i);
+     assert.deepEqual(outputAttempts.splice(before),['download']);
+     const [printPopup]=await Promise.all([page.waitForEvent('popup'),row.getByRole('button',{name:'Abrechnung drucken',exact:true}).click()]);
+     await printPopup.getByText('PDF öffnen / drucken',{exact:true}).waitFor();
+     await printPopup.close();
+     assert.deepEqual(outputAttempts.splice(before),['popup']);
+     await row.getByRole('button',{name:'Als versendet markieren',exact:true}).click();
+     await page.getByRole('button',{name:'Versandmarkierung zurücknehmen'}).first().waitFor();
+     await page.getByRole('button',{name:'Versandmarkierung zurücknehmen'}).first().click();
+     await row.getByRole('button',{name:'Abrechnung versenden',exact:true}).click();
+     const [notice]=await Promise.all([page.waitForEvent('dialog'),page.getByRole('button',{name:'Testversand simulieren'}).click()]);
+     assert.match(notice.message(),/Demo-Testversand erfolgreich simuliert/);
+     assert.notEqual(await page.evaluate(key=>NICDemo.store().getItem(key),archiveKey),archiveBefore);
+     // Restore the fixture so other archive-state tests use the published examples.
+     await page.evaluate(({key,value})=>NICDemo.store().setItems({[key]:value}),{key:archiveKey,value:archiveBefore});
+     await page.reload();await ready();await page.locator('.tabs > [data-page="abrechnungen"]').click();
+     await page.evaluate(()=>{window.NICSettings.current.access.settlement.download='all';window.NICSettings.current.access.settlement.share='all';window.dispatchEvent(new Event('nic-settings-updated'));});
+   }
    await page.getByRole('button',{name:'Einstellungen öffnen'}).click();
    const menu=page.locator('.settings-menu');
    const originalSelection=await menu.locator('summary').textContent();
@@ -426,7 +447,7 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
     await menu.locator('summary').click();
     const option=menu.locator('[data-section-option="'+id+'"]');
     assert.equal(await menu.locator('li:not([hidden]) > button:visible').count(),7,'All seven settings options visible');
-    if(signedIn==='admin'){
+    if(signedIn){
      assert.equal(await option.getAttribute('aria-disabled'),null);
      await option.click();
      assert.equal(await page.locator('#'+id).isVisible(),true);
@@ -446,10 +467,14 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
       await central.locator('[data-default-cc]').uncheck();
       assert.equal(await page.evaluate(()=>NICDemo.store().getItem('nic-settlement-default-cc-v1')),'false');
       await central.locator('.mail-reply-settings summary').click();
-      assert.equal(await central.locator('[data-mail-address="test"]').isHidden(),true);
-      await central.locator('[data-mail-address="verify"]').click();
-      await page.waitForFunction(()=>window.mailConfigRequest?.body?.action==='verify');
-      assert.equal(await page.evaluate(()=>window.mailConfigRequest.route),'settlement-mail-address');
+      assert.equal(await central.locator('[data-mail-address="test"]').isVisible(),true);
+      await central.locator('[data-mail-address="test"]').click();
+      assert.match(await central.locator('[data-mail-verification-status]').textContent(),/simuliert/);
+      if(signedIn==='admin'){
+       await central.locator('[data-mail-address="verify"]').click();
+       await page.waitForFunction(()=>window.mailConfigRequest?.body?.action==='verify');
+       assert.equal(await page.evaluate(()=>window.mailConfigRequest.route),'settlement-mail-address');
+      }
      }
     }else{
      assert.equal(await option.getAttribute('aria-disabled'),'true');
@@ -460,7 +485,7 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
      assert.equal(await page.locator('.settings-dialog').isVisible(),true,'Settings remain open after closing the demo dialog');
     }
    }
-   if(signedIn!=='admin')for(const kind of ['master','archive'])await page.locator('[data-export="'+kind+'"]').evaluate(el=>el.click());
+   if(!signedIn)for(const kind of ['master','archive'])await page.locator('[data-export="'+kind+'"]').evaluate(el=>el.click());
    await page.getByRole('button',{name:'Einstellungen schließen'}).click();
    await page.emulateMedia({media:'print'});
    assert.equal(await page.locator('[data-settlement]').isVisible(),false,'Demo print media cannot expose the workspace');

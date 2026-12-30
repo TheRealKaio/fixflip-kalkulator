@@ -1002,18 +1002,16 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
   veröffentlichte Demo-Daten und echte Abrechnungen bleiben unangetastet.
 - Die Demo nutzt dieselben Editoren, Importe, Abrechnungsregeln und
   Berechnungen; neue Abrechnungen sind ausschließlich lokal und als Vorschau
-  verfügbar. Die zentralen Admin-Regeln bleiben wirksam. Unabhängig von
-  Freigaben sind direkter PDF-Download, Druck, Versand, Versandmarkierungen und
-  Importprotokoll-Download im Demo-Modus für alle Rollen gesperrt. Excel-/ZIP-
-  Datenexport aus den Einstellungen und die eigene E-Mail-Konfiguration sind
-  nur für den angemeldeten Administrator im Demo-Modus verfügbar (lokaler
-  Excel-/ZIP-Export auch im eigenen Test-Modus, keine echte E-Mail-Konfiguration
-  aus dem eigenen Testbestand), soweit die
-  zentralen Freigaben es erlauben. Der Export enthält ausschließlich lokale
-  Demodaten, keine persönlichen Abrechnungsdaten; E-Mail-Konfiguration erlaubt
-  bestätigte eigene Adresse und OAuth, keinen Abrechnungs- oder Testversand.
-  Gäste und normale angemeldete Demo-Nutzer bleiben dort gesperrt. Statische Importvorlagen
-  sind weiterhin abrufbar, da sie keine erfassten Nutzerdaten enthalten.
+  verfügbar. Für Gäste sind Druck, PDF-Download, Versand, Versandmarkierung
+  sowie die Einstellungen Datenexport und E-Mail-Konfiguration gesperrt.
+  Nach Anmeldung gelten auch in der Demo die gespeicherten Nutzerzugangsregeln.
+  Im eigenen isolierten Admin-Demo-/Testmodus sind alle App-Funktionen unabhängig
+  von den veröffentlichten Freigaben testbar. PDF- und Excel-/ZIP-Ausgaben
+  enthalten nur lokale Demo-/Testdaten; PDF-Ausgaben tragen das Demo-Wasserzeichen.
+  Abrechnungs- und Test-E-Mail-Versand werden in der Demo lokal simuliert,
+  klar als Test benannt und übertragen keine Abrechnung an reale Empfänger.
+  Die persönliche Daten- und Versand-API bleibt für Demo-Abrechnungen gesperrt.
+  Statische Importvorlagen sind weiterhin abrufbar.
   Die Demo berührt keine persönlichen Daten.
 - Unter Benutzerverwaltung steht zuletzt die eigenständige Kachel
   „Demodaten“ mit „Aktuellen Stand als Demo speichern“ im grünen gemeinsamen Administrator-Buttonstandard; 16 px Abstand zum Status darunter. Nur der isolierte

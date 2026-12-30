@@ -499,7 +499,9 @@ console.log('OCR-Randzeichen, Kontonummern, Mindestlänge und Flächeneinheiten 
  assertAccess.equal(decide(rules({share:'users'}),'share',false),'users');
  assertAccess.equal(decide({},'manual',false),'all');
  for(const policy of ['all','users','hidden'])for(const action of ['download','share']){
-   assertAccess.equal(decide(rules({[action]:policy}),action,true,true),'hidden');
+   assertAccess.equal(decide(rules({[action]:policy}),action,false,true),'hidden');
+   assertAccess.equal(decide(rules({[action]:policy}),action,true,true),policy==='hidden'?'hidden':'all');
+   assertAccess.equal(decide(rules({[action]:policy,module:'hidden'}),action,true,true,true),'all');
    assertAccess.equal(decide(rules({[action]:policy}),action,true,false),policy==='hidden'?'hidden':'all');
  }
  assertAccess.equal(decide(rules({reports:'users'}),'reports',true,true),'all');
@@ -518,6 +520,8 @@ console.log('OCR-Randzeichen, Kontonummern, Mindestlänge und Flächeneinheiten 
  assertAccess.equal(decide(rules({settings:'hidden'}),'settings',true),'hidden');
  assertAccess.equal(decide(rules({settings:'users'}),'settings',false,true),'users');
  assertAccess.equal(decide(rules({settings:'users'}),'settings',true,true),'all');
+ assertAccess.equal(decide(rules({settings:'hidden',app:'hidden'}),'settings',true,true,true),'all');
+ assertAccess.equal(decide(rules({settings:'hidden'}),'settings',true,true),'hidden');
  assertAccess.equal(decide(rules({sending:'hidden'}),'settings',true),'all');
  assertAccess.equal(decide(rules({settings:'hidden'}),'share',true),'all');
  assertAccess.equal(decide(rules({reports:'hidden',sending:'all'}),'archive',true),'all');
