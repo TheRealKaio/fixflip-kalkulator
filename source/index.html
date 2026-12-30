@@ -9,6 +9,9 @@
 <meta name="apple-mobile-web-app-title" content="Neustart ImmoCheck">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="/rent-price-ui.css">
+<script defer src="/rent-data.js"></script>
+<script defer src="/rent-price-ui.js"></script>
 <title>Neustart ImmoCheck</title>
 <style>
 :root{
@@ -2127,18 +2130,29 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
         <div class="quick-grid">
           <div class="field">
             <label class="label-with-info"><span>Nettokaltmiete pro Monat</span><button type="button" class="info-dot rent-info-dot" aria-label="Info zu Nettokaltmiete pro Monat" data-info="Monatliche Miete ohne Betriebs- und Heizkosten. Sie ist die zentrale Einnahmegröße für die Renditeberechnung.">i</button></label>
-            <div class="input-wrap"><input id="rentColdRent" inputmode="decimal"><span class="unit">€</span></div>
+            <div class="input-wrap"><input id="rentColdRent" inputmode="decimal" aria-describedby="rentPriceSuggestionNote"><span class="unit">€</span></div>
+            <div id="rentPriceSuggestionNote" class="rent-price-note mini" hidden>
+              <span id="rentPriceSuggestionText"></span><button type="button" id="rentPriceUse" class="rent-price-use" hidden>Übernehmen</button>
+            </div>
           </div>
           <div class="field">
             <label>Nettokaltmiete pro m²</label>
             <div class="metric-box"><div class="metric-value" id="rentColdRentSqm">–</div></div>
+            <div class="rent-price-note mini" id="rentMarketReference" role="status" aria-live="polite" hidden></div>
           </div>
         </div>
 
         <div class="quick-grid">
           <div class="field">
-            <label>Bundesland</label>
-            <select id="rentState"></select>
+            <label for="rentState">Bundesland</label>
+            <div class="rent-location-group" id="rentLocationGroup">
+              <select id="rentState"></select>
+              <button type="button" class="rent-location-add" id="rentPlzToggle" aria-controls="rentPlzControls" aria-expanded="false">+ PLZ</button>
+              <div id="rentPlzControls" class="rent-location-plz" hidden>
+                <input id="rentPostalCode" type="text" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" aria-label="PLZ" autocomplete="postal-code" placeholder="PLZ">
+                <button type="button" id="rentPlzRemove" class="rent-location-remove" aria-label="PLZ entfernen">×</button>
+              </div>
+            </div>
             <div class="hint field-hint-below" id="rentStateLocationHint">Ort des Objekts</div>
           </div>
           <div class="field rent-reno-field">
@@ -2187,6 +2201,7 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
             <label class="label-with-info"><span>Davon nicht umlagefähig</span><button type="button" class="info-dot rent-info-dot" aria-label="Info zu Davon nicht umlagefähig" data-info="Teil des Hausgeldes, der beim Eigentümer verbleibt und deshalb den monatlichen Cashflow belastet.">i</button></label>
             <div class="input-wrap"><input id="rentNonAlloc" inputmode="decimal"><span class="unit">€</span></div>
             <div class="mini">z. B. Verwalterkosten, Instandhaltung/Instandsetzung, Erhaltungsrücklage</div>
+            <div class="mini rent-price-note" id="rentNonAllocStatus" hidden></div>
           </div>
         </div>
 
@@ -8338,6 +8353,7 @@ if ("serviceWorker" in navigator) {
     rentPlotArea:"0",
     rentColdRent:"0",
     rentState:"Hamburg",
+    rentPostalCode:"",
     rentRenovation:"0",
     rentHousegeld:"0",
     rentNonAlloc:"0",
@@ -8414,6 +8430,7 @@ if ("serviceWorker" in navigator) {
     localStorage.setItem(PREFIX+"active","1");
     try{ if(window.resetRentRenoV8300) window.resetRentRenoV8300(false); }catch(_err){}
     renderRent();
+    window.dispatchEvent(new Event("nic-rent-reset"));
 
     localStorage.removeItem("ff_rent_interest_manual");
 
@@ -9000,6 +9017,10 @@ if ("serviceWorker" in navigator) {
       {fill:[248,250,252],stroke:[226,232,240],bodySize:7.8,titleSize:9.2,minHeight:20}
     );
 
+    const rentPriceReference=window.NICRentPriceReference?.();
+    if(rentPriceReference) drawInfoBox('Regionale Mietorientierung',rentPriceReference,{bodySize:7.8,padding:4,tight:true});
+    if(window.NICRentHousegeldReference?.()) drawInfoBox('Hausgeld-Vorschlag','Der nicht umlagefähige Anteil wurde kalkulatorisch mit 40 % des Hausgelds angesetzt (einschließlich Erhaltungsrücklage). Maßgeblich ist der konkrete Wirtschaftsplan; bereits enthaltene Verwaltungskosten/Rücklagen nicht nochmals abziehen.',{bodySize:7.8,padding:4,tight:true});
+
     // A reproducible cashflow bridge: identical values and cost treatment as
     // the calculator, not a second financial model or after-tax projection.
     addPage('Cashflow, Liquidität und Entscheidungshilfe');
@@ -9020,7 +9041,7 @@ if ("serviceWorker" in navigator) {
       };
       doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(71,85,105);
       doc.text('Position',L,y);doc.text('Pro Monat',145,y,{align:'right'});doc.text('Pro Jahr',R,y,{align:'right'});y+=6;
-      cashRow('Vertragliche Nettokaltmiete',m.coldRent,m.annualGrossRent);
+      cashRow('Angesetzte Nettokaltmiete',m.coldRent,m.annualGrossRent);
       cashRow('− Mietausfall / Leerstand ('+pct(m.vacancy)+')',m.effective-m.coldRent,(m.effective-m.coldRent)*12);
       cashRow('= Erwartete Mieteinnahmen',m.effective,m.effective*12,true);
       cashRow('− Nicht umlagefähiges Hausgeld',-m.nonAlloc,-m.nonAlloc*12);
@@ -9042,7 +9063,7 @@ if ("serviceWorker" in navigator) {
       const stressInterest=m.cashflow-interestIncrease;
       const combined=stressVacancy-100-interestIncrease;
       line('Notwendige Nettokaltmiete (Cashflow 0)',exactMoney(m.breakEven)+' / Monat',true);
-      line('Vertragliche Miete abzüglich dieser Grenze',exactMoney(m.coldRent-m.breakEven)+' / Monat');
+      line('Angesetzte Miete abzüglich dieser Grenze',exactMoney(m.coldRent-m.breakEven)+' / Monat');
       line('Nettoertrag / Kreditrate',m.debt>0?new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(monthlyNet/m.debt)+' ×':'–');
       line('Leerstandsszenario: '+pct(vacancyStress),exactMoney(stressVacancy)+' / Monat');
       line('Eigentümerkosten + 100 EUR / Monat',exactMoney(stressCosts)+' / Monat');

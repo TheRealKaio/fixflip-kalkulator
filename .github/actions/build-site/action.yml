@@ -16,6 +16,7 @@ runs:
         node --test scripts/test_settlement_contact_migration.cjs
         node scripts/test_settlement_document_import.cjs
         node --test tests/immo-profitability.test.js
+        node --test tests/rent-data.test.cjs
         php -l server/webspace/immocheck-web/content-gate.php
         php -l server/webspace/immocheck-private/app.php
     - name: Build static site

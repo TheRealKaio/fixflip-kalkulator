@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "sources": [
+    {
+      "id": "deutschlandatlas-ha26-2025", "role": "rent",
+      "name": "Deutschlandatlas HA26 – BBSR-Wohnungsmarktbeobachtung; IDN ImmoDaten GmbH",
+      "url": "https://deutschlandatlas.bund.de/karten/wie-wir-wohnen/angebotsmieten",
+      "license": "Deutschlandatlas: Vervielfältigung und Verbreitung, auch auszugsweise, mit Quellenangabe",
+      "licenseUrl": "https://deutschlandatlas.bund.de/fileadmin/Downloaddateien/Open_Data/Indikatoren_Deutschlandatlas_allgemein.pdf",
+      "approvalReference": "Deutschlandatlas-Daten HA26.xlsx Impressum und Indikatoren-Methodenblatt; ausdrücklich freigegebener lokaler/Test-Pilot mit Quellenangabe. Keine IDN-Rohdaten.",
+      "priority": 0, "freshDays": 550, "maxAgeDays": 1095, "minSample": 1,
+      "allowUnknownSample": true, "synthetic": false, "publicDistribution": true, "allowDerivedRegional": true
+    },
+    {
+      "id": "zensus2022-rented-dwellings", "role": "weights",
+      "name": "Statistische Ämter des Bundes und der Länder – Zensus 2022 Regionaltabelle Gebäude und Wohnungen, NUTZUNG__02",
+      "url": "https://www.destatis.de/static/DE/zensus/gitterdaten/Regionaltabelle_Gebaeude_Wohnungen.xlsx",
+      "license": "Destatis: Vervielfältigung und Verbreitung mit Quellenangabe; eigene Datenaufbereitung kenntlich machen",
+      "licenseUrl": "https://www.destatis.de/DE/Service/Impressum/copyright-allgemein.html",
+      "approvalReference": "Zensus 2022 veröffentlichte Mietwohnungsbestände 15.05.2022; ausdrücklich freigegebener lokaler/Test-Pilot mit Quellenangabe, nur Aggregatgewichte",
+      "priority": 0, "freshDays": 3650, "maxAgeDays": 3650, "minSample": 1,
+      "allowUnknownSample": false, "synthetic": false, "publicDistribution": true, "allowDerivedRegional": false
+    }
+  ]
+}

@@ -11,7 +11,7 @@ Die veröffentlichte App wird im GitHub-Actions-Workflow aus der lesbaren gepfle
 
 ## 1. Aktueller Stand
 
-**Aktualisierung (30.12.2026):** STRATO-Produktivstand V8.448 wurde im erfolgreichen [Run 52829581650](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/52829581650) ausgeliefert. V8.449 ist der nachfolgende Develop-Kandidat mit verbesserten Berichten aller fünf Rechner; die Eigenheim-Marktwertlogik bleibt bis zur Klärung von Issue #252 bewusst unverändert. In V8.449 werden außerdem die separaten Admin-Schriftgrößen für redaktionelle H1–H4 beachtet und das Download-Symbol beim PDF-Export und Rechnerwechsel erhalten. Vor Live-Freigabe muss der exakte endgültige Develop-Quellbaum die CI bestehen. Mietdatenquelle/optionale PLZ, automatisierte Hausgeldvorschläge und erweiterte Nutzerstatistik sind noch nicht Bestandteil dieses Releases. Die älteren Absätze zu V8.445/446 dokumentieren historische Zwischenstände.
+**Aktualisierung (30.12.2026):** STRATO-Produktivstand V8.449 wurde im erfolgreichen [Run 52848942089](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/52848942089) ausgeliefert; alle fünf Rechner öffentlich geprüft. V8.450 ist der nächste Entwicklungskandidat mit eigenständiger Mietdatenquelle, optionaler PLZ und überschreibbarem Hausgeldvorschlag. Die Eigenheim-Marktwertlogik bleibt bis zur Klärung von Issue #252 bewusst unverändert. Keine neue Nutzerstatistik oder Live-Freigabe. Die älteren Absätze dokumentieren historische Zwischenstände.
 
 Der öffentliche Abgleich am 30.12.2026 bestätigte auf STRATO elf HTTP-200-Routen mit Release V8.445: Startseite, fünf Rechner, Mieterabrechnung, Preise, Warum ImmoCheck?, Immobilien ABC und Admin. [Frontend 52774746819](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/52774746819) und [Backend 52774509581](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/52774509581) erfolgreich. Kein Test mit realen Kundendaten.
 
@@ -311,3 +311,14 @@ Auf Wunsch ist die gesonderte JavaScript-Ausgabedatei `calculator-finance.js` zu
 ### Offene Aufgabe: Eigenheim – Marktwert und maximal vertretbarer Kaufpreis
 
 [Issue #252](https://github.com/TheRealKaio/fixflip-kalkulator/issues/252). Die bestehende Berichtsfunktion bleibt auf ausdrücklichen Wunsch erhalten. Ohne gültige Vergleiche leitet V8.321 den Marktwert aus Kaufpreis, Nebenkosten und Modernisierung / 0,90 ab; wird die daraus berechnete Kaufpreisgrenze wieder als Kaufpreis eingegeben, ändert sich deshalb erneut der Marktwert und die Grenze. Die unabhängige Marktwertbasis, mögliche Bewertungs-/Marktdaten-APIs und eine mathematisch stabile Herleitung sind vor einer Änderung zu prüfen und abzustimmen. Dieser Punkt ist ungelöst; keine Marktwert- oder Kaufpreisempfehlung ableitbar.
+
+### Mietpreisorientierung – Entwicklung V8.450 (30.12.2026)
+V8.449 wurde am 30.12.2026 per STRATO-Workflow 52848942089 live bestätigt.
+V8.450 ist eine getrennte Entwicklung, keine Live-Freigabe. Die
+[Mietdaten-Dokumentation](MIETDATENMODUL.md) beschreibt den geprüften,
+reproduzierbaren Datenstand (16 Bundesländer, 400 historische Kreise,
+8.092 PLZ-Zuordnungen), regionale Rückfallebenen und Quellen. Die zusätzliche
+PLZ bleibt optional. Mietvorschläge werden erst ausdrücklich übernommen;
+der nicht umlagefähige Hausgeldanteil ist ein überschreibbarer Vorschlag.
+Keine Änderung an Eigennutzung/Marktwert, Zahlungslogik, Benutzerstatistik
+oder produktiver Datenbank.

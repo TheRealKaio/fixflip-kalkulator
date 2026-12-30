@@ -1,0 +1,202 @@
+# Eigenständiges Mietdatenmodul – lokaler Test-Pilot
+
+Status: Entwicklungsstand V8.450, noch nicht live. V8.449 ist unverändert
+produktiv. Das eigenständige Modul liefert ausschließlich klar gekennzeichnete
+Mietvorschläge; eine Übernahme in die Berechnung erfolgt ausdrücklich durch
+den Nutzer. Der Hausgeldvorschlag ist änderbar. Es werden ausschließlich
+öffentliche, bereits aggregierte Daten verarbeitet, keine Inserate, Adressen
+oder personenbezogenen Daten. Die Datenquellen stehen getrennt von Nutzerdaten
+und Administrations-Backups; kein DB-Schema, keine zusätzliche Datenerhebung,
+keine externen Anfragen je Nutzer.
+
+## Schnittstelle und Datenvertrag (Schema 1)
+
+`assets/rent-data.js` ist ein einziges, I/O-freies Modul für Classic Script
+(`window.NICRentData`) und Node CommonJS. Keine externen Abhängigkeiten,
+Netzwerkzugriffe, lokalen Nutzer-Speicher oder Telemetrie.
+
+```js
+const lookup = NICRentData.createLookup(snapshot, approvedSources, {
+  asOf: '2026-12-30' // optionale, ISO-Kalenderdatum; für Tests fest
+});
+const quote = lookup.getQuote({
+  metric: 'asking',
+  state: 'DE-SH',
+  plz: '25421',
+  // optional: municipality: '01056039', kreis: '01056',
+  // area: 75, constructionYear: 1995, stock: 'existing_stock'
+});
+```
+
+Zwingend `metric` (`asking` Angebotsmiete, `contract` Vertragsmiete,
+`existing` Bestandsmiete; keine Vermischung) und mindestens eine
+Gebietsangabe. Bundesländer ISO 3166-2 DE, Kreisschlüssel fünfstellig,
+Gemeinde-AGS achtstellig, Postleitzahl fünfstellige **Zeichenfolge**.
+Wohnfläche und Baujahr sind nur Filter auf publizierte Segmente. Fehlende
+Werte bedeuten keine Annahme. Fläche/Baujahr werden niemals zur Erhöhung
+oder Senkung eines allgemeinen Wertes verwendet.
+
+Erfolg: `status:'ok'`, `value` in EUR/m² monatlich nettokalt,
+`metric`, `unit`, `statistic` (`median`, `mean`,
+`median_of_district_means`, `housing_stock_weighted_district_means`),
+`quantiles` (nur explizit veröffentlichte p25/p75, sonst leeres Objekt),
+`sampleCount` (null bei nicht veröffentlicht), `geography:{level,id,name}`
+(level plz/municipality/kreis/state), `scope:{propertyType,stock,area,constructionYear}`,
+`period:{start,end}`, `publishedOn`, `ageDays`, `stale`, `fallback`,
+`fallbackReason`, `accuracy` und `provenance`. Letztere enthält
+Snapshot-/Datensatz-ID, Datenquellenname/-URL, konkrete Quellreferenz,
+Lizenz/-URL und getrennte amtliche Geografie-, PLZ- und ggf.
+Gewichtsquellen. `accuracy` enthält keine numerisch erfundene
+Genauigkeitsangabe: tatsächliche Gebietsauflösung, bekannte Stichprobengröße,
+Segmenttreffer, Quellenmethode, geografische und PLZ-Datenalter.
+Bei PLZ-Mapping ist das echte Alter der Straßenquelle maßgeblich; nicht das
+jüngere Datum des Abgleichs mit amtlichen Gemeindeschlüsseln.
+
+`regionalExtent` ist **null** außer bei Landesindikatoren aus publizierten
+Kreismittelwerten. Dann `{min,max,basis:'district_mean',districtsUsed,
+districtsExpected,partitionAsOf,weightPeriod,weightTotal}`. Die Spanne ist
+ausschließlich Minimum/Maximum der Kreismittel, niemals Streuung,
+Marktspanne oder Quartile einzelner Wohnungen. `weightTotal` ist die Summe
+der veröffentlichten Mietwohnungsbestände 2022, keine Anzahl von
+Mietangeboten. Gewichtete Landesindikatoren sind keine Inseratsmittel.
+
+`status:'no_data'` ist kein Nullwert; Gründe:
+`geography_not_mapped`, `geography_outdated`, `state_not_loaded`,
+`postal_geography_ambiguous`, `no_comparable_aggregate`.
+`status:'invalid_query'` bei widersprüchlichen/ungültigen Eingaben.
+Nie einen Ersatzwert erfinden. Wenn eine nicht auflösbare PLZ UND ein
+unabhängig explizit gewähltes Bundesland angegeben sind, kann das Land
+benutzt werden; Grund `postal_geography_not_mapped`. Unbekannte PLZ allein
+liefert keinen Wert.
+
+### Normalisiertes Snapshot-Objekt
+
+Strikte, versionierte Validierung in `validateSnapshot`, alle Objekte
+weisen unbekannte Felder zurück. Eingabedateien stammen aus vorab geprüften
+Aggregatextrakten, nicht aus per-user Eingaben.
+
+- Snapshot: `schemaVersion:1,id,createdOn,synthetic,coverageStates,
+  geography,records`; optional `districtPartitions`.
+- Geografie: `sourceId,asOf,completeKreisStates,states,kreise,
+  municipalities,postalCodes`; optional `postalSourceId,postalAsOf`.
+  Staaten `{id,name}`, Kreise `{id,state,name}`, Gemeinden
+  `{id,kreis,state,name}`, PLZ `{id,municipalities:[AGS,...]}`.
+  Vollständige PLZ-Kandidaten einschließlich länderübergreifender Zuordnung;
+  ungesicherte Zuordnungen nicht teilweise verwerfen und dann als eindeutig
+  erscheinen lassen.
+- Historische Kreispartitionen: `[{id,asOf,sourceId,states:[{state,kreise:[id,...]}]}]`.
+  Nur explizit dokumentierte historische Gebietsstände, nicht der aktuelle
+  Gemeinde-/Kreisstand. Geänderte Kreisgrenzen werden als
+  `geography.currentComparable:false` markiert und niemals für lokale
+  Angebote verwendet; sie bleiben nur nachweisbare Eingaben der historischen,
+  vollständigen Landesaggregation.
+- Datensatz: `{id,sourceId,dataset,sourceReference,geography:{level,id},
+  metric,unit,statistic,value,quantiles,sampleCount,period:{start,end},
+  publishedOn,scope:{propertyType:'apartment',stock:'all'|'existing_stock'|'new_build',
+  area:null|{min,max},constructionYear:null|{min,max}},method}`.
+  Intervalle [min,max), eine Grenze darf null sein. Keine künstliche Segment-
+  Berechnung. Optional `regional:{basis:'district_mean',districtsUsed,
+  districtsExpected,min,max,recordIds,partitionId?,weightSourceId?,
+  weightPeriod?,weights?:[{recordId,count}]}`. Der Validator prüft die
+  gesamte Mitgliederliste, gleichartige Quellen/Metric/Perioden/Segmente,
+  Vollständigkeit, das Ergebnis und die publizierte Spanne rechnerisch.
+- Quellenrichtlinie: separate vertrauenswürdige Datei
+  `{schemaVersion:1,sources:[{id,role:'rent'|'geography'|'weights',name,url,
+  license,licenseUrl,approvalReference,priority,freshDays,maxAgeDays,minSample,
+  allowUnknownSample,synthetic,publicDistribution,allowDerivedRegional}]}`.
+  Ohne geprüfte Quellenfreigabe kein Import. Standardrichtlinie
+  `scripts/rent-data/approved-sources.json` ist leer. Pilot-Richtlinie
+  gesondert, mit konkreter Lizenzgrundlage. `freshDays/maxAgeDays` sind
+  konservative Betriebsgrenzen, nicht statistische Vertrauensintervalle.
+  Synthetische Fixtures werden nur im expliziten isolierten Testmodus
+  akzeptiert, niemals von den normalen CLI-Befehlen.
+
+Auswahl: räumlich PLZ → Gemeinde → Kreis → Land, immer zunächst aktuelle
+vergleichbare Daten. Erst ohne aktuelle Quelle wird ein als alt markierter
+Wert bis zur genehmigten Maximaldauer verwendet, sonst kein Wert. Mehrdeutige
+PLZ können den gemeinsamen Kreis/Land verwenden, nie eine willkürlich
+ausgewählte Gemeinde. Widerspruch einer bekannten PLZ mit expliziter
+Geografie führt zu keinem Ergebnis. Innerhalb derselben Ebene zuerst direkt
+veröffentlichte vor abgeleiteten Landeswerten, gewichtete vor ungewichteten
+Landesindikatoren, dann passendere veröffentlichte Segmente,
+genehmigte Quellenpriorität, jüngere Periode/Publikation, höhere bekannte
+Stichprobe, stabile ID. Keine Mischung mehrerer Quellen bzw. Kennzahlen.
+
+## Lokalen Pilot reproduzieren (nicht veröffentlichen)
+
+1. Nur die genehmigten Veröffentlichungen beziehen und Originaldatei-Hash,
+   Quellenstand, Lizenz, tatsächliche Einheit, Kennzahl und Datumsbezug prüfen.
+   Der Deutschlandatlas HA26 umfasst 400 Kreise mit Gebietsstand KRS1224,
+   Angebotsmieten bei Wiedervermietung im Bestand 2025, Veröffentlichung
+   08.10.2026. Keine Stichprobenzahlen oder Wohnungsquartile.
+   Quelle: Deutschlandatlas – BBSR-Wohnungsmarktbeobachtung; IDN ImmoDaten GmbH.
+   [Indikatoren/Lizenz](https://deutschlandatlas.bund.de/fileadmin/Downloaddateien/Open_Data/Indikatoren_Deutschlandatlas_allgemein.pdf).
+   Die gesonderte Zensus-2022-Regionaltabelle enthält Mietwohnungsbestände
+   zum 15.05.2022 (NUTZUNG__02) als Gewichte.
+2. Geografische Quelldaten separat prüfen: amtliche Destatis-Gemeinden und
+   Kreise, separater ODbL-PLZ-AGS-Abgleich. ODbL-Quellhinweise, Lizenz,
+   Datenangebot und Download der adaptierten PLZ-Daten vollständig erhalten.
+   Keine Weitergabe unter einer fremden Lizenz. Lokaler Pilot mit 401
+   aktuellen Kreisen; Hanau 06415 ist aus Main-Kinzig 06435 ausgegliedert.
+   Beide aktuellen Kreise erhalten keinen historischen lokalen Wert; der
+   Landesindikator Hessen enthält alle 26 historischen Kreise (KRS1224).
+3. `python scripts/rent-data/build-pilot.py --rents VERIFIED_MIETEN.csv
+   --weights VERIFIED_ZENSUS.csv --geography VERIFIED_GEO.json
+   --postal VERIFIED_POSTAL.json --geography-policy VERIFIED_GEO_POLICY.json
+   --rent-policy scripts/rent-data/pilot-approved-rent-sources.json
+   --out tmp/rent-pilot/candidate.json --policy-out tmp/rent-pilot/policy.json`
+   verwendet ausschließlich diese Offline-Eingaben. Die Join-Prüfung verlangt
+   exakt 400 unterschiedliche Kreiswerte und identische 400 Wohnungsbestands-
+   Gewichte. Alle 16 Landesindikatoren werden aus der historischen Partition
+   berechnet. Stadtstaaten mit einem Kreis erhalten den direkten Mittelwert.
+   Kein Produktivasset wird geändert.
+4. `node scripts/rent-data/snapshot.cjs validate CANDIDATE.json POLICY.json`.
+   Manuelle Abnahme, anschließend
+   `node scripts/rent-data/snapshot.cjs activate CANDIDATE.json POLICY.json ACTIVE.json`
+   ersetzt die aktive Datei atomar nach erneuter Validierung und fsync.
+   Bei fehlerhafter/älterer Aktualisierung bleibt die letzte gültige Datei
+   erhalten; identische ID ist unveränderlich. Lock verhindert zeitgleiche
+   Aktivierungen. Keine automatische Zeitplanung eingerichtet.
+5. Für **lokale Test-Vorschau**:
+   `node scripts/rent-data/public-manifest.cjs CANDIDATE.json POLICY.json LOCAL_OUTPUT_DIR`.
+   Alle Quellen müssen explizit zur Datenweitergabe freigegeben sein. Die
+   getrennten inhaltsadressierten Dateien werden vollständig vorab geprüft,
+   erst danach wird das Manifest atomar gewechselt. Keine produktive
+   Veröffentlichung durch dieses Skript. Alte Dateien bleiben für laufende
+   Sitzungen bzw. Rücknahme erhalten; später kontrolliert bereinigen.
+
+Manifest: `{schemaVersion:1,policy,policySha256,states:{'DE-SH':{
+snapshot,sha256,geography,geographySha256,postal?,postalSha256?}},
+postalDownload?,postalDownloadSha256?}`. Ohne Daten
+`{schemaVersion:1,policy:null,policySha256:null,states:{}}`.
+Dateien sind feste allowlist-kompatible Namen mit 64-stelligem SHA256,
+niemals aus einem freien Benutzereingabefeld abgeleitet. Die amtliche
+Geografie, die ODbL-PLZ-Daten und Mietwerte stehen in getrennten Dateien;
+nach Prüfung der SHA256-Dateien erfolgt ausschliesslich eine Verbindung
+in-memory. Bei postal-Datei: `{...rent,geography:{...geo,
+postalSourceId:postal.sourceId,postalAsOf:postal.asOf,postalCodes:postal.postalCodes}}`.
+`postalDownload` bietet die vollständige adaptierte ODbL-PLZ-Datenbank getrennt
+an; Lizenz-/Quellenhinweise müssen in der Oberfläche erreichbar bleiben.
+Nur Bundesland-Dateinamen werden bei Bedarf auf derselben Origin abgerufen,
+keine PLZ, Adresse, Baujahr oder Wohnfläche in URLs/Requests/Logs.
+
+Tests: `node --test tests/rent-data.test.cjs`. Kein externer Dienst, keine
+Produktivdaten als Testfixture. Testmodus ist ausschließlich im importierten
+Test-API erreichbar, nicht als CLI-Parameter.
+
+Die verifizierten normalisierten Eingabe-Hashes für diesen spezifischen Pilot
+stehen in `scripts/rent-data/pilot-inputs.json`; der Builder lehnt abweichende
+Dateien ab. Bei einer neuen Quellversion werden neue Nachweise und ein
+neues freigegebenes Hash-Inventar benötigt. Die Original-Quelldownloads
+sowie die vollständigen Gewichts-Tabellen werden nicht als öffentliche
+Webdateien ausgeliefert; die in den Landesaggregaten enthaltenen normalisierten
+öffentlich verfügbaren Kreisgewichte sind allein der Prüfnachweis für die
+rechnerische Ableitung. `postalAttribution` und `postalAttributionSha256`
+verweisen auf den getrennten maschinenlesbaren Quellen-/Lizenzhinweis
+einschließlich vollständigem ODbL-Download.
+
+## Integrierter Entwicklungsstand (Variante B)
+
+Der Vermietungsrechner lädt bei Bedarf das eigenständige Mietdatenmodul. Das Bundesland bleibt die vorhandene Kaufnebenkosten-Eingabe. Im selben Standortfeld kann eine PLZ ergänzt oder wieder entfernt werden; die Beispiel-PLZ in Grauschrift ist kein ausgewählter Stand­ort. Ohne PLZ wird der bestandsgewichtete Landesrichtwert verwendet. Die Datensätze enthalten 400 publizierte Kreismittelwerte (2025) und 16 daraus abgeleitete Landesindikatoren, keine angeblich PLZ-genauen Wohnungswerte. Der PLZ-Abgleich wird nur bei fünfstelliger Eingabe benötigt; bei unklarer Zuordnung ausdrücklich Landes-/Kreis-Rückfall. Wohnfläche/Baujahr schränken nur tatsächlich vorhandene Segmente ein; in diesem Pilot sind keine Objektsegmente vorhanden. Der Nutzer sieht Quellenstand und tatsächliche räumliche Ebene. Die bezogene Preisorientierung wird erst bei ausdrücklicher Übernahme oder manueller Eingabe zur Rechengröße, niemals durch Platzhalter. Eine manuelle Eingabe bleibt bei Standort-/Flächenwechsel bestehen. Beim Hausgeld-Vorschlag werden nach einer neuen Eingabe 40 % nicht umlagefähige Kosten inklusive Erhaltungsrücklage als überschreibbarer kalkulatorischer Vorschlag angesetzt; bereits manuell oder zuvor gespeicherte Werte werden nicht still überschrieben. PDF-Hinweise kennzeichnen Vorschläge einschließlich Datenquelle.
+
+Die freigegebenen normalisierten Eingaben unter `data/rent-data-pilot/` sind jetzt die kanonische Datenquelle des getrennten Entwicklungsstands. Der Website-Build erstellt die 16 inhaltsadressierten Partitionen automatisch mit fester Snapshot-Version und reproduzierbarem Datum; nur die Manifest-Dateien mit verifiziertem SHA256 werden in die Website kopiert. Die ODbL-Zuordnung bleibt unabhängig und als vollständiger Download zugänglich, inklusive Quellen-/Lizenzhinweis. Keine Kopie von Rohinseraten, Quelldatei-Excelbüchern, privaten Abrechnungen oder Nutzerstatistik. Erneuerung der Quellen ist eine separate kontrollierte Aufgabe; vor produktiver Freigabe den Teststand und Quellenhinweise sichten. Keine neue Datenerfassung und kein STRATO-Deploy aus dem Modul.

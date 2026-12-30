@@ -1152,3 +1152,16 @@ Herunterladen und Teilen werden je Kalkulator separat unter Inhalte und Nutzerzu
 
 - Berichte bleiben transparente Modellanalysen, keine automatisierte Marktwertermittlung oder individuelle Kaufempfehlung. Fix & Flip bewertet erst bei vollständiger Basis und eigener Verkaufspreisannahme; Eigennutzung behält die bisherige Marktwert- und Kaufpreisgrenzenlogik; die Finanzierung weist den tatsächlichen Kapitalbedarf aus. Vermietung führt Einnahmen, Kosten, Schuldendienst und Cashflow monatlich und jährlich nachweisbar zusammen. Budget zeigt nachvollziehbare Belastungsbeispiele, Finanzierung vergleicht Sondertilgungen. Rechnerannahmen werden dabei nicht verändert.
 - Alle fünf Berichte erhalten eine lokal erzeugte, je Export eindeutige Referenz in der Fußzeile (keine Konto-, Objekt-, Zahlungs- oder Datenbank-ID, keine zusätzliche Speicherung). Deutsche Fachbegriffe werden mit Umlauten geschrieben. PDF-Dateinamen und Preis-/Nutzerfreigaben bleiben unverändert.
+
+### Mietpreisorientierung in Vermietung (V8.450, Entwicklung)
+- Die optionale PLZ wird über „+ PLZ“ neben dem bestehenden Bundesland geöffnet;
+  keine zusätzliche verpflichtende Eingabe, keine eigene Formularzeile. Die PLZ
+  der Landeshauptstadt erscheint nur als grauer Platzhalter, nicht als Eingabe.
+- Das Mietpreisfeld zeigt eine graue, unverbindliche Orientierung; der
+  Rechenwert ändert sich erst durch „Übernehmen“ oder eine eigene Eingabe.
+  Quelle, Datenstand, tatsächliche Gebietsebene und gegebenenfalls regionale
+  Spanne bleiben nachvollziehbar. Kein PLZ-genauer Preis aus Kreisdaten.
+- Nach Eingabe des Hausgelds wird ein änderbarer Vorschlag von 40 % für den
+  nicht umlagefähigen Anteil angezeigt. Manuelle Eingaben haben Vorrang.
+- Die Quellen werden als getrennte, geprüfte Datenbestände bereitgestellt;
+  keine Übermittlung der Nutzereingaben an externe Anbieter.
