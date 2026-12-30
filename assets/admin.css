@@ -131,6 +131,7 @@ body.nic-admin .configuration-tools .tool-row>.text-button{padding:0 2px;height:
 #nicNavigationVisibilityFields{display:block}
 .nic-navigation-admin-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(70px,1fr) minmax(100px,1fr);align-items:center;gap:12px;padding:9px 6px;border-bottom:1px solid #e2e9e5}
 .nic-navigation-admin-head{font-size:14px}
+.nic-navigation-admin-head>strong:not(:first-child){min-width:0;text-align:center;overflow-wrap:break-word}
 /* Shared spacing for all three table-group headings. */
 #nicNavigationVisibilityFields .nic-navigation-admin-group{font-size:var(--nic-h4-font-size,16px);margin:calc(1.33 * var(--nic-h4-font-size,16px)) 0;}
 #nicNavigationVisibilityFields > h4.nic-navigation-admin-group:first-child{margin-top:0;}

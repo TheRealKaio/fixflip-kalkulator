@@ -268,6 +268,25 @@ async function addEditorialEntries(page){
      return {left:a.left-b.left,width:a.width-b.width,border:parseFloat(style.borderTopWidth),radius:parseFloat(style.borderTopLeftRadius),columns:getComputedStyle(header).gridTemplateColumns===getComputedStyle(row).gridTemplateColumns};
     });
     assert.ok(Math.abs(tableLayout.left)<=1&&Math.abs(tableLayout.width)<=1&&tableLayout.border===0&&tableLayout.radius===0&&tableLayout.columns,'Dropdown is a flat aligned table: '+JSON.stringify(tableLayout));
+    // Check text geometry, not only the shared grid track widths.
+    const headings=await page.locator('#nicNavigationVisibilityFields').evaluate(root=>{
+     const center=rect=>(rect.left+rect.right)/2;
+     const groupRows=[...root.querySelectorAll(':scope > .nic-navigation-admin-row'),...root.querySelectorAll('.nic-navigation-admin-table > .nic-navigation-admin-row')];
+     let labels=[];
+     const offsets=[];
+     for(const row of groupRows){
+      if(row.classList.contains('nic-navigation-admin-head')){
+       labels=[...row.querySelectorAll('strong')].slice(1).map(label=>{
+        const range=document.createRange();range.selectNodeContents(label);
+        return center(range.getBoundingClientRect());
+       });
+      }else{
+       [...row.querySelectorAll('input[type=checkbox]')].forEach((box,i)=>offsets.push({id:box.id||box.getAttribute('aria-label'),offset:Math.abs(labels[i]-center(box.getBoundingClientRect()))}));
+      }
+     }
+     return offsets;
+    });
+    assert(headings.length>0&&headings.every(item=>item.offset<=1.5),'Checkbox column headings must be centered above all switches: '+JSON.stringify(headings.filter(item=>item.offset>1.5)));
     const bulk=dropdownGroup.getByRole('checkbox',{name:'Alle Seiten · '+screen,exact:true});
     assert.equal(await bulk.count(),1,'One bulk switch per device');
     await dropdownGroup.locator('summary').click();
