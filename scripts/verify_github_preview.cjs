@@ -262,12 +262,15 @@ async function addEditorialEntries(page){
    await page.locator('.admin-menu-toggle').click();
    await page.locator('#tab-legal').click();
    await page.locator('[data-legal-section="cookie-hinweis"]').click();
+   assert.equal(await page.getByRole('button',{name:'Rechtstext-Entwurf in den Editor übernehmen'}).count(),0,'No draft-overwrite button in any legal editor');
    const cookieEditor=page.locator('#legal-cookie-hinweis');
    await cookieEditor.waitFor({state:'visible'});
    const originalCookie=await cookieEditor.inputValue();
    assert.match(originalCookie,/Mit deiner Zustimmung erfassen wir zusätzlich/);
    const customCookie=originalCookie.replace('Mit deiner Zustimmung erfassen wir zusätzlich','TEST: Mit deiner Einwilligung erfassen wir zusätzlich');
+   const savedCookieBeforeEdit=await page.evaluate(()=>NICSettings.current.legal['cookie-hinweis']);
    await cookieEditor.fill(customCookie);
+   assert.equal(await page.evaluate(()=>NICSettings.current.legal['cookie-hinweis']),savedCookieBeforeEdit,'HTML edits are not published before explicit save');
    await page.locator('#saveSettings').click();
    await page.waitForFunction(value=>NICSettings.current.legal['cookie-hinweis']===value,customCookie,{timeout:20000});
    await page.evaluate(()=>NICAnalytics.openConsent());
