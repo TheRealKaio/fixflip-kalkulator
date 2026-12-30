@@ -331,15 +331,28 @@ async function checkAbcClose(popup){
     assert(copyLayout.choice.x>=copyLayout.size.right,'CC/BCC beside size field');
     assert(Math.abs(copyLayout.choice.bottom-copyLayout.size.bottom)<=2,'CC/BCC aligned with size field');
    }
+   let layoutAxes=null;
+   if(viewport.width>=701){
+    await page.evaluate(()=>NICAdminUI.select('layout'));
+    await page.locator('#nicNavigationVisibilityFields .nic-navigation-admin-head').first().waitFor({state:'visible'});
+    layoutAxes=await page.locator('#nicNavigationVisibilityFields .nic-navigation-admin-head').first().evaluate(h=>[...h.children].slice(1).map(el=>{const r=el.getBoundingClientRect();return (r.left+r.right)/2;}));
+    await page.evaluate(()=>NICAdminUI.select('users'));
+    await page.locator('#contentSectionControls').waitFor({state:'visible'});
+   }
    for(const id of ['contentSectionControls','mailAccessControls']){
     const matrix=await page.locator('#nicAdminContent #'+id).evaluate(root=>{
      const header=root.querySelector('.content-section-header');const bounds=header.getBoundingClientRect();
      return {headers:[...header.children].map(el=>{const r=el.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(el);return {left:r.left,right:r.right,lines:[...range.getClientRects()].map(x=>({left:x.left,right:x.right}))}}),left:bounds.left,right:bounds.right,
-      labels:[...root.querySelectorAll('.content-section-row>span')].map(el=>({hyphens:getComputedStyle(el).hyphens,wordBreak:getComputedStyle(el).wordBreak})),checkboxes:[...root.querySelectorAll('input')].map(el=>el.getBoundingClientRect().width)};
+      labels:[...root.querySelectorAll('.content-section-row>span')].map(el=>({hyphens:getComputedStyle(el).hyphens,wordBreak:getComputedStyle(el).wordBreak})),checkboxes:[...root.querySelectorAll('input')].map(el=>el.getBoundingClientRect().width),
+      axes:[...root.querySelectorAll('.content-section-row')].map(row=>[...row.querySelectorAll('input[type=checkbox]')].map(el=>{const r=el.getBoundingClientRect();return (r.left+r.right)/2;}))};
     });
     for(const cell of matrix.headers)assert(cell.lines.every(r=>r.left>=cell.left-.5&&r.right<=cell.right+.5),'Admin heading overlaps another column at '+viewport.width+': '+JSON.stringify(matrix));
     assert(matrix.labels.every(el=>el.hyphens==='auto'&&el.wordBreak==='normal'),'German content labels use word/syllable wrapping');
     assert(matrix.checkboxes.every(w=>Math.abs(w-22.5*scale)<.5),'Content-access checkboxes use the shared size');
+    if(layoutAxes){
+     assert(matrix.headers.slice(1).every(cell=>cell.lines.length===1),'Single-line checkbox headings on desktop/tablet: '+viewport.width);
+     assert(matrix.axes.every(row=>row.length===2&&row.every((x,i)=>Math.abs(x-layoutAxes[i])<=1.5)),'Content, mail and Layout checkboxes share the same column axes: '+viewport.width+' '+id+' '+JSON.stringify({layoutAxes,actual:matrix.axes[0]}));
+    }
    }
   }
   await page.setViewportSize({width,height:900});
