@@ -349,9 +349,14 @@ async function checkAbcClose(popup){
     for(const cell of matrix.headers)assert(cell.lines.every(r=>r.left>=cell.left-.5&&r.right<=cell.right+.5),'Admin heading overlaps another column at '+viewport.width+': '+JSON.stringify(matrix));
     assert(matrix.labels.every(el=>el.hyphens==='auto'&&el.wordBreak==='normal'),'German content labels use word/syllable wrapping');
     assert(matrix.checkboxes.every(w=>Math.abs(w-22.5*scale)<.5),'Content-access checkboxes use the shared size');
+    if(id==='contentSectionControls'){
+     const headerAxes=matrix.headers.slice(1).map(cell=>(cell.left+cell.right)/2);
+     assert.equal(headerAxes.length,3,'Three policy columns');
+     assert(matrix.axes.every(row=>row.length===3&&row.every((x,i)=>Math.abs(x-headerAxes[i])<=1.5)),'Payment/visibility/login headings align at '+viewport.width);
+    }
     if(layoutAxes){
      assert(matrix.headers.slice(1).every(cell=>cell.lines.length===1),'Single-line checkbox headings on desktop/tablet: '+viewport.width);
-     assert(matrix.axes.every(row=>row.length===2&&row.every((x,i)=>Math.abs(x-layoutAxes[i])<=1.5)),'Content, mail and Layout checkboxes share the same column axes: '+viewport.width+' '+id+' '+JSON.stringify({layoutAxes,actual:matrix.axes[0]}));
+     if(id==='mailAccessControls')assert(matrix.axes.every(row=>row.length===2&&row.every((x,i)=>Math.abs(x-layoutAxes[i])<=1.5)),'Mail and Layout checkboxes share the same column axes: '+viewport.width);
     }
    }
   }

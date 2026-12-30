@@ -258,6 +258,30 @@ async function addEditorialEntries(page){
    if(originalSettings==='users')await settingsUsers.check();
    await page.locator('#saveSettings').click();
    await page.waitForFunction(value=>NICSettings.current.access.settlement.settings===value,originalSettings);
+   for(const calc of ['budget','own','rent','flip','finance'])for(const action of ['pdf-download','pdf-share']){
+     for(const kind of ['visible','guest'])assert(await page.locator('[id="content-'+kind+'-'+calc+'.'+action+'"]').isVisible(),'Dedicated '+calc+' '+action+' rule');
+   }
+   for(const old of ['pdfDownload','pdfShare'])assert.equal(await page.locator('#access-'+old).count(),0);
+   const reportRules=await page.evaluate(()=>JSON.parse(JSON.stringify(NICSettings.current.contentSections)));
+   const budgetDownload=page.locator('[id="content-visible-budget.pdf-download"]'),ownShare=page.locator('[id="content-guest-own.pdf-share"]');
+   await budgetDownload.uncheck();
+   await page.waitForFunction(()=>NICSettings.current.contentSections['budget.pdf-download'].visible===false);
+   await ownShare.check();
+   await page.waitForFunction(()=>NICSettings.current.contentSections['own.pdf-share'].guestAllowed===false);
+   assert.equal(await page.evaluate(()=>NICSettings.current.contentSections['budget.pdf-download'].visible),false);
+   await budgetDownload.setChecked(reportRules['budget.pdf-download'].visible);
+   await page.waitForFunction(value=>NICSettings.current.contentSections['budget.pdf-download'].visible===value,reportRules['budget.pdf-download'].visible);
+   await ownShare.setChecked(!reportRules['own.pdf-share'].guestAllowed);
+   await page.waitForFunction(value=>NICSettings.current.contentSections['own.pdf-share'].guestAllowed===value,reportRules['own.pdf-share'].guestAllowed);
+   const paidReport=page.locator('[id="content-paid-budget.pdf-download"]'),paidSettings=page.locator('[id="content-paid-settlement.settings"]');
+   assert(await paidReport.isVisible()&&await paidSettings.isVisible());
+   await paidReport.check();
+   await page.waitForFunction(()=>NICSettings.current.access.paidFeatures['budget.pdf-download']===true);
+   await paidSettings.check();
+   await page.waitForFunction(()=>NICSettings.current.access.paidFeatures['settlement.settings']===true);
+   assert.equal(await page.evaluate(()=>NICSettings.current.contentSections['budget.pdf-download'].visible),reportRules['budget.pdf-download'].visible);
+   await paidReport.uncheck();await paidSettings.uncheck();
+   await page.waitForFunction(()=>!NICSettings.current.access.paidFeatures['budget.pdf-download']&&!NICSettings.current.access.paidFeatures['settlement.settings']);
    const scenarioRules=await page.evaluate(()=>{const raw=JSON.parse(JSON.stringify(NICSettings.current));raw.contentSections['own.szenario-was-ware-wenn']={visible:false,guestAllowed:false};raw.contentSections['flip.szenario-was-ware-wenn']={visible:true,guestAllowed:true};raw.access.budgetInsightsLoginRequired=false;return NICSettings.normalize(raw).contentSections;});
    assert(!Object.hasOwn(scenarioRules,'own.szenario-was-ware-wenn'),'Obsolete rule removed from normalized settings');
    assert.deepEqual(scenarioRules['flip.szenario-was-ware-wenn'],{visible:true,guestAllowed:true},'Independent Flip rule stays intact');

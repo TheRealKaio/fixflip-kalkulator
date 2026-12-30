@@ -407,3 +407,15 @@ body.nic-admin .content-media-panel button.content-media-remove:focus-visible{ou
 .budget-stats-actions #statsReset[hidden]{display:none!important}
 .budget-stats-card :focus-visible{outline:2px solid #075c55;outline-offset:2px}
 @media(max-width:700px){.budget-stats-card .stats-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.budget-stats-card .stats-metric:nth-child(3){grid-column:span 2;grid-row:3}.budget-stats-scroll{--budget-row:110px;--budget-head:0px}.budget-stats-table,.budget-stats-table tbody{display:block;width:100%;white-space:normal}.budget-stats-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.budget-stats-table tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));height:var(--budget-row);border-bottom:1px solid var(--line);padding:6px;gap:4px}.budget-stats-table tbody td{height:auto;min-width:0;text-align:left!important;padding:2px!important;white-space:normal;border:0;font-size:12px}.budget-stats-table tbody td::before{content:attr(data-label);display:block;color:var(--muted);font-size:10px}.budget-stats-actions{flex-wrap:wrap}.budget-stats-actions #statsReset{margin-left:auto}}
+
+/* Four-column access matrix only; mail/layout retain their original grids. */
+#contentSectionControls :is(.content-section-header,.content-section-row){
+ grid-template-columns:minmax(0,1fr) repeat(3,19%);
+ column-gap:10px;
+}
+#contentSectionControls .content-section-header>strong:not(:first-child){white-space:nowrap;hyphens:manual}
+@media(max-width:700px){
+ #contentSectionControls :is(.content-section-header,.content-section-row){grid-template-columns:minmax(0,1fr) 48px 46px 62px;column-gap:4px;padding-inline:6px}
+ #contentSectionControls .content-section-header>strong:not(:first-child){white-space:normal;overflow-wrap:normal;hyphens:manual;font-size:11px!important;line-height:1.15!important}
+ #contentSectionControls .content-section-row>span{font-size:var(--nic-subtext-font-size,14px)}
+}

@@ -25,8 +25,8 @@ replace_once(
 )
 replace_once(
     site / "pdf-reports.js",
-    "if(navigator.canShare?.({files:[file]})&&navigator.share)await navigator.share({files:[file],title:name.slice(0,-4),text:name.slice(0,-4)});else{if(window.NICAccess&&!await window.NICAccess.authorize('pdfDownload'))return;openReport(doc,name);}",
-    "if(navigator.canShare?.({files:[file]})&&navigator.share){await navigator.share({files:[file],title:name.slice(0,-4),text:name.slice(0,-4)});window.NICAnalytics?.track('pdf_share','finance',{method:'web_share'});}else{if(window.NICAccess&&!await window.NICAccess.authorize('pdfDownload'))return;openReport(doc,name);window.NICAnalytics?.track('pdf_download','finance',{method:'share_fallback'});}",
+    "if(navigator.canShare?.({files:[file]})&&navigator.share)await navigator.share({files:[file],title:name.slice(0,-4),text:name.slice(0,-4)});else{if(window.NICAccess&&!await window.NICAccess.authorize('pdfDownload','finance'))return;openReport(doc,name);}",
+    "if(navigator.canShare?.({files:[file]})&&navigator.share){await navigator.share({files:[file],title:name.slice(0,-4),text:name.slice(0,-4)});window.NICAnalytics?.track('pdf_share','finance',{method:'web_share'});}else{if(window.NICAccess&&!await window.NICAccess.authorize('pdfDownload','finance'))return;openReport(doc,name);window.NICAnalytics?.track('pdf_download','finance',{method:'share_fallback'});}",
 )
 replace_once(
     site / "user-access.js",

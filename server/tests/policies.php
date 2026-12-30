@@ -70,6 +70,24 @@ if($mode==='normal'){
 
  $s=nic_clean_settings(['version'=>1,'secret'=>'must disappear','access'=>['pdfDownload'=>false,'pdfShare'=>true]]);
  check(!isset($s['secret']),'unknown top-level settings retained');check($s['access']['calculators']===true,'missing defaults');check($s['access']['pdfDownload']===false,'false lost');
+ foreach(['budget','own','rent','flip','finance'] as $calculator){
+    check(nic_calculator_report_mode($s,'pdfDownload',$calculator)==='users','legacy PDF login rule migrated '.$calculator);
+    check(nic_calculator_report_mode($s,'pdfShare',$calculator)==='all','legacy share rule migrated '.$calculator);
+ }
+ $reports=nic_clean_settings(['version'=>1,'access'=>['calculators'=>true,'pdfDownload'=>false],'contentSections'=>[
+    'budget.pdf-download'=>['visible'=>true,'guestAllowed'=>true],
+    'own.pdf-download'=>['visible'=>false,'guestAllowed'=>false],
+    'rent.pdf-share'=>['visible'=>true,'guestAllowed'=>false]]]);
+ check(nic_calculator_report_mode($reports,'pdfDownload','budget')==='all','individual rule overrides legacy global PDF switch');
+ check(nic_calculator_report_mode($reports,'pdfDownload','own')==='hidden','hidden download protected');
+ check(nic_calculator_report_mode($reports,'pdfShare','own')==='all','independent share rule');
+ check(nic_calculator_report_mode($reports,'pdfShare','rent')==='users','share login rule');
+ check(nic_calculator_report_mode($reports,'pdfDownload',null)==='hidden','legacy caller cannot bypass narrower calculator rule');
+ $paid=nic_clean_settings(['version'=>1,'access'=>['paidFeatures'=>['budget.pdf-download'=>true,'settlement.settings'=>true,'settlement.share'=>false]]]);
+ check($paid['access']['paidFeatures']===['budget.pdf-download'=>true,'settlement.settings'=>true],'payment planning flags saved without false entries');
+ check(nic_calculator_report_mode($paid,'pdfDownload','budget')==='all'&&nic_settlement_access($paid,'settings',false),'payment metadata is not an active paywall');
+ $reports['access']['calculators']=false;check(nic_calculator_report_mode($reports,'pdfDownload','budget')==='users','calculator master login remains');
+
  foreach (['module','contacts','objects','units','billing','import','manual','reports','download','share'] as $key) check($s['access']['settlement'][$key]==='all','settlement default '.$key);
  $rules=nic_clean_settings(['version'=>1,'access'=>['settlement'=>['module'=>'users','share'=>'hidden']]]);
  check($rules['access']['settlement']['module']==='users','settlement module rule');check($rules['access']['settlement']['share']==='hidden','settlement share rule');

@@ -264,9 +264,24 @@
         if(previous)s.contentSections[canonical]={...s.contentSections[previous]};
       }
     }
+    // Legacy global PDF flags become initial per-calculator rules only. Explicit
+    // choices always win; the general calculator registration policy still applies.
+    for(const calculator of ['budget','own','rent','flip','finance'])for(const [suffix,action] of [['pdf-download','pdfDownload'],['pdf-share','pdfShare']]){
+      const key=calculator+'.'+suffix;
+      if(!s.contentSections[key])s.contentSections[key]={visible:true,guestAllowed:s.access[action]!==false};
+    }
     // Retire only the wrong Eigennutzung rule; the real Fix & Flip rule remains independent.
     delete s.contentSections['own.szenario-was-ware-wenn'];
     if(raw.access?.budgetInsightsLoginRequired===true)for(const [key,field] of [['wo-geht-das-geld-hin','guestAllowed'],['szenario-was-ware-wenn','guestAllowed']]){const match=Object.keys(s.contentSections).find(k=>k.includes(key));if(match)s.contentSections[match][field]=false;}
+    // Payment planning only: these flags do not activate any checkout or access gate.
+    const paymentFeatures=raw.access?.paidFeatures??{};
+    if(!paymentFeatures||typeof paymentFeatures!=='object'||(Array.isArray(paymentFeatures)&&paymentFeatures.length)||Object.keys(paymentFeatures).length>250)throw new Error('Ungültige Zahlungsmerkmale.');
+    s.access.paidFeatures={};
+    for(const key of Object.keys(paymentFeatures).sort()){
+      if(typeof paymentFeatures[key]!=='boolean')throw new Error('Ungültiges Zahlungsmerkmal.');
+      const valid=Object.hasOwn(s.contentSections,key)||key.startsWith('settlement.')&&Object.hasOwn(s.access.settlement,key.slice(11));
+      if(valid&&paymentFeatures[key])s.access.paidFeatures[key]=true;
+    }
     s.meta.content=s.content;
     return s;
   }
@@ -311,6 +326,22 @@
     }
     window.NICHeader?.refresh();
   }
+  function calculatorReportMode(s,calculator,action){
+    if(!['budget','own','rent','flip','finance'].includes(calculator)||!['pdfDownload','pdfShare'].includes(action))return 'hidden';
+    const rule=s?.contentSections?.[calculator+(action==='pdfDownload'?'.pdf-download':'.pdf-share')];
+    if(rule?.visible===false)return 'hidden';
+    return s?.access?.calculators===false||(rule?rule.guestAllowed===false:s?.access?.[action]===false)?'users':'all';
+  }
+  function syncCalculatorReportButtons(s,key){
+    const calculator=key||document.documentElement?.dataset?.nicPage||document.documentElement?.dataset?.calculator;
+    const active=['budget','own','rent','flip','finance'].includes(calculator);
+    for(const [action,selector] of [['pdfDownload','.bottom .bottom-save,#nicFinanceModule [data-finance-id="download"]'],['pdfShare','.bottom .bottom-pdf,#nicFinanceModule [data-finance-id="share"]']]){
+      const mode=active?calculatorReportMode(s,calculator,action):'all';
+      for(const button of document.querySelectorAll?.(selector)||[]){
+        if(button.classList?.toggle)button.classList.toggle('nic-calculator-report-hidden',mode==='hidden');
+      }
+    }
+  }
   function apply(s,key){
     current=normalize(s);const l=current.layout;
     let style=document.getElementById('nic-custom-layout');if(!style){style=document.createElement('style');style.id='nic-custom-layout';document.head.append(style);}
@@ -320,6 +351,7 @@
     style.textContent=`:root{--bg:${l.background};--ink:${l.text};--nic-outer-bg:${l.outerBackground};--nic-green-bg:${l.greenBackground};--nic-green-text:${greenText};--nic-black-bg:${l.buttonBackground};--nic-black-text:${blackText};--nic-red-bg:${l.redBackground};--nic-red-text:${redText};--nic-highlight-bg:${l.highlightBackground};--nic-highlight-text:${highlightText};--nic-highlight-good-bg:${l.highlightGoodBackground};--nic-highlight-warning-bg:${l.highlightWarningBackground};--nic-expand-bg:${l.expandBackground};--nic-expand-border:${l.expandBorder};--nic-expand-glyph-size:${l.expandGlyphSize}px;--nic-expand-padding:${l.expandPadding}px;--nic-footer-expand-bg:${l.footerExpandBackground};--nic-footer-expand-border:${l.footerExpandBorder};--nic-footer-expand-ink:${l.footerExpandInk};--nic-footer-expand-glyph-size:${l.footerExpandGlyphSize}px;--nic-footer-expand-padding:${l.footerExpandPadding}px;--nic-body-font-size:${l.bodySize}px;--nic-subtext-font-size:${l.subtextSize}px;--nic-hint-font-size:${l.hintSize}px;--nic-h1-font-size:${l.h1}px;--nic-h2-font-size:${l.h2}px;--nic-h3-font-size:${l.h3}px;--nic-h4-font-size:${l.h4}px;--nic-body-font-family:${fonts[l.font]};--nic-header-h1-max:${l.h1}px;--nic-menu-title-size:${l.h2}px;--nic-control-radius:${scaledRadius(10)}px;--nic-button-bg:${l.buttonBackground};--nic-button-text:${blackText};--nic-brand-radius:${l.cornerRadius}px;--nic-footer-radius:${l.cornerRadius}px;--nic-menu-radius:${scaledRadius(16)}px;--nic-bottom-button-radius:${scaledRadius(17)}px}body:not(.nic-admin){font-family:${fonts[l.font]};font-size:var(--nic-body-font-size);color:${l.text};background:${l.outerBackground}!important}body:not(.nic-admin),body:not(.nic-admin) *{font-family:${fonts[l.font]}!important}
 body:not(.nic-admin) :is(p,li,td,th,label,button,input,select,textarea,.mini,.hint,.nic-consent,.nic-cookie-custom,.nic-brand-description,.nic-legal-card,.nic-legal-card :where(:not(h1,h2,h3,h4)),.legal-page-card p,.legal-page-card li){font-size:${l.bodySize}px!important;line-height:1.5}
 html body:not(.nic-admin) :is(.plus-btn,.market-check-toggle),html body:not(.nic-admin) :is(.own-finance-card,.flip-section-card) details.advanced>summary::after{font-size:var(--nic-expand-glyph-size)!important;line-height:1!important}
+html body :is(.bottom .bottom-save,.bottom .bottom-pdf,#nicFinanceModule [data-finance-id]).nic-calculator-report-hidden{display:none!important}
 body:not(.nic-admin) :is(.footer-note,.nic-shared-footer,.public-footer),body:not(.nic-admin) :is(.footer-note,.nic-shared-footer,.public-footer) *{font-size:${l.subtextSize}px!important;line-height:1.5}
 body:not(.nic-admin) :is(p,li,.footer-note,.nic-legal-card){overflow-wrap:anywhere}
 body:not(.nic-admin) .footer-note{height:auto!important;min-height:0!important}
@@ -403,6 +435,7 @@ body.nic-admin .admin-tabs button{font-size:${l.bodySize}px!important}
       applyHeader(key||document.documentElement?.dataset?.nicPage||window.NICCalculators?.active);
     }
     syncCalculatorMenu(key);
+    syncCalculatorReportButtons(current,key);
     window.NICHome?.refresh();
     window.NICContent?.refresh();
     window.NICHeader?.refresh();
@@ -467,7 +500,7 @@ body.nic-admin .admin-tabs button{font-size:${l.bodySize}px!important}
   const buttonCloseSelector = ":is([data-nic-plain-close],.nic-demo-close,.nic-account-menu-close-icon,.settings-close,.meter-close,.nic-example-close,.portfolio-tile-close,.portfolio-info-close,.nic-abc-context-close,#closePreview,:has(> .nic-close-icon))";
   const buttonFeedbackSelector = ":is(button,.button,.btn,[role=\"button\"],input[type=\"button\"],input[type=\"submit\"],input[type=\"reset\"],.nic-copy-tile,.nic-settlement-action,a.ic-cta,a.nic-auth-button,.nic-user-admin-action,.nic-login-button,.nic-account-link,.deal-type-option):not(:disabled,[aria-disabled=\"true\"],:is([data-nic-plain-close],.nic-demo-close,.nic-account-menu-close-icon,.settings-close,.meter-close,.nic-example-close,.portfolio-tile-close,.portfolio-info-close,.nic-abc-context-close,#closePreview,:has(> .nic-close-icon)),:is(.nic-demo-inline,.import-feedback-trigger,.contact-delete,.contact-edit,.master-list-button,.settlement-exit-button,.back-step,.add-rent-period,.position-section-toggle,.entry-toggle,.portfolio-info-button,.contact-role-trigger,.letter-logo-remove,.settings-logo-remove,.economic-plan-pending,.open-object,.archive-filter-toggle,.archive-filter-chip,.position-move-handle,.remove-position,.portfolio-tile-picker,.heating-add-entry,.object-unit-link,.position-note-toggle,.meter-add-reading))";
   const buttonInteractionCss = (()=>{const controls=buttonFeedbackSelector, special=":is(.nic-example-tile,.assistant-preview-tile,.immobilien-view-switch > button,.tab,.wizard-step,[data-section-option])", ordinary=controls+`:not(${special})`, regular=controls+`:not(${special},:has(> .nic-delete-icon))`, close=`button${buttonCloseSelector}`;return [`${controls}{transition:filter var(--nic-button-feedback-duration,120ms) ease!important;touch-action:manipulation}`,`${controls}:is(:hover,:active,:focus,.nic-touch-feedback){transform:none!important;scale:none!important;translate:none!important}`,`${ordinary}:is(:hover,:active,:focus,.nic-touch-feedback){box-shadow:none!important}`,`@media(hover:hover) and (pointer:fine){${regular}:hover:not(:active,.nic-touch-feedback){filter:brightness(.95)!important}}`,`${controls}:not(:has(> .nic-delete-icon)):is(:active,.nic-touch-feedback){filter:brightness(.85)!important}`,`${controls}:has(> .nic-delete-icon):is(:active,.nic-touch-feedback){opacity:.65!important}`,`@media(hover:hover) and (pointer:fine){${controls}:has(> .nic-delete-icon):hover>svg{stroke-width:2.5}}`,`${controls}:focus-visible{outline:2px solid currentColor;outline-offset:2px}`,`@media(prefers-reduced-motion:reduce){${controls}{transition:none!important}}`,`${close}{transition:none!important;animation:none!important;box-shadow:none!important}`,`${close}:active{opacity:.7}`].join('');})();
-  window.NICSettings={deleteIcon,deleteIconCss,buttonFeedbackSelector,buttonInteractionCss,ROOT,KEY,navigationItems,navigationPages,navigationSections,navigationVisibility,seoRouteDefaults,homeFields,contentPageDefaults,legalLabels,appendBudgetStatisticsNotice,legalSource,legalIssues,legalFragment,contentFragment,contentMediaUrl,CONTENT_HTML_LIMIT,companyFields,imageAltDefaults,portals,pages,fonts,layoutDefaults,normalize,httpUrl,websiteUrl,validFavicon,applyLogo,apply,applyMeta,pageMeta,applyHeader,save,saveGlobal,discard,imprint,init,useFallback,syncCalculatorMenu,get ready(){return settingsReady;},get current(){return current;},get published(){return published;},get isLocal(){return !!readLocal();}};
+  window.NICSettings={deleteIcon,deleteIconCss,buttonFeedbackSelector,buttonInteractionCss,ROOT,KEY,navigationItems,navigationPages,navigationSections,navigationVisibility,calculatorReportMode,seoRouteDefaults,homeFields,contentPageDefaults,legalLabels,appendBudgetStatisticsNotice,legalSource,legalIssues,legalFragment,contentFragment,contentMediaUrl,CONTENT_HTML_LIMIT,companyFields,imageAltDefaults,portals,pages,fonts,layoutDefaults,normalize,httpUrl,websiteUrl,validFavicon,applyLogo,apply,applyMeta,pageMeta,applyHeader,save,saveGlobal,discard,imprint,init,useFallback,syncCalculatorMenu,get ready(){return settingsReady;},get current(){return current;},get published(){return published;},get isLocal(){return !!readLocal();}};
   // Apply the versioned public configuration before the first rendered frame.
   const bootstrap=document.getElementById?.('nic-published-settings');
   if(bootstrap){try{published=normalize(JSON.parse(bootstrap.textContent));apply(readLocal()||published);}catch(err){console.warn('Initiale Einstellungen:',err.message);}}

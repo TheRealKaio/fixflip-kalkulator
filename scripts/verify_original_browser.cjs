@@ -43,6 +43,23 @@ const assert=require('node:assert/strict');
    assert.equal(actionStyle.pdf.bg,'rgb(15, 23, 42)','PDF share retains navy');
    assert.equal(actionStyle.download.bg,'rgb(15, 23, 42)','PDF download retains navy');
    assert(actionStyle.primary.width>0&&actionStyle.pdf.width>0&&actionStyle.download.width>0);
+   const calculator=({budget:'budget',eigennutzung:'own',vermietung:'rent','fix-flip':'flip',finanzierungsrechner:'finance'})[slug];
+   const permissions=await page.evaluate(calc=>{
+     const original=JSON.parse(JSON.stringify(NICSettings.current));
+     const changed=JSON.parse(JSON.stringify(original));
+     const visible=selector=>getComputedStyle(document.querySelector(selector)).display!=='none';
+     changed.contentSections[calc+'.pdf-download']={visible:false,guestAllowed:false};
+     changed.contentSections[calc+'.pdf-share']={visible:true,guestAllowed:false};
+     NICSettings.apply(changed,calc);
+     const first=[visible('.bottom-save'),visible('.bottom-pdf')];
+     changed.contentSections[calc+'.pdf-download']={visible:true,guestAllowed:true};
+     changed.contentSections[calc+'.pdf-share']={visible:false,guestAllowed:false};
+     NICSettings.apply(changed,calc);
+     const second=[visible('.bottom-save'),visible('.bottom-pdf')];
+     NICSettings.apply(original,calc);
+     return {first,second};
+   },calculator);
+   assert.deepEqual(permissions,{first:[false,true],second:[true,false]},'Independent report button visibility for '+slug);
    // The shared stylesheet must win over legacy CSS and JS-applied visuals.
    const expandControls=await page.evaluate(()=>{
     const selectors=['.plus-btn','.market-check-toggle','.own-finance-card details.advanced>summary','.flip-section-card details.advanced>summary'];

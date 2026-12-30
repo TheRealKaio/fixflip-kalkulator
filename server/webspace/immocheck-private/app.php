@@ -511,6 +511,20 @@ function nic_complete_email_change(PDO $db, string $userId, string $oldEmail, st
 function nic_email_change_valid(array $change, string $email, string $stage): bool {
     return $change['old_email']===$email && $change['stage']===$stage && $change['expires_at']>=nic_now() && (int)$change['attempts']<5;
 }
+function nic_calculator_report_mode(array $settings, string $action, ?string $calculator): string {
+    if(!in_array($action,['pdfDownload','pdfShare'],true))return 'hidden';
+    $calculators=['budget','own','rent','flip','finance'];
+    if($calculator!==null&&!in_array($calculator,$calculators,true))return 'hidden';
+    $mode='all';
+    // Legacy callers without a route cannot bypass any narrower rule.
+    foreach($calculator===null?$calculators:[$calculator] as $key){
+        $rule=$settings['contentSections'][$key.($action==='pdfDownload'?'.pdf-download':'.pdf-share')]??null;
+        if(is_array($rule)&&($rule['visible']??true)!==true)return 'hidden';
+        if(($settings['access']['calculators']??true)!==true||
+            (is_array($rule)?($rule['guestAllowed']??true)!==true:($settings['access'][$action]??true)!==true))$mode='users';
+    }
+    return $mode;
+}
 function nic_settlement_access(array $settings, string $action, bool $authenticated): bool {
     if($action==='archive')return nic_settlement_access($settings,'reports',$authenticated)||nic_settlement_access($settings,'sending',$authenticated);
     $rules=$settings['access']['settlement']??[];
@@ -831,7 +845,22 @@ function nic_clean_settings(mixed $raw): array {
         }
         $sections[$key] = array_intersect_key($rule, array_flip(['visible','guestAllowed']));
     }
+    foreach(['budget','own','rent','flip','finance'] as $calculator)foreach(['pdf-download'=>'pdfDownload','pdf-share'=>'pdfShare'] as $suffix=>$action){
+        $key=$calculator.'.'.$suffix;
+        if(!isset($sections[$key]))$sections[$key]=['visible'=>true,'guestAllowed'=>($s['access'][$action]??true)===true];
+    }
     $s['contentSections'] = $sections;
+    // Preparatory payment metadata; no entitlement or payment gate is active.
+    $paid=$raw['access']['paidFeatures']??[];
+    if(!is_array($paid)||count($paid)>250)nic_fail('Ungültige Zahlungsmerkmale.');
+    $cleanPaid=[];
+    foreach($paid as $key=>$value){
+        if(!is_string($key)||!is_bool($value))nic_fail('Ungültiges Zahlungsmerkmal.');
+        if($value&&(isset($sections[$key])||(str_starts_with($key,'settlement.')&&isset($s['access']['settlement'][substr($key,11)]))))$cleanPaid[$key]=true;
+    }
+    ksort($cleanPaid);
+    $s['access']['paidFeatures']=$cleanPaid;
+
     $visibility = $s['navigationVisibility'] ?? [];
     if (!is_array($visibility)) nic_fail('Ungültige Menü-Einstellungen.');
     $headerKeys = ['budget','own','rent','flip','finance','settlement','settlementApp'];
@@ -4062,7 +4091,15 @@ function nic_run(): void {
         if(!$row)nic_fail('Einrichtung fehlt.',503);
         $s=json_decode($row,true,16,JSON_THROW_ON_ERROR);$action=$input['action']??'';
         if(!in_array($action,['calculators','pdfDownload','pdfShare'],true))nic_fail('Unbekannte Funktion.');
-        if(($s['access']['calculators']??true)!==true || ($s['access'][$action]??true)!==true)nic_session($db,$c);
+        if($action==='calculators'){
+            if(($s['access']['calculators']??true)!==true)nic_session($db,$c);
+        }else{
+            $calculator=$input['calculator']??null;
+            if($calculator!==null&&(!is_string($calculator)||!in_array($calculator,['budget','own','rent','flip','finance'],true)))nic_fail('Unbekannter Kalkulator.');
+            $mode=nic_calculator_report_mode($s,$action,$calculator);
+            if($mode==='hidden')nic_fail('Diese Funktion ist deaktiviert.',403);
+            if($mode==='users')nic_session($db,$c);
+        }
         nic_reply(['ok'=>true]);
     }
     if ($route==='email-change-status' && $method==='GET') {

@@ -31,3 +31,7 @@ Die persönliche Standard-BCC-Option ist nicht mit der administrativen CC/BCC-Fr
 ## Einheitliche Spalten und gültige Inhaltszuordnung (30.12.2026)
 
 Berechtigungsmatrix und Layoutmatrix verwenden bei genügend Platz dasselbe Spaltenraster: Bezeichnungen links, zwei gleichmäßig getrennte Schalterspalten, Titel exakt über ihren Checkboxen. Desktop und Tablet: „Anzeigen“, „Nur Nutzer“, „Mobil“, „Desktop / Rest“ ohne Zeilenumbruch. Mobil: kompaktere Spalten, lesbare Titel, keine Überlappung; Checkbox-Referenz und semantische Zuordnung bleiben erhalten. Der automatisch erzeugte Inhaltskatalog enthält nur fachlich aktive Boxen; gemeinsame Markup-Strukturen werden nicht als zusätzliche Berechtigung pro Rechner dupliziert. V8.446 entfernt `own.szenario-was-ware-wenn`; einzig `flip.szenario-was-ware-wenn` bleibt.
+
+Die Berechtigungen für PDF-Download und Teilen stehen jeweils direkt bei den fünf Kalkulatoren unter Inhalte und Nutzerzugang. Keine doppelten globalen PDF-Schalter; die bisherigen Werte bleiben bei der Migration erhalten.
+
+Die dritte Spalte „Kostenpflichtig“ ist eine Planungskennzeichnung für jeden Eintrag der fünf Kalkulatoren und der Nebenkostenabrechnung. Sie wird zentral in `access.paidFeatures` gespeichert, einschließlich Export/Import; ältere Konfigurationen beginnen ohne Markierung. Sie hat bis zur späteren Zahlungsintegration keine Auswirkung auf Zugriff, Preise oder Zahlungen. Die drei Spalten bleiben mobil beschriftet und bündig, bei schmalen Ansichten mit kontrolliertem Textumbruch.

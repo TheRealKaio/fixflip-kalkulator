@@ -246,11 +246,15 @@ function login(adminMaintenance=false, startRegistration=false){
  modal.append(form);const host=adminMaintenance?document.getElementById('nic-maintenance-overlay'):null;(host||document.body).append(modal);modal.inert=false;modal.showModal();form.elements.email.focus();
  });return authPending;
 }
-async function authorize(action){
- if(!await init())return true;
- try{await api('authorize',{action});return true;}catch(error){if(error.status!==401)throw error;}
+async function authorize(action,calculator){
+ const payload=calculator?{action,calculator}:{action};
+ const localMode=calculator?window.NICSettings?.calculatorReportMode?.(window.NICSettings.current,calculator,action):null;
+ if(localMode==='hidden')return false;
+ if(!await init())return localMode!=='users';
+ if(localMode==='users'&&!user&&!await login())return false;
+ try{await api('authorize',payload);return true;}catch(error){if(error.status===403){message('Diese Funktion ist deaktiviert.');return false;}if(error.status!==401)throw error;}
  if(!await login())return false;
- await api('authorize',{action});return true;
+ await api('authorize',payload);return true;
 }
 async function requireAdmin(){
  if(!await init())return true;
