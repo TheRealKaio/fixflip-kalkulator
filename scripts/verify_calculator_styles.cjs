@@ -30,7 +30,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
    const snapshots=[];
    for(const key of ['budget','own','rent','flip','finance']){
     await page.evaluate(k=>window.NICCalculatorNavigation.select(k),key);
-    await page.waitForFunction(k=>window.NICCalculators?.active===k&&document.body.dataset.calculator===k&&document.querySelector('.nic-tile-active')?.dataset.calculator===k,key);
+    await page.waitForFunction(k=>window.NICCalculators?.active===k&&document.body.dataset.calculator===k&&document.querySelector('#nicMobileCalculatorSelect')?.value===k&&document.querySelector('#nicMobileCalculatorOptions [aria-selected="true"]')?.dataset.value===k,key);
     // Let legacy calculator-specific DOM updates complete before comparing
     // inline/external CSS. The comparison must inspect the same mode on both.
     await page.waitForTimeout(120);
