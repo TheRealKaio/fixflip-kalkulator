@@ -985,6 +985,7 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
   Die Leiste nutzt denselben Standard mit „Test-Modus“ und der Aktion zum
   erneuten Aktivieren des Demo-Modus. Die getrennten eigenen Testdaten sind
   nicht als globale Demodaten veröffentlichbar. Adminportal bleibt erreichbar.
+- Das Demo-/Test-Menü verwendet kompakte, gleich große Symbolkacheln. Die Wiederherstellung ist weiß mit grüner Kontur und Rücksetzsymbol, Demo beenden bzw. aktivieren und Registrieren sind grün mit passendem Symbol, das Adminportal neutral hellgrau mit Raster-Symbol. Auf schmalen Geräten werden die Kurzbeschriftungen an Wortgrenzen zweizeilig, bei sehr geringer Breite stehen die Kacheln untereinander. Die Rücksetzabfrage, Tastaturbedienung und Rollenrechte bleiben unverändert. Gäste können ausschließlich Vorschauen nutzen; angemeldete Demo-Nutzer testen die freigegebenen Funktionen, Admins alle Funktionen. E-Mail-Versand in Demo- und Testmodus wird simuliert.
 - Das Demo-Menü enthält keine separate Beispieldateiliste. Es verwendet
   rechts oben das schwarze rahmenlose Standard-Schließkreuz ohne Hintergrund, Animation oder Hover-Hervorhebung.
   Die Rücksetzabfrage enthält ausschließlich den kurzen Hinweis

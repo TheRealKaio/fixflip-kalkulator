@@ -1461,6 +1461,39 @@ const css=element('style');css.textContent=`
  .nic-auth-dialog .nic-auth-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
  .nic-auth-dialog .nic-auth-actions > :is(button,a.nic-auth-button),.nic-auth-dialog .nic-account-menu-actions > button{width:100%;max-width:100%}
 }
+/* Compact icon tiles are specific to the Demo-/Test-mode menu, never to the reset confirmation. */
+body .nic-auth-dialog.nic-demo-dialog .nic-auth-actions.nic-demo-tile-actions{
+ display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-template-columns:none;gap:8px;align-items:stretch
+}
+body .nic-auth-dialog.nic-demo-dialog .nic-auth-actions.nic-demo-tile-actions>.nic-demo-tile{
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+ min-width:0;width:100%;min-height:78px;padding:8px 4px;box-sizing:border-box;
+ border-radius:9px;font-weight:700;font-size:clamp(12px,2.4vw,16px);line-height:1.2;
+ white-space:normal;overflow-wrap:normal;word-break:normal;hyphens:none;box-shadow:none;
+ background:var(--nic-green-bg,#075c55)!important;border-color:var(--nic-green-bg,#075c55)!important;color:var(--nic-green-text,#fff)!important
+}
+body .nic-auth-dialog.nic-demo-dialog .nic-auth-actions.nic-demo-tile-actions>.nic-demo-tile-restore{
+ background:#fff!important;border-color:var(--nic-green-bg,#075c55)!important;color:var(--nic-green-bg,#075c55)!important
+}
+body .nic-auth-dialog.nic-demo-dialog .nic-auth-actions.nic-demo-tile-actions>.nic-demo-tile-admin{
+ background:#edf0ef!important;border-color:#cdd8d3!important;color:var(--nic-ink,#172033)!important
+}
+.nic-demo-tile>svg{width:26px;height:26px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.nic-demo-tile-label{display:block;max-width:100%;text-align:center;white-space:normal}
+.nic-demo-tile-compact{display:none;max-width:100%;text-align:center}
+.nic-demo-tile-compact>span{display:block;white-space:nowrap}
+@media(max-width:540px){
+ body .nic-auth-dialog.nic-demo-dialog .nic-auth-actions.nic-demo-tile-actions>.nic-demo-tile{font-size:clamp(11px,3vw,13px);padding:8px 2px;min-height:74px}
+ .nic-demo-tile-label{display:none}
+ .nic-demo-tile-compact{display:block}
+}
+@media(max-width:340px){
+ body .nic-auth-dialog.nic-demo-dialog .nic-auth-actions.nic-demo-tile-actions{grid-auto-flow:row;grid-template-columns:minmax(0,1fr)}
+ body .nic-auth-dialog.nic-demo-dialog .nic-auth-actions.nic-demo-tile-actions>.nic-demo-tile{min-height:56px;flex-direction:row;gap:10px}
+ .nic-demo-tile-label{display:block}
+ .nic-demo-tile-compact{display:none}
+}
+
 `;document.head.append(css);
 // Logout confirmation is a nonmodal notice on the calculator page.
 if(typeof location!=='undefined'){

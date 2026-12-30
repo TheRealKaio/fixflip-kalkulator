@@ -446,6 +446,26 @@
     return button;
   }
 
+  const demoTiles = {
+    restore:{text:'Wiederherstellen',compact:['Daten','zurücksetzen'],path:'M3 10h5m-5 0V5m0 5 4-4a8 8 0 1 1 1 13'},
+    exit:{text:'Demo beenden',compact:['Demo','beenden'],path:'M12 3H4v18h8m-3-9h12m-5-5 5 5-5 5'},
+    admin:{text:'Adminportal',compact:['Adminportal'],path:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'},
+    register:{text:'Kostenlos registrieren',compact:['Kostenlos','registrieren'],path:'M16 21H3v-2a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v2M12 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0M19 8v6m-3-3h6'},
+    activate:{text:'Demo aktivieren',compact:['Demo','aktivieren'],path:'M4 3h8v18H4zM21 12H9m5-5-5 5 5 5'}
+  };
+  function decorateDemoTile(button, type, label){
+    const tile=demoTiles[type],ns='http://www.w3.org/2000/svg';
+    button.classList.add('nic-demo-tile','nic-demo-tile-'+type);
+    button.setAttribute('aria-label',label);
+    const icon=document.createElementNS(ns,'svg');
+    icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');icon.setAttribute('focusable','false');
+    const path=document.createElementNS(ns,'path');path.setAttribute('d',tile.path);icon.append(path);
+    const full=document.createElement('span');full.className='nic-demo-tile-label';full.textContent=tile.text;full.setAttribute('aria-hidden','true');
+    const compact=document.createElement('span');compact.className='nic-demo-tile-compact';compact.setAttribute('aria-hidden','true');
+    for(const word of tile.compact){const line=document.createElement('span');line.textContent=word;compact.append(line);}
+    button.replaceChildren(icon,full,compact);
+  }
+
   function dialog(title, text, actions, hint) {
     const modal = document.createElement('dialog');
     modal.className = 'nic-auth-dialog nic-demo-dialog';
@@ -456,7 +476,8 @@
     description.textContent = text;
     const buttons = document.createElement('div');
     buttons.className = 'nic-auth-actions';
-    for (const [label, action, primary] of actions) {
+    if(actions.every(action=>action[3]))buttons.classList.add('nic-demo-tile-actions');
+    for (const [label, action, primary, tile] of actions) {
       const button = makeButton(label, async () => {
         for (const item of buttons.children) item.disabled = true;
         try { await action(modal); }
@@ -465,7 +486,7 @@
           for (const item of buttons.children) item.disabled = false;
         }
       }, primary ? 'nic-demo-primary' : '');
-      if(label==='Demo-Daten wiederherstellen'){const marker=document.createElement('span');marker.setAttribute('aria-hidden','true');marker.innerHTML='<svg class="nic-direction-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 10h5m-5 0V5m0 5 4-4a8 8 0 1 1 1 13"/></svg>';marker.style.cssText='display:inline-flex;vertical-align:middle;margin-inline-end:6px';button.prepend(marker);}
+      if(tile)decorateDemoTile(button,tile,label);
       buttons.append(button);
     }
     const status = document.createElement('p');
@@ -550,17 +571,17 @@
     const existing=document.querySelector('dialog.nic-demo-dialog[open][aria-label="'+title+'"]');
     if(existing)return existing;
     const anonymous = owner === guest, administrator=adminDemo();
-    const modal=test?dialog(title,'Eigene Testdaten bleiben ausschließlich in diesem Browser gespeichert. Sie sind von den Demodaten und echten Kundenkonten getrennt. Abrechnungen können nur angesehen, nicht versendet, gedruckt oder heruntergeladen werden.',[
-      ['Demo-Modus aktivieren',()=>change(true),true],
-      ['Zum Adminportal',()=>location.assign(new URL('#admin',assetBase).href)]
+    const modal=test?dialog(title,'Eigene Testdaten bleiben ausschließlich in diesem Browser gespeichert. Sie sind von den Demodaten und echten Kundenkonten getrennt. Sie können alle Funktionen testen. Der E-Mail-Versand wird nur simuliert.',[
+      ['Demo-Modus aktivieren',()=>change(true),true,'activate'],
+      ['Zum Adminportal',()=>location.assign(new URL('#admin',assetBase).href),false,'admin']
     ]):dialog(title,anonymous ?
       'Sie befinden sich in einer Beispielumgebung. Testen Sie die Funktionen und verändern oder löschen Sie Daten nach Belieben. Abrechnungen können nur angesehen, nicht versendet, gedruckt oder heruntergeladen werden.' :
-      administrator?'Sie testen mit denselben Beispieldaten wie andere Nutzer. Eigene lokale Testdaten bleiben unverändert. Abrechnungen können nur angesehen, nicht versendet, gedruckt oder heruntergeladen werden.':
-      'Sie befinden sich in der Demo-Umgebung. Ihre persönlichen Daten bleiben unverändert. Abrechnungen können nur angesehen, nicht versendet, gedruckt oder heruntergeladen werden.', [
-        ['Demo-Daten wiederherstellen', modal=>{modal.close();confirmReset();}],
-        anonymous ? ['Kostenlos registrieren', modal=>{modal.close();return window.NICAccess.login(false,true);},true] :
-          ['Demo-Modus beenden', ()=>change(false),true],
-        ...(administrator?[['Zum Adminportal',()=>location.assign(new URL('#admin',assetBase).href)]]:[])
+      administrator?'Sie testen mit denselben Beispieldaten wie andere Nutzer. Eigene lokale Testdaten bleiben unverändert. Sie können alle Funktionen testen. Der E-Mail-Versand wird nur simuliert.':
+      'Sie befinden sich in der Demo-Umgebung. Ihre persönlichen Daten bleiben unverändert. Sie können die freigegebenen Funktionen testen. Der E-Mail-Versand wird nur simuliert.', [
+        ['Demo-Daten wiederherstellen', modal=>{modal.close();confirmReset();},false,'restore'],
+        anonymous ? ['Kostenlos registrieren', modal=>{modal.close();return window.NICAccess.login(false,true);},true,'register'] :
+          ['Demo-Modus beenden', ()=>change(false),true,'exit'],
+        ...(administrator?[['Zum Adminportal',()=>location.assign(new URL('#admin',assetBase).href),false,'admin']]:[])
       ],anonymous?'Nach der Registrierung starten Sie mit Ihrem eigenen, leeren Benutzerkonto.':'');
     indicator.setAttribute('aria-expanded','true');
     modal.addEventListener('close',()=>indicator.setAttribute('aria-expanded','false'),{once:true});
