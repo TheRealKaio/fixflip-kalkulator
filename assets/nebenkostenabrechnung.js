@@ -1294,15 +1294,25 @@ Mit freundlichen Grüßen
   }
   // The global module rule always takes precedence over an individual feature.
   function settlementAccessDecision(settings, action, authenticated, demo=false) {
-    // Admin restrictions remain effective; demo output is always preview-only.
-    if(demo&&['download','share'].includes(action))return 'hidden';
+    if(demo&&['print','download','share','markSent'].includes(action))return 'hidden';
+    if(action==='archive'){
+      const review=settlementAccessDecision(settings,'reports',authenticated,demo),send=settlementAccessDecision(settings,'sending',authenticated,demo);
+      return review==='all'||send==='all'?'all':review==='users'||send==='users'?'users':'hidden';
+    }
     const rules={...settings?.access?.settlement};
-    for(const [key,legacy] of [['objectHeating','heating'],['unitHeating','heating'],['objectMeters','meters'],['unitMeters','meters']])rules[key]??=rules[legacy]??'users';
-    const keys=['module',action];
-    if(['import','manual','reports','download','share'].includes(action))keys.push('billing');
-    if(action==='statistics')keys.push('objects','units','billing','reports');
-    if(keys.some(key=>rules[key]==='hidden'))return 'hidden';
-    if(!authenticated&&keys.some(key=>rules[key]==='users'))return 'users';
+    const legacy={objectHeating:'heating',unitHeating:'heating',objectMeters:'meters',unitMeters:'meters',print:'download',markSent:'share',sending:'reports'};
+    const parents={app:['module'],contacts:['app'],properties:['app'],objects:['properties'],units:['properties'],
+      objectHeating:['objects'],unitHeating:['units'],objectMeters:['objects'],unitMeters:['units'],
+      objectFinancing:['objects'],unitFinancing:['units'],objectWg:['objects'],unitWg:['units'],
+      subtenants:['contacts'],subtenantConditions:['subtenants'],billing:['app'],
+      step1:['billing'],step2:['billing'],step3:['billing'],step4:['billing'],step5:['billing'],
+      import:['step1'],manual:['step2'],reports:['billing'],edit:['reports'],view:['reports'],
+      print:['reports'],download:['reports'],sending:['billing'],share:['sending'],markSent:['sending'],statistics:['app']};
+    const keys=[action];
+    for(let i=0;i<keys.length;i++)for(const parent of parents[keys[i]]??(keys[i]==='module'?[]:['app']))if(!keys.includes(parent))keys.push(parent);
+    const mode=key=>rules[key]??rules[legacy[key]]??(['objectHeating','unitHeating','objectMeters','unitMeters','heating','meters'].includes(key)?'users':'all');
+    if(keys.some(key=>!['all','users'].includes(mode(key))))return 'hidden';
+    if(!authenticated&&keys.some(key=>mode(key)==='users'))return 'users';
     return 'all';
   }
   // Admin-only exception to the demo lock, scoped to the current local
@@ -1318,7 +1328,7 @@ Mit freundlichen Grüßen
   }
   function settlementAccess(action) {
     const demo=demoActive()||window.NICDemo?.active===true||window.NICDemo?.testActive===true;
-    return settlementAccessDecision(window.NICSettings?.current,action,Boolean(window.NICAccess?.user)||demo,demo);
+    return settlementAccessDecision(window.NICSettings?.current,action,Boolean(window.NICAccess?.user),demo);
   }
     function settlementMailMethodHidden(method,settings=false){
      const rules=window.NICSettings?.current?.access?.mail;
@@ -1333,10 +1343,23 @@ Mit freundlichen Grüßen
   function permitSettlement(action, notify=true) {
     const decision=settlementAccess(action);
     if(decision==='all')return true;
-    if(notify)settlementNotice((demoActive()||window.NICDemo?.active===true)&&['download','share'].includes(action)
+    if(notify)settlementNotice((demoActive()||window.NICDemo?.active===true)&&['print','download','share','markSent'].includes(action)
      ?'Im Demo-Modus kannst du Abrechnungen ansehen. Download, Export, Druck und Versand sind deaktiviert.'
      :decision==='users'?'Bitte melde dich an, um diese Funktion zu nutzen.':'Diese Funktion ist deaktiviert.');
     return false;
+  }
+  function markSettlementControl(control, action){
+    if(!control)return;
+    const decision=settlementAccess(action);
+    control.dataset.settlementFeature=action;
+    if(decision==='all'){
+      if(control.dataset.accessBlocked==='true'){delete control.dataset.accessBlocked;control.removeAttribute('aria-disabled');control.title=control.dataset.accessTitle||'';}
+    }else{
+      if(control.dataset.accessBlocked!=='true')control.dataset.accessTitle=control.title||'';
+      control.dataset.accessBlocked='true';control.setAttribute('aria-disabled','true');
+      control.title=decision==='users'?'Bitte melde dich an, um diese Funktion zu nutzen.':'Funktion deaktiviert';
+    }
+    control.style.opacity=decision==='all'?'':'.5';
   }
   function settlementOAuthProviders(session){
    const providers=session.settlementMailOAuthProviders||{};
@@ -1350,7 +1373,7 @@ Mit freundlichen Grüßen
    if(connected)return connected.email+(connected.testRecipient?' verbunden. Testversand an '+connected.testRecipient+'.':connected.deliveryReady?' verbunden. Versand freigegeben.':' verbunden. Versand: Prüfen.');
    return providerCount?'Wähle den Anbieter für dein bestätigtes E-Mail-Konto.':'E-Mail-Anbieter noch nicht eingerichtet.';
   }
-  const settlementPageRule={kontakte:'contacts',objekte:'objects',einheiten:'units',abrechnung:'billing',abrechnungen:'reports',statistik:'statistics'};
+  const settlementPageRule={kontakte:'contacts',objekte:'objects',einheiten:'units',abrechnung:'billing',abrechnungen:'archive',statistik:'statistics'};
   const settlementDirectPages={kontakte:'kontakte',immobilien:'objekte',objekte:'objekte',einheiten:'einheiten',abrechnung:'abrechnung',pruefen:'abrechnungen',statistik:'statistik'};
   const directSettlementPage=()=>{const key=new URLSearchParams(location.search).get('bereich');return Object.hasOwn(settlementDirectPages,key)?settlementDirectPages[key]:null;};
   function wizardHeadingInset(){
@@ -1392,6 +1415,11 @@ Mit freundlichen Grüßen
    const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',paths[direction]);svg.append(path);return svg;
   }
   function initialize(root) {
+    root.addEventListener('click',event=>{
+      const control=event.target.closest?.('[data-settlement-feature]');
+      if(control&&control.dataset.demoAccessDialog==='true')return;
+      if(control&&!permitSettlement(control.dataset.settlementFeature)){event.preventDefault();event.stopImmediatePropagation();}
+    },true);
     const detailsPanel = root.querySelector('#abrechnung [data-panel="1"]');
     const detailsGroups = [...detailsPanel.querySelectorAll('details')].filter(group =>
       !group.parentElement.closest('details'));
@@ -1457,7 +1485,7 @@ Mit freundlichen Grüßen
     function propertyDestination(){return settlementAccess('objects')==='all'?'objekte':settlementAccess('units')==='all'?'einheiten':'objekte';}
     function syncPropertyNavigation(id){
      const inside=id==='objekte'||id==='einheiten';propertyTab.classList.toggle('active',inside);unitTab.classList.remove('active');syncPropertyMetrics(id);
-     for(const [button,target] of propertyViewControls){button.setAttribute('aria-pressed',String(target===id));button.hidden=settlementAccess(settlementPageRule[target])==='hidden';button.disabled=settlementAccess(settlementPageRule[target])!=='all';}
+     for(const [button,target] of propertyViewControls){button.setAttribute('aria-pressed',String(target===id));markSettlementControl(button,settlementPageRule[target]);}
     }
     const pageMenu = createSectionMenu(
      pageButtons.filter(button=>button!==unitTab).map(button => [button.dataset.page, button.textContent]),
@@ -2152,7 +2180,7 @@ Mit freundlichen Grüßen
     let billingCreationRunning=false;
     let billingCreationHeadingTop=null;
     const finishStep=action('',()=>{
-     if(billingCreationRunning)return;
+     if(billingCreationRunning||!permitSettlement('step5'))return;
      if (activeWizardStep!==3) {
       if(!checkWizardInputs(3))return;
       setWizardStep(3);
@@ -2421,6 +2449,7 @@ Mit freundlichen Grüßen
      return top>=inset&&top<=window.innerHeight/2?top:inset;
     }
     function setWizardStep(index, moveFocus=false){
+     if(!permitSettlement('step'+(Math.max(0,Math.min(3,index))+1),false))return;
      const headingTop=moveFocus?wizardHeadingTop():null;
      // Re-selecting the distribution step also rebuilds its editors. Save first.
      if(activeWizardStep===3 && !savePaymentEditors())return;
@@ -2553,7 +2582,7 @@ Mit freundlichen Grüßen
      return true;
     }
     function advanceWizard(next,moveFocus){
-     if(billingCreationRunning)return;
+     if(billingCreationRunning||!permitSettlement('step'+(next+1)))return;
      if(activeWizardStep===0&&next===1){
       // A file that is still being processed or awaiting review may not be
       // mistaken for an empty form and discarded by the manual entry path.
@@ -6064,6 +6093,7 @@ Mit freundlichen Grüßen
      heatingRecords().then(items=>{if(!docs.isConnected)return;appendHeatingDocuments(docs,items.filter(x=>x.tenantId===String(index)),()=>renderTenantSettlementHistory(index));}).catch(()=>{docs.textContent='Anlagen konnten nicht geladen werden.';});
     }
     function deleteArchivedSettlement(record,redraw){
+     if(!permitSettlement('reports'))return;
      if(settlementSending.has(record.id)){settlementNotice('Die Abrechnung wird gerade versendet.');return;}
      if(!window.confirm('Gespeicherte Mieterabrechnung '+record.year+' · '+record.unit+' wirklich löschen? Kontakte, Objekte, Einheiten, Mietverhältnisse und separat gespeicherte Heizkosten-PDFs bleiben erhalten.'))return;
      const next=settlementArchive.filter(r=>r.id!==record.id);
@@ -6100,7 +6130,7 @@ Mit freundlichen Grüßen
      return true;
     }
     async function toggleArchivedManualDelivery(record,redraw){
-     if(!permitSettlement('share')||!record.id||record.editing||settlementSending.has(record.id))return;
+     if(!permitSettlement('markSent')||!record.id||record.editing||settlementSending.has(record.id))return;
      const undo=record.sentBy==='user'&&!!record.sentAt;
      if(record.sentAt&&!undo)return;
      settlementSending.add(record.id);
@@ -6507,7 +6537,7 @@ ${form.elements.fromName.value}`;
      settlementNotice('Daten haben sich geändert. Bitte prüfe die markierten Angaben.');
     }
     function editArchivedSettlement(record) {
-     if(!permitSettlement('billing'))return;
+     if(!permitSettlement('edit')||!permitSettlement('billing'))return;
      const current=settlementArchive.find(item=>item.id===record.id);
      if(!current?.editData){settlementNotice('Für diese Abrechnung fehlen die ursprünglichen Bearbeitungsdaten.');return;}
      const data=current.editData;
@@ -6564,11 +6594,11 @@ ${form.elements.fromName.value}`;
      const controls = document.createElement('div');
      controls.className = 'archive-actions';
      const demo=demoActive()||window.NICDemo?.active===true||window.NICDemo?.testActive===true;
-     const addControl = (symbol, name, handler, icon, demoLocked=false) => {
+     const addControl = (symbol, name, handler, icon, demoLocked=false, rule='reports') => {
       // A locked demo action remains focusable/clickable but never runs its
       // output handler. The existing permission checks remain in place.
       const showDemoNotice=demo&&demoLocked;
-      const button = action(symbol, showDemoNotice?showDemoAccessDialog:handler);
+      const button = action(symbol, showDemoNotice?showDemoAccessDialog:()=>{if(permitSettlement(rule))handler();});
       button.className = 'contact-edit';
       if (icon) {
        button.classList.add('archive-icon-button');
@@ -6576,51 +6606,50 @@ ${form.elements.fromName.value}`;
       }
       button.title = showDemoNotice?'Demo-Modus · '+name:name;
       button.setAttribute('aria-label', name);
-      if(showDemoNotice)button.setAttribute('aria-disabled','true');
-      controls.append(button);
+      if(showDemoNotice){button.setAttribute('aria-disabled','true');button.dataset.demoAccessDialog='true';}
+      markSettlementControl(button,rule);controls.append(button);
       return button;
      };
      if (redraw && record && (demo||record.report)) {
-      const edit=addControl('', 'Abrechnung korrigieren',()=>editArchivedSettlement(record),archivePencilIcon);
+      const edit=addControl('', 'Abrechnung korrigieren',()=>editArchivedSettlement(record),archivePencilIcon,false,'edit');
       edit.disabled=!record.editData;if(edit.disabled)edit.title='Ursprüngliche Bearbeitungsdaten fehlen.';
       const hasPreview=Boolean(record.pdfId||record.report);
       if(demo||hasPreview){
-       const preview=addControl('', 'Vorschau öffnen', () => showArchivedSettlement(record), previewIcon);
+       const preview=addControl('', 'Vorschau öffnen', () => showArchivedSettlement(record), previewIcon,false,'view');
        preview.disabled=!hasPreview;
        if(preview.disabled)preview.title='Keine gespeicherte Vorschau verfügbar.';
       }
-      if(demo||hasPreview&&settlementAccess('download')!=='hidden')addControl('', 'Abrechnung drucken', () => {if(permitSettlement('download'))void printSettlementPdf(reportTitle(record),()=>archivedPdf(record),settlementFilename(record));}, printIcon,true);
-      if(demo||hasPreview&&settlementAccess('download')!=='hidden')addControl('', 'Gespeichertes PDF mit Anlagen herunterladen', async () => {
+      if(demo||hasPreview)addControl('', 'Abrechnung drucken', () => {if(permitSettlement('print'))void printSettlementPdf(reportTitle(record),()=>archivedPdf(record),settlementFilename(record));}, printIcon,true,'print');
+      if(demo||hasPreview)addControl('', 'Gespeichertes PDF mit Anlagen herunterladen', async () => {
        if(!permitSettlement('download'))return;
        try {
         const pdf=await archivedPdf(record);
         if(!demoActive())await window.NICAccess?.authorizeSettlementPdfDownload?.(record.pdfId);
         downloadHeating({name: settlementFilename(record), pdf});
        } catch (error) { settlementNotice(error.message || 'PDF konnte nicht erstellt werden.'); }
-      }, archiveDownloadIcon,true);
+      }, archiveDownloadIcon,true,'download');
      }
      if (redraw && record) {
       const canSend = canSendArchivedSettlement(record);
-      const send = addControl('', 'Abrechnung versenden', () => sendArchivedSettlement(record, redraw), sendIcon,true);
+      const send = addControl('', 'Abrechnung versenden', () => sendArchivedSettlement(record, redraw), sendIcon,true,'share');
       if(!demo){
        send.disabled = !canSend;
-       send.hidden=settlementMailMethodHidden('central')&&settlementMailMethodHidden('account');
+       if(settlementMailMethodHidden('central')&&settlementMailMethodHidden('account'))markSettlementControl(send,'share');
        if (!canSend) send.title = 'Versand ist für vollständig gespeicherte Abrechnungen verfügbar.';
       }
       {
        const locked=record.sentAt&&record.sentBy!=='user';
        const undo=record.sentBy==='user'&&!!record.sentAt;
        const mark=addControl('',locked?'Bereits per E-Mail versendet':undo?'Versandmarkierung zurücknehmen':'Als versendet markieren',
-        ()=>toggleArchivedManualDelivery(record,redraw),undo?archiveUndoIcon:archiveConfirmIcon,true);
+        ()=>toggleArchivedManualDelivery(record,redraw),undo?archiveUndoIcon:archiveConfirmIcon,true,'markSent');
        if(!demo){
-        mark.hidden=settlementAccess('share')==='hidden';
         mark.disabled=!!locked||!!record.editing||!record.id;
         if(record.editing)mark.title='Bitte zuerst die Korrektur abschließen.';
         else if(!record.id)mark.title='Eindeutige Abrechnungskennung fehlt.';
        }
       }
       const remove = recordRemoveButton('Mieterabrechnung ' + record.year, () => deleteArchivedSettlement(record,redraw));
-      remove.classList.add('archive-delete');
+      remove.classList.add('archive-delete');markSettlementControl(remove,'reports');
       controls.append(remove);
      }
      if (controls.childElementCount) row.append(controls);
@@ -6637,11 +6666,11 @@ ${form.elements.fromName.value}`;
      for(const record of orderedArchive(records)){
       const link=action([record.year,record.objectName,record.unit,record.tenantName].filter(Boolean).join(' · ')+' · ',()=>showArchivedSettlement(record));
       const status=document.createElement('span');status.className=record.sentAt?'archive-status archive-sent':'archive-status';status.textContent=settlementStatus(record);link.append(status);
-      link.className='contact-edit archive-link';appendArchiveRow(container,link,record,redraw);
+      link.className='contact-edit archive-link';markSettlementControl(link,'view');appendArchiveRow(container,link,record,redraw);
      }
     }
     function showArchivedSettlement(record, direct=false, tenantReports=[], openDialog=null){
-     if(!permitSettlement('reports'))return;
+     if(!permitSettlement('view'))return;
      previewOverlay.classList.remove('open');
      const detail=direct?(openDialog||document.createElement('dialog')):archiveDetail;
      if(direct){
@@ -7069,7 +7098,7 @@ ${form.elements.fromName.value}`;
     // A subtenant is a relationship on one existing main lease, never a new
     // billing lease. Keep other historical resident roles read-only here.
     function openSubtenantMainPicker(index){
-     if(!permitSettlement('contacts')||contacts[index]?.[0]!=='Untermieter')return;
+     if(!permitSettlement('subtenants')||contacts[index]?.[0]!=='Untermieter')return;
      const dialog=makeImportEl('dialog',undefined,'card import-assignment-dialog lease-editor-dialog');
      dialog.setAttribute('aria-label','Hauptmietverhältnis auswählen');
      const heading=makeImportEl('h3','Hauptmietverhältnis auswählen');
@@ -7099,7 +7128,7 @@ ${form.elements.fromName.value}`;
      dialog.append(heading,form);dialog.addEventListener('close',()=>dialog.remove(),{once:true});root.append(dialog);dialog.showModal();
     }
     function editLeaseSubtenant(lease,existing=null,preselectedContact=''){
-     if(!permitSettlement('contacts')||!savedLeases.includes(lease)||contacts[lease.tenantId]?.[0]!=='Mieter/in')return;
+     if(!permitSettlement('subtenants')||!savedLeases.includes(lease)||contacts[lease.tenantId]?.[0]!=='Mieter/in')return;
      if(existing&&(existing.role!=='Untermieter'||!lease.residents?.includes(existing)))return;
      const dialog=makeImportEl('dialog',undefined,'card import-assignment-dialog lease-editor-dialog subtenant-editor-dialog');
      const heading=makeImportEl('h3',existing?'Untermieter bearbeiten':'Untermieter zuordnen');
@@ -7135,6 +7164,7 @@ ${form.elements.fromName.value}`;
      toggleRow.append(shortToggle,document.createTextNode('Mietkonditionen erfassen'));shortToggle.setAttribute('aria-label','Mietkonditionen erfassen');form.append(toggleRow);
      form.append(makeImportEl('p','Für befristete oder laufende Untervermietung, auch Kurzzeitvermietung. Ohne Mietkonditionen bleibt die Zuordnung rein informativ.','mini full'));
      const shortPanel=makeImportEl('div',undefined,'form-grid full subtenant-short-term');form.append(shortPanel);
+     const conditionsAllowed=()=>settlementAccess('subtenantConditions')==='all';markSettlementControl(shortToggle,'subtenantConditions');if(!conditionsAllowed())shortPanel.inert=true;
      shortPanel.append(makeImportEl('strong','Mietkonditionen des Untermieters','full'));
      const conditionList=makeImportEl('div',undefined,'full subtenant-condition-list');shortPanel.append(conditionList);
      const baseDraft=existing?.shortTerm?{...existing.shortTerm}: {amountCents:undefined,basis:'monthly',includeSurplus:false};
@@ -7298,7 +7328,7 @@ ${form.elements.fromName.value}`;
      const store=privateSettlementStore;
      let pendingLease=null;
      form.addEventListener('submit',async event=>{
-      event.preventDefault();if(save.disabled)return;
+      event.preventDefault();if(save.disabled||!permitSettlement('subtenants'))return;
       if(privateSettlementStore!==store||(!savedLeases.includes(lease)&&!savedLeases.includes(pendingLease))){status.textContent='Das Mietverhältnis wurde inzwischen geändert. Bitte erneut öffnen.';return;}
       if(pendingLease){
        // A transient server error leaves the same local assignment pending.
@@ -7308,9 +7338,9 @@ ${form.elements.fromName.value}`;
        catch(error){status.textContent=settlementErrorMessage(error);save.disabled=false;}
        return;
       }
-      if(shortToggle.checked&&!editorValid())return;
+      if(conditionsAllowed()&&shortToggle.checked&&!editorValid())return;
       const resident={id:existing?.id||modelId(),contactId:contact.value,role:'Untermieter',start:start.value,end:end.value};
-      if(shortToggle.checked)resident.shortTerm=shortConfig();
+      if(conditionsAllowed()){if(shortToggle.checked)resident.shortTerm=shortConfig();}else if(existing?.shortTerm)resident.shortTerm=existing.shortTerm;
       const residents=existing?lease.residents.map(r=>r.id===existing.id?resident:r):[...(lease.residents||[]),resident];
       const next={...lease,residents},previous=savedLeases;
       const candidate=previous.map(item=>item===lease?next:item);
@@ -7381,7 +7411,7 @@ ${form.elements.fromName.value}`;
       :'Bewohnerzuordnung entfernen? Der Kontakt bleibt erhalten.');
     }
     async function deleteLeaseResident(lease,resident,button){
-     if(!permitSettlement('contacts')||!savedLeases.includes(lease)||!lease.residents?.some(r=>r.id===resident.id))return;
+     if(!permitSettlement('subtenants')||(resident.shortTerm&&!permitSettlement('subtenantConditions'))||!savedLeases.includes(lease)||!lease.residents?.some(r=>r.id===resident.id))return;
      const blocked=residentRemovalBlock(lease,resident);
      if(blocked){settlementNotice(blocked);return;}
      if(!confirmResidentRemoval(resident))return;
@@ -7409,7 +7439,7 @@ ${form.elements.fromName.value}`;
      if(resident.role==='Untermieter'){
       const actions=makeImportEl('div',undefined,'lease-resident-actions');
       const remove=recordRemoveButton('Untermieter '+name,()=>deleteLeaseResident(lease,resident,remove));
-      actions.append(recordEditButton('Untermieter '+name,()=>editLeaseSubtenant(lease,resident)),remove);row.append(actions);
+      const edit=recordEditButton('Untermieter '+name,()=>editLeaseSubtenant(lease,resident));markSettlementControl(edit,'subtenants');markSettlementControl(remove,'subtenants');actions.append(edit,remove);row.append(actions);
      }
      entry.append(row);
      if(resident.role==='Untermieter'){
@@ -7454,7 +7484,7 @@ ${form.elements.fromName.value}`;
      appendResidentOverviewHistory(container,lease,sortedLeaseResidents(lease));
      if(contacts[lease.tenantId]?.[0]==='Mieter/in'){
       const assign=action('Untermieter zuordnen',()=>editLeaseSubtenant(lease));
-      assign.className='contact-edit lease-overview-assign';container.append(assign);
+      assign.className='contact-edit lease-overview-assign';markSettlementControl(assign,'subtenants');container.append(assign);
      }
     }
     function openDistributionTenant() {
@@ -7628,6 +7658,7 @@ ${form.elements.fromName.value}`;
     const contactStatus = document.createElement('span');
     contactStatus.setAttribute('role', 'status');
     function saveContactRecord(openLease=false) {
+     if(!permitSettlement('contacts'))return;
      contactStatus.textContent = '';
      if(openLease&&(editingContact!==null||!['Mieter/in','Untermieter'].includes(contactRole.value)||contactRole.value==='Mieter/in'&&!savedUnits.length))return;
      const contact = contactFields.map(field => field.value.trim());
@@ -7784,6 +7815,7 @@ ${form.elements.fromName.value}`;
      return Array.isArray(record.history)?record.history.some(previous=>archiveReferencesContact(previous,key,landlordObjects,depth+1)):Boolean(record.history);
     }
     async function deleteContact(index, name) {
+     if(!permitSettlement('contacts'))return;
      const key=String(index);
      if(savedLeases.some(l=>l.residents?.some(r=>r.contactId===key)||String(l.tenantId)===key&&l.residents?.length)){
       contactStatus.textContent='Dieser Kontakt ist mit einer Bewohnerzuordnung verknüpft.';return;
@@ -9181,7 +9213,7 @@ ${form.elements.fromName.value}`;
     const financingIcon='<rect x="2" y="8" width="17" height="13" rx="2.5"/><path d="M2 11h10m7 3h-5a2 2 0 0 0 0 4h5"/><circle cx="18" cy="6" r="4.5" fill="var(--editor-icon-background, #eaf0f9)"/><path d="M19.7 4.1a2.1 2.1 0 0 0-3.1 1.9 2.1 2.1 0 0 0 3.1 1.9M15.5 5.4h3m-3 1.3h2.5" stroke-width="1"/>';
     function addFinancingAction(actions,context,scope){
      const button=preparationButton('Finanzierung','Finanzierung',financingIcon,context);
-     button.addEventListener('click',()=>openPropertyFinancing(scope));actions.append(button);
+     markSettlementControl(button,scope==='objects'?'objectFinancing':'unitFinancing');button.addEventListener('click',()=>openPropertyFinancing(scope));actions.append(button);
     }
     function wgTarget(scope){
      return scope==='objects'?savedObjects.find(item=>item.id===editingObjectId):savedUnits.find(item=>item.id===editingUnitId);
@@ -9194,11 +9226,11 @@ ${form.elements.fromName.value}`;
     function addWgAction(toolbar,context,scope){
      const icon='<path d="m2 9 10-7 10 7M3 21v-1a3 3 0 0 1 4-2.8m14 3.8v-1a3 3 0 0 0-4-2.8M8 21v-1a4 4 0 0 1 8 0v1"/><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="11" r="2"/><circle cx="18" cy="12" r="1.7"/>';
      const button=preparationButton('WG-Objekt','WG-Objekt',icon,context);
-     button.dataset.wgScope=scope;
+     button.dataset.wgScope=scope;markSettlementControl(button,scope==='objects'?'objectWg':'unitWg');
      updateWgButton(button);
      toolbar.append(button);
      button.addEventListener('click',()=>{
-      if(!permitSettlement(scope))return;
+      if(!permitSettlement(scope)||!permitSettlement(scope==='objects'?'objectWg':'unitWg'))return;
       const item=wgTarget(scope);
       if(!item)return;
       const isObject=scope==='objects',store=privateSettlementStore;
@@ -9213,7 +9245,7 @@ ${form.elements.fromName.value}`;
       label.append(makeImportEl('span','Als WG-Objekt führen'),checkbox);
       const status=makeImportEl('p',inherited?'Die WG-Funktion ist über das Objekt aktiv.':'');status.setAttribute('role','status');
       const apply=action('Speichern',async()=>{
-       if(privateSettlementStore!==store||wgTarget(scope)!==item){status.textContent='Der Datensatz wurde inzwischen geändert.';return;}
+       if(!permitSettlement(scope==='objects'?'objectWg':'unitWg')||privateSettlementStore!==store||wgTarget(scope)!==item){status.textContent='Der Datensatz wurde inzwischen geändert.';return;}
        const previous=isObject?savedObjects:savedUnits;
        const next=previous.map(record=>record===item?{...record,wg:checkbox.checked}:record);
        const error=modelError(isObject?next:savedObjects,isObject?savedUnits:next,savedLeases);
@@ -9261,7 +9293,7 @@ ${form.elements.fromName.value}`;
      try{dialog.showModal();dialog.scrollTop=0;}catch(error){unlock();throw error;}
     }
     function openPropertyFinancing(scope){
-     if(!permitSettlement(scope))return;
+     if(!permitSettlement(scope)||!permitSettlement(scope==='objects'?'objectFinancing':'unitFinancing'))return;
      const store=privateSettlementStore, owner=window.NICAccess?.user?.id;
      if(!demoActive()&&!owner){settlementNotice('Bitte melde dich an, um Finanzierungsdaten in deinem Kundenkonto zu speichern.');return;}
      if(!demoActive()&&(!store||store.owner!==owner)){settlementNotice('Persönlicher Speicher noch nicht verfügbar.');return;}
@@ -9317,7 +9349,7 @@ ${form.elements.fromName.value}`;
       return true;
      };
      async function persist(entry){
-      if(busy||!permitSettlement(scope)||(!demoActive()&&(store!==privateSettlementStore||owner!==window.NICAccess?.user?.id))||!current())return;
+      if(busy||!permitSettlement(scope)||!permitSettlement(scope==='objects'?'objectFinancing':'unitFinancing')||(!demoActive()&&(store!==privateSettlementStore||owner!==window.NICAccess?.user?.id))||!current())return;
       const previous=records();setRecords(previous.map(record=>record.id===id?{...record,financingProfile:entry}:record));
       if(!saveDraft(message,'')){setRecords(previous);return;}
       busy=true;form.inert=true;close.disabled=true;
@@ -9464,6 +9496,7 @@ ${form.elements.fromName.value}`;
      }catch(error){settlementNotice(settlementErrorMessage(error));}
     }
     async function deleteObject(id){
+     if(!permitSettlement('objects'))return;
      const o=savedObjects.find(x=>x.id===id);if(!o)return;
      const ids=new Set(savedUnits.filter(u=>u.objectId===id).map(u=>u.id));
      const blocked=activeArchiveMatches(r=>r.objectId===id||ids.has(r.unitId));
@@ -9487,6 +9520,7 @@ ${form.elements.fromName.value}`;
      renderUnits();renderBillingContacts();refreshPositionAllocations();
     }
     function deleteUnit(id){
+     if(!permitSettlement('units'))return;
      const u=savedUnits.find(x=>x.id===id);if(!u)return;
      const blocked=activeArchiveMatches(r=>r.unitId===id);
      if(blocked.length){settlementNotice(archiveBlockMessage(blocked));return;}
@@ -9890,6 +9924,7 @@ ${form.elements.fromName.value}`;
      return [...form.inputs].some(([index,input]) => input.value.trim() !== (form.loaded?.[index] || ''));
     }
     function takeBillingContact(id) {
+     if(!permitSettlement('step2'))return false;
      const form = contactMasterForms.get(id);
      const select = byId(id);
      const status = byId('billingMasterStatus');
@@ -9911,6 +9946,7 @@ ${form.elements.fromName.value}`;
      const index = select.value || duplicate || newContactKey(contacts);
      const previous = contacts;
      if (duplicate === undefined || select.value !== '') {
+      if(!permitSettlement('contacts'))return false;
       contacts = copyContactDirectory(contacts);
       contacts[index] = contact;
      }
@@ -9931,6 +9967,7 @@ ${form.elements.fromName.value}`;
      return true;
     }
     function beginBillingManager() {
+     if(!permitSettlement('contacts')||!permitSettlement('step2'))return;
      root.querySelector('[data-page="kontakte"]').click();
      openContact();
      contactReturnTarget = billingManager.id;
@@ -10131,6 +10168,7 @@ ${form.elements.fromName.value}`;
      return false;
     }
     function saveBillingObject() {
+     if(!permitSettlement('step2')||!permitSettlement('objects'))return false;
      const fields=Object.fromEntries(objectFields.map(([key,id])=>[key,byId(id).value.trim()]));
      if(!fields.propertyName) return billingMasterError('objectName','Bitte die Objektbezeichnung eingeben.');
      if(!Number.isInteger(Number(fields.propertyUnits))||Number(fields.propertyUnits)<1) return billingMasterError('billingObjectUnits','Bitte die Anzahl der Wohneinheiten eingeben.');
@@ -10408,6 +10446,7 @@ ${form.elements.fromName.value}`;
     byId('addObject').addEventListener('click',()=>{if(requestObjectEdit(null))revealMasterEditor('objectDetailPanel','propertyName');});
     byId('addUnit').addEventListener('click',()=>{if(requestUnitEdit(null)){unitObjectSelect.value=objectFilterId;renderUnits();unitAssignment.removeAttribute('aria-invalid');unitEditorBaseline=unitEditorState();revealMasterEditor('unitEntryCard','unitName');}});
     byId('saveUnit').addEventListener('click', () => {
+     if(!permitSettlement('units'))return;
      const status = byId('unitSaveStatus');
      status.hidden = false;
      if (!savedObjects.some(o=>o.id===unitObjectSelect.value)) {
@@ -10450,6 +10489,7 @@ ${form.elements.fromName.value}`;
      editUnit(unit);objectFilterId=unit.objectId;toggleUnitEntry(false);renderUnits();if(billingMatches){renderBillingContacts();refreshPositionAllocations();}if(!edited)showPropertyNext(unit.objectId,false);
     });
     function saveBillingMasterData(saveLease=false){
+     if(!permitSettlement('step2'))return false;
      const status=byId('billingMasterStatus');
      status.classList.remove('billing-master-error');
      const fail=message=>{status.textContent=message;return false;};
@@ -10468,6 +10508,8 @@ ${form.elements.fromName.value}`;
      if(byId('billingUnit').value&&byId('billingUnit').value!==u?.id)return fail('Wohnungsbezeichnung stimmt nicht mit der Auswahl überein.');
      const unit={id:u?.id||modelId(),objectId,name,floor:byId('unitLocation').value.trim(),area:byId('billingUnitArea').value.trim(),objectArea:byId('billingUnitObjectArea').value.trim(),share:byId('billingUnitShare').value.trim(),rooms:'',gardenArea:'',balcony:false,cellar:false,parking:false};
      const previous=[savedObjects,savedUnits,savedLeases];
+     if(!o&&!permitSettlement('objects'))return false;
+     if((!u||saveLease&&['name','floor','area','objectArea','share'].some(key=>String(u[key]??'')!==String(unit[key]??'')))&&!permitSettlement('units'))return false;
      if(saveLease){
       for(const id of masterDecimalIds.slice(2)) if(masterDecimal(byId(id).value)===null) return billingMasterError(id,'Bitte eine gültige Zahl eingeben.');
       const tenant=byId('tenantContact').value;
@@ -10482,6 +10524,7 @@ ${form.elements.fromName.value}`;
        if(end && (!Number.isFinite(dateDay(end)) || end<start))return billingMasterError('tenantTo','Mietende muss am oder nach dem Mietbeginn liegen.');
        const periods=existing?leaseTermsWithIds(existing.periods,true):[];
        const lease={...existing,id:existing?.id||modelId(),unitId:unit.id,tenantId:tenant,start,end,periods};
+       if(JSON.stringify(lease)!==JSON.stringify(existing)&&!permitSettlement('contacts'))return false;
        const issue=leaseError(lease,savedLeases,isWgUnit(unit));
        if(issue)return billingMasterError('tenantFrom',issue);
        savedLeases=existing?savedLeases.map(item=>item.id===existing.id?lease:item):[...savedLeases,lease];
@@ -10506,6 +10549,7 @@ ${form.elements.fromName.value}`;
     }
     let settlementPayments = {};
     function saveDraft(status, message, resetBilling = false, extraValues=null) {
+     if(!permitSettlement('app'))return false;
      try {
       if(modelBlocked){status.textContent='Altdatenkonflikt: Speicherung gesperrt. Bitte Daten prüfen.';return false;}
       const serialized=JSON.stringify({
@@ -11589,7 +11633,7 @@ ${form.elements.fromName.value}`;
     intakeControls.append(uploadActions);
     intakeLayout.append(statusBox,intakeControls);
     intakePanel.querySelector('.wizard-intro').after(intakeLayout);
-    const feedbackButton=action('',()=>openImportFeedback(feedbackButton));feedbackButton.className='import-feedback-trigger';feedbackButton.id='importFeedbackTrigger';feedbackButton.hidden=settlementAccess('import')==='hidden';
+    const feedbackButton=action('',()=>openImportFeedback(feedbackButton));feedbackButton.className='import-feedback-trigger';feedbackButton.id='importFeedbackTrigger';markSettlementControl(feedbackButton,'import');
     feedbackButton.append(importFeedbackIcon(),makeImportEl('span','Importfehler melden'));
     intakePanel.querySelector('.step-heading').append(feedbackButton);
     const manualIntakePlus=makeImportEl('span','+','billing-manual-plus');
@@ -12748,7 +12792,7 @@ ${form.elements.fromName.value}`;
      const financingStore=privateSettlementStore;
      const checkFinancingImportAccess=()=>{
       if(financingScopes.length&&(!financingStore||financingStore!==privateSettlementStore))throw Error('Bitte für den Import von Finanzierungen anmelden.');
-      if(financingScopes.some(scope=>!permitSettlement(scope,false)))throw Error('Der Import von Finanzierungen ist für diese Stammdaten gesperrt.');
+      if(financingScopes.some(scope=>!permitSettlement(scope,false)||!permitSettlement(scope==='objects'?'objectFinancing':'unitFinancing',false)))throw Error('Der Import von Finanzierungen ist für diese Stammdaten gesperrt.');
      };
      checkFinancingImportAccess();
      const validId=value=>typeof value==='string'&&value.length>0&&value.length<=200;
@@ -13681,6 +13725,7 @@ ${form.elements.fromName.value}`;
     notes.className = 'settlement-draft-status';
     root.querySelector('#abrechnung > .page-head').after(notes);
     byId('saveProperty').addEventListener('click', () => {
+     if(!permitSettlement('objects'))return;
      for (const field of root.querySelectorAll('#objectDetailPanel input[type="number"]')) {
       if (!field.reportValidity()) return;
      }
@@ -13994,6 +14039,7 @@ ${form.elements.fromName.value}`;
       saveStatus = status;
      }
      if (!saveStatus) return true;
+     if(!permitSettlement('step4'))return false;
      const previous = settlementPayments;
      settlementPayments = {...previous};
      for(const [key,value] of Object.entries(changes)){
@@ -14220,7 +14266,7 @@ ${form.elements.fromName.value}`;
      return JSON.stringify([record.year,record.unit,record.objectName,record.tenantName,record.periodStart,record.periodEnd,record.objectId,record.unitId,record.tenantId,record.leaseId,record.letter,record.report]);
     }
     function printSettlement() {
-     if(!permitSettlement('download'))return;
+     if(!permitSettlement('print'))return;
      if(yearlyDocument){
       const record=snapshotSettlement(yearlyDocument);
       void printSettlementPdf(reportTitle(record),()=>createSettlementPdf(record),settlementFilename(record));
@@ -14235,7 +14281,7 @@ ${form.elements.fromName.value}`;
     // Print the same PDF bytes used for download and sending. Native PDF printing
     // remains an explicit user gesture, especially on iOS and embedded browsers.
     async function printSettlementPdf(title,loadPdf,filename){
-     if(!permitSettlement('download'))return;
+     if(!permitSettlement('print'))return;
      const printWindow=window.open('','_blank');
      if(printWindow){
       printWindow.opener=null;
@@ -14244,12 +14290,12 @@ ${form.elements.fromName.value}`;
      }
      try{
       const blob=await loadPdf();
-      if(!permitSettlement('download',false)){if(printWindow&&!printWindow.closed)printWindow.close();return;}
+      if(!permitSettlement('print',false)){if(printWindow&&!printWindow.closed)printWindow.close();return;}
       if(!(blob instanceof Blob)||!blob.size)throw Error('PDF-Datei fehlt.');
       const url=URL.createObjectURL(blob);
       if(!printWindow||printWindow.closed){
        // A blocked popup must not prevent access to the actual PDF.
-       downloadHeating({name:filename,pdf:blob});
+       if(permitSettlement('download',false))downloadHeating({name:filename,pdf:blob});else settlementNotice('Bitte erlaube ein neues Fenster zum Drucken.');
        URL.revokeObjectURL(url);
        return;
       }
@@ -14261,7 +14307,7 @@ ${form.elements.fromName.value}`;
       const native=doc.createElement('a');native.href=url;native.textContent='PDF öffnen / drucken';native.style.cssText='font-weight:bold;padding:10px';
       const download=doc.createElement('a');download.href=url;download.download=filename;download.textContent='PDF herunterladen';download.style.padding='10px';
       const hint=doc.createElement('span');hint.textContent='Im PDF-Druckmenü oder über Teilen → Drucken.';
-      bar.append(native,download,hint);doc.body.append(bar);
+      bar.append(native);if(permitSettlement('download',false))bar.append(download);bar.append(hint);doc.body.append(bar);
       const mobile=/iPad|iPhone|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
       if(!mobile){
        const frame=doc.createElement('iframe');frame.title='Abrechnung als PDF';frame.src=url;frame.style.cssText='width:100%;height:calc(100vh - 85px);border:0';
@@ -14817,7 +14863,7 @@ ${form.elements.fromName.value}`;
      return createSettlementPdf({...record,letter,report:serializeReportNode(doc)},[]);
     }
     async function showYearlyPreview(timeline) {
-     if(!permitSettlement('reports'))return false;
+     if(!permitSettlement('step5')||!permitSettlement('reports')||!permitSettlement('view'))return false;
      const doc = previewOverlay.querySelector('.tenant-doc');
      const positions = yearlyPositions(timeline);
      const unit = billingUnitRecord();
@@ -14925,7 +14971,7 @@ ${form.elements.fromName.value}`;
      button.setAttribute('aria-busy','true');
      announceBillingCreation();
      try {
-     if(!permitSettlement('reports'))return;
+     if(!permitSettlement('step5')||!permitSettlement('reports')||!permitSettlement('view'))return;
      if (!checkWizardInputs(3)) return;
      if (!savePaymentEditors())return;
      if (!saveReviewedPositions()) {
@@ -14989,19 +15035,21 @@ ${form.elements.fromName.value}`;
     }
     byId('showPreview').addEventListener('click', () => openSettlementPreview());
     function refreshSettlementAccess(){
-     for(const button of root.querySelectorAll('[data-settlement-feature]'))button.hidden=settlementAccess(button.dataset.settlementFeature)==='hidden';
+     for(const button of root.querySelectorAll('[data-settlement-feature]'))markSettlementControl(button,button.dataset.settlementFeature);
      for(const button of pageButtons){
-      const rule=settlementPageRule[button.dataset.page]||'module';
-      button.hidden=button===propertyTab?settlementAccess('objects')==='hidden'&&settlementAccess('units')==='hidden':settlementAccess(rule)==='hidden';
+      const rule=settlementPageRule[button.dataset.page]||'app';
+      const navRule=button===propertyTab?'properties':rule;
+      markSettlementControl(button,navRule);
       const option=pageMenu.element.querySelector('[data-section-option="'+button.dataset.page+'"]');
-      if(option)option.closest('li').hidden=button.hidden;
+      if(option)markSettlementControl(option,navRule);
       const panel=root.getElementById(button.dataset.page);
       if(panel){const blocked=settlementAccess(rule)!=='all';panel.inert=blocked;panel.style.display=blocked?'none':'';}
      }
-     for(const [id,rule] of [['wegUploadButton','import'],['importFeedbackTrigger','import'],['startManual','manual'],['showPreview','reports'],['printPreviewButton','download']]){
-      const button=root.getElementById(id);if(button)button.hidden=settlementAccess(rule)==='hidden';
-     }
-     downloadSettlement.hidden=settlementAccess('download')==='hidden';
+     for(const [id,rule] of [['wegUploadButton','import'],['importFeedbackTrigger','import'],['startManual','manual'],['showPreview','step5'],['printPreviewButton','print']])
+       markSettlementControl(root.getElementById(id),rule);
+     markSettlementControl(downloadSettlement,'download');
+     [...wizardSteps,finishStep].forEach((button,index)=>markSettlementControl(button,'step'+(index+1)));
+     wizardPanels.forEach((panel,index)=>{panel.inert=settlementAccess('step'+(index+1))!=='all';});
      const active=pageButtons.find(button=>root.getElementById(button.dataset.page)?.classList.contains('active'));
      syncPropertyNavigation(active?.dataset.page);
      if(active&&settlementAccess(settlementPageRule[active.dataset.page]||'module')!=='all'){
@@ -15055,7 +15103,8 @@ ${form.elements.fromName.value}`;
       if (!existing) continue;
       const control = existing;
       control.dataset.nicSettlementAction = action;
-      control.hidden=settlementAccess(action==='upload'?'import':'manual')==='hidden';
+      if(!control.dataset.accessHandler){control.dataset.accessHandler='true';control.addEventListener('click',event=>{if(!permitSettlement(action==='upload'?'import':'manual')){event.preventDefault();event.stopImmediatePropagation();}},true);}
+      markSettlementControl(control,action==='upload'?'import':'manual');
       if (control.matches('a')) {
         const destination = new URL(location.href);
         destination.searchParams.set('modus', mode);
@@ -15100,7 +15149,7 @@ ${form.elements.fromName.value}`;
     // account/storage checks run. Switch once the workspace is ready, without
     // a busy label, an intermediate loading screen or a forced paint delay.
     // Preparation can migrate data, so it must run only after entry is requested.
-    if(storageReady||storageError||settlementAccess('module')!=='all'||settlementAccess('manual')!=='all')launch();
+    if(storageReady||storageError||settlementAccess('app')!=='all'||settlementAccess('manual')!=='all')launch();
     else beginSettlementStoragePreparation().then(launch);
     return true;
   }
@@ -15149,7 +15198,7 @@ ${form.elements.fromName.value}`;
     if (!host) return;
     const mode = new URLSearchParams(location.search).get('modus');
     const directPage=directSettlementPage();
-    const decision=settlementAccess('module');
+    const decision=settlementAccess(mode||directPage?(directPage?'app':mode==='upload'?'import':mode==='manuell'?'manual':'app'):'module');
     let gate=host.querySelector('[data-settlement-access-gate]');
     if(decision!=='all'){
       for(const child of host.children)if(child!==gate){child.inert=true;child.hidden=true;}

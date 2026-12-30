@@ -50,7 +50,7 @@ const routes={budget:'budget',own:'eigennutzung',rent:'vermietung',flip:'fix-fli
     });
    }
    await page.goto('http://localhost/',{waitUntil:'networkidle'});
-   if(await page.locator('#nicConsentDialog[open]').count())await page.getByRole('button',{name:'Ablehnen',exact:true}).click();
+   if(await page.locator('#nicConsentDialog[open]').count())await page.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true}).click();
    const home=page.locator('#nic-home-intro .nic-home-copy');
    const titleStyle=el=>{const s=getComputedStyle(el);return {font:s.fontSize,color:s.color,weight:s.fontWeight,align:s.textAlign,line:s.lineHeight}};
    const homeTitle=await home.locator('[data-home-title]').evaluate(titleStyle);
@@ -73,7 +73,7 @@ const routes={budget:'budget',own:'eigennutzung',rent:'vermietung',flip:'fix-fli
     if(key!=='settlement')assert(source.includes('data-nic-explanation="'+key+'"'),'Direct HTML contains complete route explanation');
     await page.goto('http://localhost/'+slug+'/',{waitUntil:'networkidle'});
     await page.waitForFunction(()=>document.documentElement.dataset.nicLayoutReady);
-    if(await page.locator('#nicConsentDialog[open]').count())await page.getByRole('button',{name:'Ablehnen',exact:true}).click();
+    if(await page.locator('#nicConsentDialog[open]').count())await page.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true}).click();
     if(key==='settlement'){
      const content=page.locator('#nicContentView');
      assert(await content.isVisible(),'Settlement content page is visible');

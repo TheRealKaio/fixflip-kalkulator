@@ -15,7 +15,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   for(const viewport of [{width:320,height:740},{width:390,height:844},{width:700,height:1000},{width:768,height:1024},{width:844,height:390},{width:1024,height:768},{width:1440,height:900},{width:1920,height:1080}]){
    await page.setViewportSize(viewport);await page.goto('http://localhost/');
    await page.waitForFunction(()=>document.documentElement.dataset.nicLayoutReady==='ready'&&document.querySelector('#nicFooterLegal'));
-   if(await page.getByRole('button',{name:'Ablehnen',exact:true}).isVisible())await page.getByRole('button',{name:'Ablehnen',exact:true}).click();
+   if(await page.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true}).isVisible())await page.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true}).click();
    const portrait=viewport.width<=700&&viewport.width<viewport.height;
    for(const [social,about,contact]of [[true,true,true],[false,true,true],[true,false,true],[true,true,false],[false,false,true],[false,false,false]]){
     await page.evaluate(({social,about,contact})=>{

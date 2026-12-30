@@ -21,7 +21,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
       contentType:({'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg'})[path.extname(file)]||'text/plain'});
     });
     await page.goto('http://localhost/'+slug+'/',{waitUntil:'domcontentloaded'});
-    const deny=page.getByRole('button',{name:'Ablehnen',exact:true});
+    const deny=page.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true});
     if(await deny.isVisible())await deny.click();
     await page.waitForFunction(m=>document.body.dataset.calculator===m&&window.NICCalculators?.active===m,mode,{timeout:30000});
     await page.waitForFunction(()=>{

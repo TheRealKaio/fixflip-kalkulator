@@ -20,7 +20,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     await route.fulfill({body:fs.readFileSync(file),contentType:({'.html':'text/html','.js':'application/javascript','.json':'application/json','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp'})[path.extname(file)]||'application/octet-stream'});
    });
    await page.goto('http://localhost/fixflip-kalkulator/',{waitUntil:'networkidle'});
-   if(await page.locator('#nicConsentDialog[open]').count())await page.getByRole('button',{name:'Ablehnen',exact:true}).click();
+   if(await page.locator('#nicConsentDialog[open]').count())await page.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true}).click();
    // Real homepage editorial link grouping; no private or live data required.
    const editorialLinks=await page.evaluate(()=>{
     const section=document.createElement('div');section.className='ic-landing ic-home-editorial';
@@ -51,7 +51,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await page.goto('http://localhost/fixflip-kalkulator/admin.html',{waitUntil:'networkidle'});
    await page.waitForFunction(()=>location.hash.startsWith('#admin'),null,{timeout:10000});
    await page.locator('#nicAdminContent[data-ready="true"]').waitFor({timeout:20000}).catch(async error=>{throw new Error('Admin setup: '+JSON.stringify({url:page.url(),errors,body:await page.locator('body').getAttribute('class')})+' '+error.message);});
-   if(await page.locator('#nicConsentDialog[open]').count())await page.getByRole('button',{name:'Ablehnen',exact:true}).click();
+   if(await page.locator('#nicConsentDialog[open]').count())await page.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true}).click();
    // The native Admin panel may be mounted before its settings form finishes
    // loading. Wait for the shared layout and enabled save control before editing.
    await page.waitForFunction(()=>document.documentElement.dataset.nicLayoutReady && [...document.querySelectorAll('[id$="saveSettings"]')].some(button=>!button.disabled));

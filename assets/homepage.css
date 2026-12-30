@@ -5,25 +5,15 @@ body.nic-home-active:not(.nic-legal-open):not(.nic-admin-open) .app>main.section
 body.nic-home-active:not(.nic-legal-open):not(.nic-admin-open) .app>.bottom,
 body.nic-home-active:not(.nic-legal-open):not(.nic-admin-open) .app>.nic-actions-above-footer{display:none!important}
 body.nic-home-active #nic-home-intro.nic-home-intro{display:flex;flex-direction:column;gap:16px;flex:1;min-width:0;width:100%;margin:0;padding:0 0 var(--nic-content-footer-gap,16px);border:0;background:transparent;color:var(--ink,#263b3a);box-sizing:border-box}
-#nic-home-intro .nic-home-groups{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:16px}
-#nic-home-intro .nic-home-group,#nic-home-intro .nic-home-copy{min-width:0;width:100%;max-width:none;margin:0;padding:24px}
-#nic-home-intro .nic-home-property{grid-column:1/-1}
-#nic-home-intro .nic-home-group{display:flex;flex-direction:column}
-#nic-home-intro .nic-home-group>.nic-home-options{flex:1}
-#nic-home-intro .nic-home-options.deal-type-row{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:8px!important;min-width:0}
-#nic-home-intro .nic-home-planning>.nic-home-options{grid-template-columns:repeat(2,minmax(0,1fr))!important}
-#nic-home-intro .nic-home-property>.nic-home-options{grid-template-columns:repeat(3,minmax(0,1fr))!important}
-#nic-home-intro .nic-home-options>.deal-type-option{width:100%;text-decoration:none;grid-column:auto!important}
+#nic-home-intro .nic-home-copy{min-width:0;width:100%;max-width:none;margin:0;padding:24px}
 #nic-home-intro .nic-home-copy{flex:0 0 auto;padding:18px;border-radius:var(--nic-brand-radius,22px)}
-#nic-home-intro .nic-home-group>h2{margin:0 0 16px}
 #nic-home-intro .nic-eyebrow{margin:0 0 8px;color:var(--nic-green-bg,#075c55)}
 #nic-home-intro .nic-home-text-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:24px}
 #nic-home-intro .nic-home-text-columns h3{margin:0 0 8px}
 #nic-home-intro .nic-home-copy p{line-height:1.6}
 @media(max-width:700px){
- #nic-home-intro .nic-home-groups,#nic-home-intro .nic-home-text-columns{grid-template-columns:minmax(0,1fr)}
- #nic-home-intro .nic-home-planning>.nic-home-options,#nic-home-intro .nic-home-property>.nic-home-options{grid-template-columns:minmax(0,1fr)!important}
- #nic-home-intro .nic-home-group,#nic-home-intro .nic-home-copy{padding:20px}
+ #nic-home-intro .nic-home-text-columns{grid-template-columns:minmax(0,1fr)}
+ #nic-home-intro .nic-home-copy{padding:20px}
 }
 
 /* Introduction uses the entire content card and German automatic hyphenation. */
@@ -282,7 +272,6 @@ body .app>.hero .nic-mobile-calculator-options[hidden],
 body .app>.hero .nic-mobile-calculator-option[hidden]{display:none!important}
 
 /* Preserve server/client hidden state even against legacy card display rules. */
-#nic-home-intro .nic-home-group[hidden],#nic-home-intro .deal-type-option[hidden]{display:none!important}
 
 /* Unified dropdown: centered white panel on a dedicated line above the hero heading. */
 .app>.hero:has(>.nic-global-dropdown-shell:not([hidden])){overflow:visible!important}
@@ -367,151 +356,22 @@ body .app>.hero .nic-mobile-calculator-option[hidden]{display:none!important}
  background:#e1f1e9!important;color:var(--nic-green-bg,#075c55)!important
 }
 .app>.hero>.nic-global-dropdown-shell .nic-mobile-calculator-option.is-selected .nic-mobile-calculator-check{display:inline}
-/* Remaining tiles claim the entire freed row width, both on homepage and calculator pages. */
-/* Keep the approved 1:2 homepage grouping until a whole group disappears. */
-#nic-home-intro .nic-home-groups:has(>.nic-home-group[hidden]){
- grid-template-columns:minmax(0,1fr)!important
-}
-#nic-home-intro .nic-home-planning>.nic-home-options,
-#nic-home-intro .nic-home-property>.nic-home-options{
- grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))!important
-}
-.deal-type-card:not(.nic-portrait-calculator-menu)>.deal-type-row{
- display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr))!important;
- gap:8px!important
-}
-@media(max-width:700px){
- .deal-type-card:not(.nic-portrait-calculator-menu)>.deal-type-row{
-  grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))!important
- }
-}
-/* The hidden attribute always wins over old responsive display!important declarations. */
-#nic-home-intro .nic-home-group[hidden],
-#nic-home-intro .nic-home-options>.deal-type-option[hidden],
-.deal-type-card .deal-type-option[hidden],
+/* The dropdown hidden attribute overrides shared responsive rules. */
 .app>.hero>.nic-global-dropdown-shell[hidden],
 .app>.hero>.nic-global-dropdown-shell .nic-mobile-calculator-controls[hidden],
 .app>.hero>.nic-global-dropdown-shell .nic-mobile-calculator-option[hidden]{display:none!important}
 
-/* Narrow portrait follows the same one-line wording rule as the shared dropdown. */
-@media(max-width:700px) and (orientation:portrait){
- .nic-portrait-calculator-menu .nic-mobile-calculator-current-text,
- .nic-portrait-calculator-menu .nic-mobile-calculator-option-text{
-  white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important
- }
-}
-
-/* Remove residual fixed widths from legacy menu buttons. */
-.deal-type-card:not(.nic-portrait-calculator-menu)>.deal-type-row>.deal-type-option:not([hidden]),
-#nic-home-intro .nic-home-options>.deal-type-option:not([hidden]){
- box-sizing:border-box!important;min-width:0!important;width:100%!important;max-width:none!important;flex:1 1 auto!important
-}
-
-/* Empty or administratively disabled six-button shell must collapse completely. */
-body .app>.hero>.deal-type-card.nic-portrait-calculator-menu[hidden],
-body .app>main.section>.deal-type-card[hidden]{display:none!important}
-
-@media(max-width:700px) and (orientation:portrait){
- html body:not(.nic-embed) .app > main.section > .deal-type-card > .deal-type-row{
-  grid-template-columns:repeat(2,minmax(0,1fr))!important;
- }
- html body:not(.nic-embed) .app > main.section > .deal-type-card > .deal-type-row:has(> .deal-type-option:not([hidden])):not(:has(> .deal-type-option:not([hidden]) ~ .deal-type-option:not([hidden]))){
-  grid-template-columns:minmax(0,1fr)!important;
- }
-}
-
-/* Landscape calculator navigation: never let the sixth button sit alone.
-   Use the actual menu width, not the viewport width, to switch from 6 to 3+3. */
-@media (orientation:landscape){
-  .deal-type-card:not(.nic-standalone-calculator-menu){
-    container-type:inline-size;
-  }
-  @container (max-width:999px){
-    .deal-type-card:not(.nic-standalone-calculator-menu) > .deal-type-row{
-      grid-template-columns:repeat(3,minmax(0,1fr))!important;
-    }
-  }
-  @container (min-width:1000px){
-    .deal-type-card:not(.nic-standalone-calculator-menu) > .deal-type-row{
-      grid-template-columns:repeat(6,minmax(0,1fr))!important;
-    }
-  }
-}
-
-
-/* Calculator pages only: compact equal-height six-tile bar with icon and two-line
-   title. This never targets #nic-home-intro or the independent home button bar. */
-html body:not(.nic-embed) .app .deal-type-card > .deal-type-row > .deal-type-option:not([hidden]){
- display:grid!important;
- grid-template-columns:minmax(0,1fr)!important;
- grid-template-rows:26px auto!important;
- align-content:center!important;
- align-items:center!important;
- justify-items:center!important;
- row-gap:7px!important;
- box-sizing:border-box!important;
- width:100%!important;
- height:auto!important;
- min-height:99px!important;
- max-height:none!important;
- padding:12px 7px!important;
-}
-html body:not(.nic-embed) .app .deal-type-card > .deal-type-row > .deal-type-option > .nic-menu-icon{
- grid-column:1!important;
- grid-row:1!important;
- justify-self:center!important;
- align-self:center!important;
- margin:0!important;
- width:24px!important;
- height:24px!important;
-}
-html body:not(.nic-embed) .app .deal-type-card > .deal-type-row > .deal-type-option strong{
- grid-column:1!important;
- grid-row:2!important;
- display:block!important;
- align-self:center!important;
- justify-self:stretch!important;
- width:100%!important;
- max-width:100%!important;
- margin:0!important;
- padding:0!important;
- line-height:1.25!important;
- text-align:center!important;
-}
-html body:not(.nic-embed) .app .deal-type-card > .deal-type-row > .deal-type-option strong .nic-calculator-title-line{
- display:block!important;
- width:100%!important;
- white-space:nowrap!important;
- line-height:1.25!important;
- text-align:center!important;
-}
-html body:not(.nic-embed) .app .deal-type-card > .deal-type-row > .deal-type-option small{
- display:none!important;
-}
-/* Admin visibility must beat every legacy tile display rule. A disabled
-   calculator option is never visible, even before the navigation JS runs. */
-html body:not(.nic-embed) .app .deal-type-card > .deal-type-row > .deal-type-option[hidden],
-html body:not(.nic-embed) .app .deal-type-card > .deal-type-row > .deal-type-option[data-nic-nav-obsolete="true"]{
- display:none!important;
-}
-
-@media(max-width:700px) and (orientation:portrait){
- html body:not(.nic-embed) .app .deal-type-card > .deal-type-row > .deal-type-option strong .nic-calculator-title-line{
-  white-space:normal!important;
-  overflow-wrap:anywhere;
- }
-}
-
-
-/* Homepage button captions stay on one line, even in narrower grid cells. */
-#nic-home-intro .nic-home-options > .deal-type-option{
- container-type:inline-size;
-}
-html body #nic-home-intro .nic-home-options > .deal-type-option strong{
- white-space:nowrap!important;
- overflow-wrap:normal!important;
- font-size:min(var(--nic-body-font-size, 18px), 5.6cqi)!important;
-}
-
 /* Mieterabrechnung: separate editierbare Informationssektion und responsive Erfassungswege */
 .nic-settlement-start{display:block!important}.nic-settlement-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:4px 0 24px}.nic-settlement-action{min-height:56px;padding:14px 18px;border:1px solid #075c55;border-radius:12px;background:#075c55;color:#fff;font:inherit;font-weight:700;cursor:pointer;white-space:normal;text-align:center}.nic-settlement-action:hover{background:#0b746a}.nic-settlement-action:focus-visible{outline:3px solid #b37b00;outline-offset:3px}.nic-settlement-lower{line-height:1.6}.nic-settlement-lower>*:first-child{margin-top:0}@media(max-width:700px){.nic-settlement-actions{grid-template-columns:minmax(0,1fr);gap:12px}.nic-settlement-action{width:100%}}
+
+/* The dropdown is now the sole public calculator navigation. The old state
+   carrier remains in the DOM for the calculator engines, never in the layout. */
+body:not(.nic-embed) .app>main.section>.deal-type-card{display:none!important}
+/* The hero image/copy is independent of the dropdown and main navigation. */
+html body:not(.nic-admin-open):not(.nic-legal-open):not(.nic-embed) .app>.hero.nic-hero-image-hidden{
+  background:none!important;border:0!important;box-shadow:none!important;
+  min-height:0!important;max-height:none!important;height:auto!important;padding:0!important;
+}
+html body:not(.nic-admin-open):not(.nic-legal-open):not(.nic-embed) .app>.hero.nic-hero-image-hidden>:not(.nic-global-dropdown-shell):not(.nic-brand-bar):not(.hero-top){display:none!important}
+html body:not(.nic-admin-open):not(.nic-legal-open):not(.nic-embed) .app>.hero.nic-hero-image-hidden.nic-hero-no-dropdown>.nic-global-dropdown-shell{display:none!important}
+html body:not(.nic-admin-open):not(.nic-legal-open):not(.nic-embed) .app:has(>.nic-brand-bar)>.hero.nic-hero-image-hidden.nic-hero-no-dropdown{display:none!important;margin:0!important}

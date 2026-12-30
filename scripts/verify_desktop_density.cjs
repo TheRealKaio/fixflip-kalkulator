@@ -19,7 +19,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   });
   await page.goto('http://localhost/budget/',{waitUntil:'networkidle'});
   await page.waitForFunction(()=>document.documentElement.dataset.nicLayoutReady);
-  await page.getByRole('button',{name:'Ablehnen',exact:true}).click();
+  await page.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true}).click();
   const measure=()=>page.evaluate(()=>{
    const hero=document.getElementById('heroTitle').closest('.hero'),box=hero.getBoundingClientRect();
    return {scale:parseFloat(getComputedStyle(document.body).zoom)||1,logo:document.querySelector('.brand-logo').getBoundingClientRect().width,

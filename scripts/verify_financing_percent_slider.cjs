@@ -24,7 +24,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    });
    for(const [route,input,equity] of [['vermietung','rentLtv','rentEquity'],['eigennutzung','ltv','ownEquityInput']]){
     await page.goto('http://localhost/'+route+'/',{waitUntil:'domcontentloaded'});
-    const consent=page.getByRole('button',{name:'Ablehnen',exact:true});
+    const consent=page.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true});
     if(route==='vermietung'){
      await consent.waitFor({state:'visible',timeout:15000});
      await consent.click();

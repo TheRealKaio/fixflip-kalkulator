@@ -51,7 +51,7 @@ def build(site, repo=ROOT):
     # Preserve the acceptance checks performed by the former assertion-only
     # historic patches; these still guard the current generated files.
     cookie = (site / "statistics.js").read_text(encoding="utf-8")
-    for token in ["title.textContent='Cookies zustimmen'", "['denied','Ablehnen']",
+    for token in ["title.textContent='Cookies zustimmen'", "['denied','Nur technisch erforderliche Cookies']",
                   "['granted','Zustimmen']", "b.textContent='Cookie-Hinweis'",
                   "mit Wirkung für die Zukunft"]:
         if token not in cookie:

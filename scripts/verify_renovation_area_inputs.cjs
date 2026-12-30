@@ -23,7 +23,7 @@ async function verify(browser,engine,viewport,slug,mode){
   const area=panel.locator('[data-area-key="bathArea"]'),row=panel.locator('.trade-row-fixed:has([data-area-key="bathArea"])'),amount=row.locator(rent?'.rent-trade-amount':'.trade-amount');
   await page.goto(origin+'/'+slug+'/');
   await page.waitForFunction(()=>window.NICSettings?.current);
-  const consent=page.locator('#nicConsentDialog[open]');await consent.waitFor({state:'visible'});await consent.getByRole('button',{name:'Ablehnen',exact:true}).click();await consent.waitFor({state:'hidden'});
+  const consent=page.locator('#nicConsentDialog[open]');await consent.waitFor({state:'visible'});await consent.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true}).click();await consent.waitFor({state:'hidden'});
   await button.click();await area.waitFor({state:'visible'});
   assert.equal(await panel.locator('.trade-area-input input').count(),4,'All four area trades');
   assert.equal(await area.inputValue(),'');

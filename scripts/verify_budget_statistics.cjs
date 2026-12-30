@@ -5,7 +5,7 @@ const origin='https://www.neustart-immocheck.de';
 const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.webp':'image/webp','.woff2':'font/woff2'};
 const consent='nic_statistics_consent_v1',stats='nic_statistics_v1';
 async function run(browser,engine,viewport){
- const page=await browser.newPage({viewport,serviceWorkers:'block'}),events=[],errors=[];
+ const context=await browser.newContext({viewport,serviceWorkers:'block'}),page=await context.newPage(),events=[],errors=[];
  let admin=false,reset=0,more=0;
  const settings=JSON.parse(fs.readFileSync('assets/site-settings.json','utf8'));
  // Enable a synthetic GA tag, but intercept every request. No real network traffic.
@@ -13,7 +13,7 @@ async function run(browser,engine,viewport){
  const examples=Array.from({length:8},(_,i)=>({id:String(8-i),date:'2026-12-29',income:4600,expenses:2200,loan:320000,adults:2,children:1}));
  const data=()=>({from:'2026-12-01',through:'2026-12-29',events:{},calculators:{},devices:{},systems:{},sources:{},budget:reset?{rows:[],count:0,averages:{},nextBefore:null}:{rows:examples.slice(0,6),count:8,averages:{income:4600,expenses:2200,loan:320000,adults:1.75,children:1},nextBefore:'3'}});
  page.on('pageerror',err=>errors.push(err.message));
- await page.route('**/*',async route=>{
+ await context.route('**/*',async route=>{
   const u=new URL(route.request().url()),r=u.searchParams.get('r');
   if(u.hostname==='api.statistiken.bundesbank.de')return route.fulfill({contentType:'text/csv',body:'TIME_PERIOD;OBS_VALUE\n2026-09;4,09'});
   if(r==='statistics-event'){
@@ -37,7 +37,7 @@ async function run(browser,engine,viewport){
  await dialog.waitFor({state:'visible'});
  assert.match(await dialog.locator('#nicBudgetConsentInfo').textContent(),/1.000 €/);
  assert.equal(await page.evaluate(()=>NICAnalytics.hasBudgetConsent()),false);
- await dialog.getByRole('button',{name:'Ablehnen',exact:true}).click();
+ await dialog.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true}).click();
  const income=page.locator('#budgetNetIncome');
  const typeIncome=async value=>{await income.click();await income.press('ControlOrMeta+a');await income.pressSequentially(value);await income.press('Tab');};
  await income.waitFor({state:'visible'});
@@ -53,13 +53,49 @@ async function run(browser,engine,viewport){
  assert.equal(emitted.length,before+1,JSON.stringify(events.map(x=>x.body)));
  const calc=emitted.at(-1),expected=await page.evaluate(()=>{let m=budgetModel();return {income:Math.round(m.income/100)*100,expenses:Math.round(m.expenses/100)*100,loan:Math.round(m.loan/1000)*1000,adults:Number(document.getElementById('budgetAdults').value),children:Number(document.getElementById('budgetChildren').value)}});
  assert.deepEqual(calc.body.budget,expected);assert.equal(calc.body.budgetConsent,true);
- assert.deepEqual(Object.keys(calc.body).sort(),['budget','budgetConsent','calculator','event','section']);
+ assert.deepEqual(Object.keys(calc.body).sort(),['budget','budgetConsent','budgetSequence','budgetWindow','calculator','event','section']);
+ assert.match(calc.body.budgetWindow,/^[a-f0-9]{32}$/);
+ assert.equal(calc.body.budgetSequence,1);
+ // A second tab uses the same browser-level temporary window and monotonic
+ // sequence. Reloads and ordinary changes do not create a new sample ID.
+ await typeIncome('4900');await page.waitForTimeout(1450);
+ const second=events.filter(x=>x.body.budget).at(-1).body;
+ assert.equal(second.budgetWindow,calc.body.budgetWindow);assert.equal(second.budgetSequence,2);
+ const other=await context.newPage();
+ try{
+  await other.goto(origin+'/budget/');
+  const otherIncome=other.locator('#budgetNetIncome');
+  await otherIncome.click();await otherIncome.press('ControlOrMeta+a');await otherIncome.pressSequentially('5010');await otherIncome.press('Tab');
+  await other.waitForTimeout(1450);
+  const third=events.filter(x=>x.body.budget).at(-1).body;
+  assert.equal(third.budgetWindow,calc.body.budgetWindow);assert.equal(third.budgetSequence,3);
+  assert.notDeepEqual(third.budget,second.budget);
+ }finally{await other.close();}
+ // A reset/zero is not a valid new result and cannot replace the sample.
+ const previous=events.filter(x=>x.body.budget).length;
+ await typeIncome('0');await page.waitForTimeout(1450);
+ assert.equal(events.filter(x=>x.body.budget).length,previous);
+ // Expire the anonymous client-side state without altering the calculator
+ // or consent timestamp; a valid later calculation gets a fresh window.
+ await page.evaluate(()=>new Promise((resolve,reject)=>{
+  const request=indexedDB.open('nic_budget_statistics_window_v1',1);request.onerror=()=>reject(request.error);
+  request.onsuccess=()=>{const db=request.result,tx=db.transaction('windows','readwrite'),store=tx.objectStore('windows'),get=store.get('budget');
+   get.onsuccess=()=>{const state=get.result;state.expiresAt=Date.now()-1;store.put(state,'budget');};
+   tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error);};
+  };
+ }));
+ await typeIncome('5100');await page.waitForTimeout(1450);
+ const next=events.filter(x=>x.body.budget).at(-1).body;
+ assert.notEqual(next.budgetWindow,calc.body.budgetWindow);assert.equal(next.budgetSequence,1);
+ const latestCount=events.filter(x=>x.body.budget).length;
  assert.equal(calc.headers.cookie,undefined);assert.equal(calc.headers['x-nic-csrf'],undefined);
  assert.ok(!(await page.evaluate(()=>JSON.stringify(window.dataLayer||[]))).includes('"income"'));
+ assert.ok(!(await page.evaluate(()=>JSON.stringify(window.dataLayer||[]))).includes(calc.body.budgetWindow));
  assert.ok(!(await page.evaluate(key=>localStorage.getItem(key),stats)).includes('"budgetValues"'));
  // Revoke while an edit is pending: no new budget record.
- await typeIncome('5100');await page.evaluate(()=>{NICAnalytics.openConsent();});await dialog.getByRole('button',{name:'Ablehnen',exact:true}).click();await page.waitForTimeout(1100);
- assert.equal(events.filter(x=>x.body.budget).length,emitted.length);
+ await typeIncome('5200');await page.evaluate(()=>{NICAnalytics.openConsent();});await dialog.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true}).click();await page.waitForTimeout(1100);
+ assert.equal(events.filter(x=>x.body.budget).length,latestCount);
+
  admin=true;await page.goto(origin+'/#admin-stats');
  const card=page.locator('#nicAdminContent #budgetStatistics');await card.waitFor({state:'visible'});
  await page.waitForFunction(()=>document.getElementById('budgetStatsCount')?.textContent==='8 Einträge');
@@ -77,7 +113,7 @@ async function run(browser,engine,viewport){
  await page.waitForFunction(()=>document.getElementById('budgetStatsCount')?.textContent==='0 Einträge');assert.equal(reset,1);assert.equal(await card.locator('#budgetStatsRows tr').count(),0);
  assert.match(await card.locator('#budgetStatsMetrics').innerText(),/—/);
  assert.deepEqual(errors,[]);
- console.log(engine,viewport.width,'consent upgrade/deny/revoke, rounded internal-only collection, real Admin five-row disclosure, pagination, reset');
- await page.close();
+ console.log(engine,viewport.width,'consent upgrade/deny/revoke, cross-tab 24h windows and reset, rounded internal-only collection, real Admin five-row disclosure, pagination, reset');
+ await context.close();
 }
 (async()=>{for(const [engine,type] of (process.env.BUDGET_CHROMIUM_ONLY?[['Chromium',chromium]]:[['Chromium',chromium],['WebKit',webkit]])){const browser=await type.launch({headless:true});try{for(const viewport of [{width:1440,height:900},{width:810,height:1080},{width:390,height:844}])await run(browser,engine,viewport);}finally{await browser.close();}}})().catch(err=>{console.error(err);process.exit(1)});

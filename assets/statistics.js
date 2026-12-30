@@ -2,11 +2,41 @@
 'use strict';
 const C=window.NICStatsCore,S=window.NICSettings;if(!C||!S)return;
 const STORAGE='nic_statistics_v1',CONSENT='nic_statistics_consent_v1';
+const BUDGET_WINDOW_DB='nic_budget_statistics_window_v1',BUDGET_WINDOW_MS=86400000;
 let started=false,section='website',calculator=null,pageLogged=false,lastCalculator=null,pending=null,debounce=null,googleStarted=false;
 const configured=new Set(),snapshots={};
 const environment={...C.detectDevice(navigator),source:C.source(document.referrer,location.href)};
 function readConsent(){try{const s=JSON.parse(localStorage.getItem(CONSENT));return s&&Date.now()-s.at<180*86400000&&['granted','denied'].includes(s.status)?s.status:null;}catch(_){return null;}}
 function hasBudgetConsent(){try{return readConsent()==='granted'&&JSON.parse(localStorage.getItem(CONSENT))?.budgetValues===true;}catch(_){return false;}}
+// IndexedDB's read/write transaction serializes allocation across same-origin
+// tabs. No account identifier, IP, device fingerprint or financial value is
+// used/stored in this short-lived browser token. If storage is unavailable,
+// omit the detailed sample rather than create an undeduplicated record.
+function budgetWindow(){
+ return new Promise(resolve=>{
+  let request;try{request=indexedDB.open(BUDGET_WINDOW_DB,1);}catch(_){resolve(null);return;}
+  request.onupgradeneeded=()=>request.result.createObjectStore('windows');
+  request.onerror=()=>resolve(null);request.onblocked=()=>resolve(null);
+  request.onsuccess=()=>{
+   const db=request.result;db.onversionchange=()=>db.close();let result=null;
+   try{
+    const tx=db.transaction('windows','readwrite'),store=tx.objectStore('windows');
+    tx.oncomplete=()=>{db.close();resolve(result);};tx.onabort=tx.onerror=()=>{db.close();resolve(null);};
+    const get=store.get('budget');
+    get.onsuccess=()=>{
+     if(!hasBudgetConsent()){store.delete('budget');return;}
+     const now=Date.now();let state=get.result;
+     if(!state||!Number.isSafeInteger(state.expiresAt)||state.expiresAt<=now||state.expiresAt>now+BUDGET_WINDOW_MS||!(/^[a-f0-9]{32}$/).test(state.token)||!Number.isSafeInteger(state.sequence)||state.sequence<0){
+      const token=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+      state={token,expiresAt:now+BUDGET_WINDOW_MS,sequence:0};
+     }
+     state.sequence++;store.put(state,'budget');result={budgetWindow:state.token,budgetSequence:state.sequence};
+    };
+   }catch(_){db.close();resolve(null);}
+  };
+ });
+}
+function clearBudgetWindow(){try{indexedDB.deleteDatabase(BUDGET_WINDOW_DB);}catch(_){}}
 function budgetValues(){
  if(!hasBudgetConsent()||typeof window.budgetModel!=='function')return null;
  try{const m=window.budgetModel(),adults=Number(document.getElementById('budgetAdults')?.value),children=Number(document.getElementById('budgetChildren')?.value);
@@ -45,7 +75,15 @@ function track(type,which=calculator,options={}){
 function recordEvent(type,which,options,section){
  const calc=C.CALCULATORS.includes(which)?which:null,key=calc||section;
  try{const data=C.record(readData(),type,calc,environment);localStorage.setItem(STORAGE,JSON.stringify(data));window.dispatchEvent(new Event('nic:statistics-updated'));}catch(_){/* Statistics must never interrupt a calculation or PDF. */}
- try{const event={event:type,section:C.SECTIONS.includes(section)?section:(calc==='finance'?'flip':key),calculator:calc};if(type==='page_view')Object.assign(event,{device:environment.device,system:environment.os,source:environment.source});if(type==='calculate'&&calc==='budget'&&options.budget&&hasBudgetConsent())Object.assign(event,{budget:options.budget,budgetConsent:true});window.NICAccess?.recordStatistics(event)?.catch(()=>{});}catch(_){/* Global statistics are optional and must not interrupt calculator actions. */}
+ try{const event={event:type,section:C.SECTIONS.includes(section)?section:(calc==='finance'?'flip':key),calculator:calc};if(type==='page_view')Object.assign(event,{device:environment.device,system:environment.os,source:environment.source});
+  (async()=>{
+   if(type==='calculate'&&calc==='budget'&&options.budget&&hasBudgetConsent()){
+    const window=await budgetWindow();
+    if(window&&hasBudgetConsent())Object.assign(event,{budget:options.budget,budgetConsent:true,...window});
+   }
+   if(readConsent()==='granted')await window.NICAccess?.recordStatistics(event);
+  })().catch(()=>{});
+ }catch(_){/* Global statistics are optional and must not interrupt calculator actions. */}
  try{const id=googleTag(key);if(id){const path=S.pages.find(p=>p[0]===key)?.[2]||(key==='settlement'?'nebenkostenabrechnung/':'');window.gtag('event',C.EVENTS[type],{send_to:id,page_location:new URL(path,S.ROOT).href,page_title:S.pageMeta(S.current,key).title,page_referrer:cleanReferrer(),calculator_id:calc||'none',method:['save','share_fallback','web_share'].includes(options.method)?options.method:undefined});}}catch(_){/* Tag blockers do not affect calculator behavior. */}
  return true;
 }
@@ -54,9 +92,9 @@ function fingerprint(key){const root=rootFor(key);return root?Array.from(root.qu
 function validCalculation(key){const id=key==='budget'?'budgetNetIncome':key==='rent'?'rentPurchase':key==='finance'?'loan':'purchase';const v=document.getElementById(id)?.value||'';return Number(v.replace(/\s/g,'').replace(/\./g,'').replace(',','.'))>0;}
 function flush(){
  clearTimeout(debounce);debounce=null;const change=pending;pending=null;if(!change||readConsent()!=='granted')return;
- const {key,value,valid}=change;if(value!==snapshots[key]&&valid){snapshots[key]=value;track('calculate',key,key==='budget'?{budget:budgetValues()}:{});}
+ const {key,value,valid,budget}=change;if(value!==snapshots[key]&&valid){snapshots[key]=value;track('calculate',key,key==='budget'?{budget}:{});}
 }
-function schedule(key){if(!C.CALCULATORS.includes(key)||readConsent()!=='granted')return;pending={key,value:fingerprint(key),valid:validCalculation(key)};clearTimeout(debounce);debounce=setTimeout(flush,900);}
+function schedule(key){if(!C.CALCULATORS.includes(key)||readConsent()!=='granted')return;const valid=validCalculation(key);pending={key,value:fingerprint(key),valid,budget:key==='budget'&&valid?budgetValues():null};clearTimeout(debounce);debounce=setTimeout(flush,900);}
 function begin(){
  if(!started||readConsent()!=='granted')return;
  if(!pageLogged){pageLogged=true;track('page_view',calculator||(C.CALCULATORS.includes(section)?section:null));}
@@ -68,7 +106,7 @@ function setConsent(value){
  const next=value==='granted'?'granted':'denied';
  try{localStorage.setItem(CONSENT,JSON.stringify({status:next,at:Date.now(),budgetValues:next==='granted'}));}catch(_){document.getElementById('nicConsentStatus').textContent='Die Auswahl konnte nicht gespeichert werden. Es wird keine Statistik erfasst.';return;}
  const dialog=document.getElementById('nicConsentDialog');dialog?.close();
- if(next==='granted'){begin();}else{clearTimeout(debounce);pending=null;for(const id of configured)window['ga-disable-'+id]=true;if(googleStarted){window.gtag?.('consent','update',{analytics_storage:'denied',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});location.reload();}}
+ if(next==='granted'){begin();}else{clearTimeout(debounce);pending=null;clearBudgetWindow();for(const id of configured)window['ga-disable-'+id]=true;if(googleStarted){window.gtag?.('consent','update',{analytics_storage:'denied',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});location.reload();}}
 }
 function openConsent(){let dialog=document.getElementById('nicConsentDialog');if(!dialog){
  dialog=document.createElement('dialog');dialog.id='nicConsentDialog';dialog.className='nic-consent';dialog.setAttribute('aria-labelledby','nicConsentTitle');

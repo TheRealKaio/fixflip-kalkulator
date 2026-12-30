@@ -25,7 +25,7 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
    });
    for(const slug of ['', 'nebenkostenabrechnung/','preise/','warum-immocheck/','budget/','vermietung/','fix-flip/','eigennutzung/','finanzierungsrechner/']){
     await page.goto('http://localhost'+prefix+slug,{waitUntil:'domcontentloaded'});
-    const deny=page.getByRole('button',{name:'Ablehnen',exact:true});if(await deny.isVisible())await deny.click();
+    const deny=page.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true});if(await deny.isVisible())await deny.click();
     await page.waitForFunction(()=>window.NICSettings?.ready&&document.documentElement.dataset.nicLayoutReady);
     const observed=await page.evaluate(()=>{
      const s=NICSettings.current,el=document.getElementById('heroTitle');

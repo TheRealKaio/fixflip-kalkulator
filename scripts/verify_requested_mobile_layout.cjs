@@ -91,7 +91,7 @@ const fs=require('node:fs'),path=require('node:path');
    const root=document.querySelector('#nic-home-intro'),intro=root?.querySelector('.nic-home-copy'),groups=root?.querySelector('.nic-home-groups');
    return {root:!!root,intro:!!intro,groups:!!groups,correctOrder:!!(intro&&groups&&(intro.compareDocumentPosition(groups)&Node.DOCUMENT_POSITION_FOLLOWING))};
   });
-  assert(home.root&&home.intro&&home.groups&&home.correctOrder,'Homepage introduction must be first: '+JSON.stringify(home));
+  assert(home.root&&home.intro&&!home.groups,'Homepage introduction remains without retired navigation groups: '+JSON.stringify(home));
   console.log('PASS homepage introduction first');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

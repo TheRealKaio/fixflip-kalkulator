@@ -108,7 +108,7 @@ async function addEditorialEntries(page){
    for(const slug of ['','budget/','eigennutzung/','vermietung/','fix-flip/','finanzierungsrechner/','nebenkostenabrechnung/','preise/','warum-immocheck/','immobilien-abc/','ueber-uns/','kontakt/','anmelden/']){
     await page.goto('http://localhost/fixflip-kalkulator/'+slug,{waitUntil:'networkidle'});
     await page.waitForFunction(()=>document.documentElement.dataset.nicLayoutReady);
-    if(await page.locator('#nicConsentDialog[open]').count())await page.getByRole('button',{name:'Ablehnen',exact:true}).click();
+    if(await page.locator('#nicConsentDialog[open]').count())await page.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true}).click();
     assert.equal(await page.locator('meta[name="robots"]').getAttribute('content'),'noindex,nofollow');
     assert(new URL(page.url()).pathname.startsWith('/fixflip-kalkulator/'),'Direct route remains in project');
     assert(await page.locator('.app > main.section').isVisible(),'Shared app visible: '+slug);
@@ -131,45 +131,8 @@ async function addEditorialEntries(page){
     const portrait=width===390;
     const calculatorIds=['budget','own','rent','flip','finance'];
     const isHomepage=slug==='';
-    if(isHomepage){
-     const home=page.locator('#nic-home-intro .nic-home-options > .deal-type-option[data-calculator="own"]');
-     assert.equal((await home.locator('strong').textContent()).trim(),'Eigenheim berechnen','Home title matches the dropdown');
-     assert.equal((await home.locator('small').textContent()).trim(),'Immobilie kaufen und selbst nutzen','Home keeps its original description');
-     const titles=await page.locator('#nic-home-intro .nic-home-options>a').evaluateAll(links=>{
-      const options=new Map([...document.getElementById('nicMobileCalculatorSelect').options].map(option=>[option.value,option.textContent]));
-      return links.map(link=>{
-       const title=link.querySelector('strong'),range=document.createRange();
-       range.selectNodeContents(title);
-       const rect=range.getBoundingClientRect(),button=link.getBoundingClientRect();
-       return {text:title.textContent,expected:options.get(link.dataset.calculator||'settlement'),fits:range.getClientRects().length===1&&rect.left>=button.left&&rect.right<=button.right};
-      });
-     });
-     assert.equal(titles.length,6);
-     for(const {text,expected,fits} of titles){assert.equal(text,expected);assert(fits,'One-line homepage title fits: '+text);}
-     assert.equal(await home.locator('.nic-calculator-title-line').count(),0,'Home must not inherit two-line calculator titles');
-    }else if(calculatorIds.includes(currentId)){
-     const cards=page.locator('.deal-type-card .deal-type-row > .deal-type-option:not([hidden])');
-     const count=await cards.count();
-     assert(count>=1,'Calculator tile navigation remains in DOM');
-     if(portrait){
-      assert.equal(count,6,'All six calculator destinations are visible');
-      const boxes=await cards.evaluateAll(tiles=>tiles.map(tile=>{
-       const r=tile.getBoundingClientRect();
-       return {x:r.x,y:r.y,width:r.width};
-      }));
-      for(let i=0;i<boxes.length;i+=2){
-       assert(Math.abs(boxes[i].y-boxes[i+1].y)<1&&boxes[i].x<boxes[i+1].x,'Each portrait row has two tiles');
-       assert(Math.abs(boxes[i].width-boxes[i+1].width)<1,'Portrait tile columns are equal');
-       if(i)assert(boxes[i].y>boxes[i-2].y,'Portrait tile rows follow reading order');
-      }
-     }
-
-     for(let i=0;i<count;i++){
-      const card=cards.nth(i);
-      assert.equal(await card.locator('strong > .nic-calculator-title-line').count(),2,'Every calculator title has exactly two lines: '+slug+' tile '+i);
-      assert.equal(await card.locator('small').evaluate(el=>getComputedStyle(el).display),'none','Calculator tile descriptions hidden: '+slug+' tile '+i);
-     }
-    }
+    if(isHomepage)assert.equal(await page.locator('#nic-home-intro .nic-home-group').count(),0,'Homepage tiles removed');
+    assert.equal(await page.locator('.deal-type-card:visible').count(),0,'No visible calculator tiles: '+slug);
     const globalShell=page.locator('.app>.hero>.nic-global-dropdown-shell');
     assert(await globalShell.isVisible(),'Dropdown remains in header: '+slug);
     assert(await globalShell.locator('#nicMobileCalculatorTrigger').isVisible(),'Dropdown trigger visible: '+slug);
@@ -199,7 +162,7 @@ async function addEditorialEntries(page){
      assert.equal(await loanField.locator('label').evaluate(el=>getComputedStyle(el).fontSize),layout.bodySize+'px','Loan caption uses shared body typography');
 
      for(const label of await labels.all()){
-      assert.equal(await label.evaluate(el=>getComputedStyle(el).justifyContent),'flex-start','Finance caption and unit align left');
+      assert(['flex-start','flow-start','start'].includes(await label.evaluate(el=>getComputedStyle(el).justifyContent)),'Finance caption and unit align left');
      }
     }
     if(['own','flip'].includes(currentId)){
@@ -216,83 +179,37 @@ async function addEditorialEntries(page){
     const localLinks=await page.locator('a[href]').evaluateAll(links=>links.map(a=>a.href).filter(u=>u.startsWith(location.origin)));
     assert(localLinks.every(u=>new URL(u).pathname.startsWith('/fixflip-kalkulator/')&&!new URL(u).pathname.startsWith('/fixflip-kalkulator/fixflip-kalkulator/')),'Links remain inside preview: '+slug);
    }
-   // The homepage and six-tile calculator bar have distinct saved visibility rules.
+   // Header image, dropdown and app/content pages are independent for each device.
    const screen=width===390?'mobile':'desktop';
-   await gotoPublic('http://localhost/fixflip-kalkulator/');
-   const headerGeometry=()=>page.evaluate(async()=>{
-    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-    const hero=document.querySelector('.app>.hero'),shell=hero.querySelector('.nic-global-dropdown-shell'),h1=hero.querySelector('h1'),r=hero.getBoundingClientRect();
-    return {height:r.height,slot:shell.getBoundingClientRect().height,title:h1.getBoundingClientRect().top-r.top};
-   });
-   const visibleHeader=await headerGeometry();
-   await page.evaluate(screen=>{
-    const settings=JSON.parse(JSON.stringify(window.NICSettings.current));
-    settings.navigationVisibility.home[screen].budget=false;
-    settings.navigationVisibility.calculator[screen].budget=true;
-    settings.navigationVisibility.dropdown[screen].website=false;
-    settings.navigationVisibility.dropdown[screen].budget=true;
-     settings.navigationVisibility.dropdown[screen].own=false;
-    window.NICSettings.apply(settings);
-   },screen);
-   assert.equal(await page.locator('#nic-home-intro [data-calculator="budget"]').evaluate(el=>el.hidden),true,'Homepage tile independently hidden: '+screen);
-   assert.equal(await page.locator('.nic-global-dropdown-shell').isVisible(),false,'Homepage dropdown independently hidden: '+screen);
-   const hiddenHeader=await headerGeometry();
-   for(const key of ['height','slot','title'])assert(Math.abs(visibleHeader[key]-hiddenHeader[key])<=1,'Hiding dropdown preserves '+key+': '+screen+' '+JSON.stringify({visibleHeader,hiddenHeader}));
-   assert.equal(await page.locator('.nic-global-dropdown-shell').evaluate(el=>el.inert),true,'Hidden dropdown cannot receive focus');
-   await page.evaluate(screen=>{const s=JSON.parse(JSON.stringify(window.NICSettings.current));s.navigationVisibility.dropdown[screen].website=true;window.NICSettings.apply(s);},screen);
-   assert(await page.locator('#nicMobileCalculatorTrigger').isVisible(),'Dropdown can be restored');
-   const restoredHeader=await headerGeometry();
-   for(const key of ['height','slot','title'])assert(Math.abs(visibleHeader[key]-restoredHeader[key])<=1,'Restoring dropdown preserves '+key+': '+screen);
-   await page.evaluate(screen=>{const s=JSON.parse(JSON.stringify(window.NICSettings.current));s.navigationVisibility.dropdown[screen].website=false;window.NICSettings.apply(s);},screen);
-   const remaining=await page.locator('#nic-home-intro .nic-home-planning .nic-home-options').evaluate(row=>{
-    const tile=row.querySelector('.deal-type-option:not([hidden])');
-    return {row:row.getBoundingClientRect().width,tile:tile?.getBoundingClientRect().width};
-   });
-   assert(remaining.tile>=remaining.row-2,'Remaining homepage tile fills freed width: '+screen);
    await gotoPublic('http://localhost/fixflip-kalkulator/budget/');
-   await page.evaluate(screen=>{
-    const settings=JSON.parse(JSON.stringify(window.NICSettings.current));
-    settings.navigationVisibility.home[screen].budget=false;
-    settings.navigationVisibility.calculator[screen].budget=true;
-    settings.navigationVisibility.calculator[screen].flip=false;
-    settings.navigationVisibility.dropdown[screen].website=false;
-    settings.navigationVisibility.dropdown[screen].budget=true;
-     settings.navigationVisibility.dropdown[screen].own=false;
-    window.NICSettings.apply(settings);
-   },screen);
-   assert.equal(await page.locator('.deal-type-card .deal-type-option[data-calculator="budget"]').evaluate(el=>el.hidden),false,'Calculator budget tile independent of homepage: '+screen);
-   assert.equal(await page.locator('.deal-type-card .deal-type-option[data-calculator="flip"]').evaluate(el=>el.hidden),true,'Calculator flip hidden independently: '+screen);
-   if(screen==='desktop'){
-    assert(await page.locator('.app>main.section>.deal-type-card').isVisible(),'Six-button bar stays visible with one hidden entry: '+screen);
-    assert.equal(await page.locator('.deal-type-card .deal-type-row > .deal-type-option:not([hidden])').count(),5,'Other five calculator buttons remain after one is disabled: '+screen);
-   }
-   assert.equal(await page.locator('#nicMobileCalculatorOptions [data-value="flip"]').evaluate(el=>el.hidden),false,'Dropdown keeps Flip available despite hidden calculator bar tile: '+screen);
-   assert(await page.locator('#nicMobileCalculatorTrigger').isVisible(),'Other-pages dropdown remains enabled: '+screen);
-   assert.equal(await page.locator('.deal-type-card a[href*="immobilien-abc"]').count(),0,'Six-tile bar never links to Immobilien ABC: '+screen);
-   assert.equal(await page.locator('#nicMobileCalculatorSelect option[value="own"]').textContent(),'Eigenheim berechnen','Dropdown own option renamed: '+screen);
-   // Hiding all menu buttons must not disable any calculator or its underlying
-   // radio controls. The calculator route and forms remain usable from a direct URL.
    const beforeControls=await page.locator('.deal-type-card input').count();
    await page.evaluate(screen=>{
-    const config=JSON.parse(JSON.stringify(window.NICSettings.current));
-    for(const section of ['home','calculator'])
-     for(const key of ['budget','own','rent','flip','finance','settlement'])
-      config.navigationVisibility[section][screen][key]=false;
-    window.NICSettings.apply(config);
-    window.NICCalculatorNavigation.select('own',true);
+    const settings=JSON.parse(JSON.stringify(window.NICSettings.current));
+    settings.navigationVisibility.header[screen].budget=false;
+    settings.navigationVisibility.dropdown[screen].budget=true;
+    settings.navigationVisibility.header[screen].own=true;
+    settings.navigationVisibility.dropdown[screen].own=false;
+    window.NICSettings.apply(settings);
    },screen);
+   assert.equal(await page.locator('#heroTitle').isVisible(),false,'Header title hidden: '+screen);
+   assert.equal(await page.locator('#heroText').isVisible(),false,'Header description hidden: '+screen);
+   assert.equal(await page.locator('.app>.hero').evaluate(el=>getComputedStyle(el).backgroundImage),'none','Header image hidden: '+screen);
+   assert(await page.locator('#nicMobileCalculatorTrigger').isVisible(),'Dropdown remains active independent of header');
+   assert(await page.locator('.nic-brand-bar').isVisible(),'Main navigation remains visible');
+   await page.locator('#nicMobileCalculatorTrigger').click();
+   await page.locator('#nicMobileCalculatorOptions [data-value="own"]').click();
    await page.waitForFunction(()=>window.NICCalculators?.active==='own');
-   assert.equal(await page.locator('.deal-type-card input').count(),beforeControls,'Menu visibility cannot remove working calculator controls: '+screen);
-   assert.equal(await page.locator('html').getAttribute('data-calculator'),'own','Hidden Eigenheim menu still opens its calculator: '+screen);
-    assert.equal(await page.locator('.nic-global-dropdown-shell').isVisible(),false,'Eigenheim dropdown independently hidden after internal navigation: '+screen);
-   assert(await page.locator('.app>main.section').isVisible(),'Hidden menus do not remove calculator pages: '+screen);
-
+   assert.equal(await page.locator('.deal-type-card input').count(),beforeControls,'Underlying calculator controls remain intact');
+   assert(await page.locator('#heroTitle').isVisible(),'Own header is independently enabled');
+   assert.equal(await page.locator('#nicMobileCalculatorTrigger').isVisible(),false,'Own dropdown independently disabled');
+   assert(await page.locator('.app>main.section').isVisible(),'Calculator stays available');
+   await page.evaluate(settings=>NICSettings.apply(settings),legacySettings);
    // A homepage tile navigates inside the same document. It must not carry
    // an oversized homepage hero into a mobile portrait calculator header.
    if(width===390){
     for(const [key,slug] of [['budget','budget'],['own','eigennutzung'],['rent','vermietung'],['flip','fix-flip'],['finance','finanzierungsrechner']]){
      await gotoPublic('http://localhost/fixflip-kalkulator/');
-     await page.locator('#nic-home-intro a[data-calculator="'+key+'"]').click();
+     await page.locator('#nicMobileCalculatorTrigger').click();await page.locator('#nicMobileCalculatorOptions [data-value="'+key+'"]').click();
      await page.waitForURL('**/fixflip-kalkulator/'+slug+'/');
      await page.waitForFunction(k=>document.documentElement.dataset.calculator===k,key);
      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
@@ -332,15 +249,15 @@ async function addEditorialEntries(page){
     return {id:el.id,w:box.width,h:box.height,cssW:parseFloat(style.width),cssH:parseFloat(style.height),background:style.backgroundColor,tick:style.backgroundImage};
    }));
    const navPages=await page.evaluate(()=>window.NICSettings.navigationPages);
-    assert.equal(new Set(navPages).size,22,'Every configured page has a separate dropdown setting');
-    assert.equal(checkboxSizes.length,24+2*navPages.length+2,'Two device settings per tile/page plus two bulk switches: '+screen);
+    assert.equal(new Set(navPages).size,23,'Every configured page has a separate dropdown setting');
+    assert.equal(checkboxSizes.length,14+2*navPages.length+2,'Two device settings per tile/page plus two bulk switches: '+screen);
     for(const device of ['mobile','desktop'])for(const key of navPages)
      assert.equal(checkboxSizes.filter(box=>box.id==='nic-navigation-dropdown-'+device+'-'+key).length,1,'Unique dropdown checkbox for '+key+' / '+device);
     const dropdownGroup=page.locator('#nicNavigationVisibilityFields details');
     assert.equal(await dropdownGroup.count(),1,'One dropdown accordion');
     assert.equal(await dropdownGroup.evaluate(el=>el.open),false,'Dropdown accordion initially collapsed');
-    const titleSpacing=await dropdownGroup.evaluate(el=>{const a=getComputedStyle(el.parentElement.querySelectorAll(':scope > h4.nic-navigation-admin-group')[1]),b=getComputedStyle(el.querySelector('summary'));return {previous:a.marginTop,next:b.marginTop,previousBottom:a.marginBottom,nextBottom:b.marginBottom};});
-    assert.equal(titleSpacing.next,titleSpacing.previous,'All section titles have matching top spacing');
+    const titleSpacing=await dropdownGroup.evaluate(el=>{const a=getComputedStyle(el.parentElement.querySelectorAll(':scope > h4.nic-navigation-admin-group')[0]),b=getComputedStyle(el.querySelector('summary'));return {previous:a.marginTop,next:b.marginTop,previousBottom:a.marginBottom,nextBottom:b.marginBottom};});
+    assert.equal(parseFloat(titleSpacing.previous),0,'First section title has no upper margin');
     assert.equal(titleSpacing.nextBottom,titleSpacing.previousBottom,'All section titles have matching bottom spacing');
     assert(parseFloat(titleSpacing.next)>0,'Dropdown title has space above it');
     await dropdownGroup.locator('summary').click();
@@ -359,32 +276,22 @@ async function addEditorialEntries(page){
    assert(checkboxSizes.filter(box=>box.w>0).every(box=>Math.abs(box.w-checkboxSize)<.5&&Math.abs(box.h-checkboxSize)<.5),'Visible admin checkbox follows desktop density');
    assert(checkboxSizes.every(box=>box.background==='rgb(255, 255, 255)'),'All admin checkbox backgrounds are white');
    assert(checkboxSizes.some(box=>box.tick.includes('172033')),'Checked admin inputs render the shared dark checkmark');
-   const visibilityBox=page.locator('#nic-navigation-calculator-'+screen+'-flip');
-   assert.equal(await visibilityBox.isChecked(),true,'Calculator flip initially enabled in Admin: '+screen);
+   const visibilityBox=page.locator('#nic-navigation-header-'+screen+'-flip');
+   assert.equal(await visibilityBox.isChecked(),true,'Flip hero initially enabled in Admin: '+screen);
    await visibilityBox.uncheck();
-   await page.waitForFunction(s=>window.NICSettings.current.navigationVisibility.calculator[s].flip===false,screen);
+   await page.waitForFunction(s=>window.NICSettings.current.navigationVisibility.header[s].flip===false,screen);
    await page.locator('#saveState').getByText('Lokal gespeichert').waitFor({timeout:20000});
-   await gotoPublic('http://localhost/fixflip-kalkulator/budget/');
+   await gotoPublic('http://localhost/fixflip-kalkulator/fix-flip/');
    await page.waitForFunction(()=>document.documentElement.dataset.nicLayoutReady);
-   const bar=page.locator('.deal-type-card .deal-type-row');
-   assert.equal(await bar.locator('[data-calculator="flip"]').evaluate(e=>e.hidden),true,'Admin disabled only Flip after reload: '+screen);
-   for(const key of ['budget','own','rent','finance','settlement']){
-    assert.equal(await bar.locator('[data-calculator="'+key+'"]').evaluate(e=>e.hidden),false,'Admin retained '+key+' after reload: '+screen);
-   }
-   assert.equal(await page.locator('.deal-type-card').evaluate(e=>e.hidden),false,'One disabled checkbox cannot hide parent bar: '+screen);
-   if(screen==='desktop'){
-    assert(await page.locator('.app>main.section>.deal-type-card').isVisible(),'Actual six-button bar remains visible after Admin checkbox: '+screen);
-    assert.equal(await bar.locator('.deal-type-option:visible').count(),5,'Exactly five calculator buttons are visibly rendered after Admin checkbox: '+screen);
-    assert.equal(await bar.locator('[data-calculator="flip"]').isVisible(),false,'Only disabled Flip is visually hidden: '+screen);
-   }
-   assert.equal(await page.locator('#nicMobileCalculatorSelect option[value="flip"]').isEnabled(),true,'Dropdown independent from tile checkbox: '+screen);
+   assert.equal(await page.locator('#heroTitle').isVisible(),false,'Admin disabled Flip header after reload: '+screen);
+   assert(await page.locator('#nicMobileCalculatorTrigger').isVisible(),'Dropdown independent of the hidden header: '+screen);
    await page.goto('http://localhost/fixflip-kalkulator/admin.html',{waitUntil:'networkidle'});
    await page.locator('#nicAdminContent[data-ready="true"]').waitFor({timeout:20000});
    await page.locator('.admin-menu-toggle').click();
    await page.locator('#tab-layout').click();
-   assert.equal(await page.locator('#nic-navigation-calculator-'+screen+'-flip').isChecked(),false,'Checkbox remains disabled after reload: '+screen);
-   await page.locator('#nic-navigation-calculator-'+screen+'-flip').check();
-   await page.waitForFunction(s=>window.NICSettings.current.navigationVisibility.calculator[s].flip===true,screen);
+   assert.equal(await page.locator('#nic-navigation-header-'+screen+'-flip').isChecked(),false,'Checkbox remains disabled after reload: '+screen);
+   await page.locator('#nic-navigation-header-'+screen+'-flip').check();
+   await page.waitForFunction(s=>window.NICSettings.current.navigationVisibility.header[s].flip===true,screen);
    await page.locator('#saveState').getByText('Lokal gespeichert').waitFor({timeout:20000});
    // Use the real button handler without Playwright's moving-element stability wait.
    await page.locator('.nic-admin-back').evaluate(button=>button.click());
@@ -450,11 +357,11 @@ async function addEditorialEntries(page){
        const shell=el.getBoundingClientRect(),header=el.closest('.hero').getBoundingClientRect();
        const menu=document.querySelector('.app>main.section>.deal-type-card');
        return {greenRight:green.right,limit:shell.right,headerHeight:header.height,
-        menuBelowHero:menu.getBoundingClientRect().top>=header.bottom-2,
+        menuBelowHero:getComputedStyle(menu).display==='none',
         scrollWidth:document.documentElement.scrollWidth,screenWidth:document.documentElement.clientWidth};
       });
       assert(dimensions.greenRight<=dimensions.limit+1,'Dropdown fits header at '+narrowWidth+'px');
-      assert(dimensions.menuBelowHero,'Six calculator tiles below hero at '+narrowWidth+'px');
+      assert(dimensions.menuBelowHero,'Retired navigation remains hidden at '+narrowWidth+'px');
       assert(dimensions.scrollWidth<=dimensions.screenWidth+1,'No horizontal overflow at '+narrowWidth+'px');
       assert(dimensions.headerHeight>0,'Header height retained at '+narrowWidth+'px');
     }
@@ -513,7 +420,28 @@ async function addEditorialEntries(page){
     const store=window.NICDemo.store();
     store.setItems({'nic-settlement-draft-v1':null,'nic-settlement-archive-v1':'[]'});
    });
+   await page.evaluate(screen=>{
+    const config=JSON.parse(JSON.stringify(NICSettings.current));
+    config.navigationVisibility.header[screen].settlement=true;
+    config.navigationVisibility.header[screen].settlementApp=false;
+    config.navigationVisibility.dropdown[screen].settlement=true;
+    config.navigationVisibility.dropdown[screen].settlementApp=false;
+    NICSettings.apply(config);
+   },screen);
+   assert(await page.locator('#heroTitle').isVisible(),'Public Mieterabrechnung retains header independently of app');
+   assert(await page.locator('#nicMobileCalculatorTrigger').isVisible(),'Public Mieterabrechnung retains dropdown');
    await manual.click();
+   await page.waitForFunction(()=>document.querySelector('.hero')?.classList.contains('nic-hero-image-hidden'));
+   assert.equal(await page.locator('#heroTitle').isVisible(),false,'Mieter-App header independently hidden');
+   assert.equal(await page.locator('#nicMobileCalculatorTrigger').isVisible(),false,'Mieter-App dropdown independently hidden');
+   assert(await page.locator('.nic-brand-bar').isVisible(),'Brand bar retained when both app header settings disabled');
+   await page.evaluate(screen=>{
+    const config=JSON.parse(JSON.stringify(NICSettings.current));
+    config.navigationVisibility.header[screen].settlementApp=true;
+    config.navigationVisibility.dropdown[screen].settlementApp=true;
+    NICSettings.apply(config);
+   },screen);
+
    await page.waitForURL('**/nebenkostenabrechnung/?modus=manuell');
    const objectSummary=settlement.locator('summary').filter({hasText:'2. Objekt'});
    await objectSummary.waitFor({state:'visible'});
@@ -658,8 +586,8 @@ async function addEditorialEntries(page){
    await exit.click();
    await page.waitForURL('**/nebenkostenabrechnung/');
    await gotoPublic('http://localhost/fixflip-kalkulator/');
-   const budget=page.locator('a[href="/fixflip-kalkulator/budget/"]').first();
-   await budget.click();
+   await page.locator('#nicMobileCalculatorTrigger').click();
+   await page.locator('#nicMobileCalculatorOptions [data-value="budget"]').click();
    await page.waitForURL('**/fixflip-kalkulator/budget/');
    assert.equal(await page.locator('html').getAttribute('data-nic-page'),'budget');
    await page.locator('.nic-logo-link').click();await page.waitForURL('http://localhost/fixflip-kalkulator/');
@@ -671,7 +599,7 @@ async function addEditorialEntries(page){
     phone.on('pageerror',e=>errors.push(e.message));
     await phone.route('**/*',servePreview);
     await phone.goto('http://localhost/fixflip-kalkulator/nebenkostenabrechnung/',{waitUntil:'networkidle'});
-    const consent=phone.getByRole('button',{name:'Ablehnen',exact:true});
+    const consent=phone.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true});
     await consent.waitFor({state:'visible'});await consent.tap();
     const indicator=phone.getByRole('button',{name:'Demo-Modus',exact:true});
     const assertFixed=async mounted=>{

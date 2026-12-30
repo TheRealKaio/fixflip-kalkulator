@@ -45,7 +45,7 @@ const fixturePng=fs.readFileSync('_site/apple-touch-icon.png'); // existing squa
    for(const [slug,expected,home] of [['',media.slice(0,3),true],['nebenkostenabrechnung/',media.slice(3),false]]){
     await page.goto('http://localhost/'+slug,{waitUntil:'networkidle'});
     await page.waitForFunction(()=>document.documentElement.dataset.nicLayoutReady);
-    if(await page.locator('#nicConsentDialog[open]').count())await page.getByRole('button',{name:'Ablehnen',exact:true}).click();
+    if(await page.locator('#nicConsentDialog[open]').count())await page.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true}).click();
     const images=page.locator('.ic-landing img.ic-media');
     await page.waitForFunction(n=>document.querySelectorAll('.ic-landing img.ic-media').length===n,expected.length);
     assert.deepEqual(await images.evaluateAll(nodes=>nodes.map(el=>el.dataset.nicMediaId)),expected.map(x=>x[0]),'Stable media identity from real content sanitizer');

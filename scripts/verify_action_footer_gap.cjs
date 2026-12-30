@@ -19,7 +19,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    for(const slug of ['budget','eigennutzung','vermietung','fix-flip','finanzierungsrechner']){
     await page.goto('http://localhost/'+slug+'/',{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>document.documentElement.dataset.nicLayoutReady==='ready');
-    const reject=page.getByRole('button',{name:'Ablehnen',exact:true});
+    const reject=page.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true});
     if(await reject.isVisible())await reject.click();
     for(const position of ['top','footer','end']){
      await page.evaluate(position=>{

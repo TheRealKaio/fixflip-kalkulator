@@ -10,7 +10,7 @@ Alle fünf Immobilienrechner bleiben ausdrücklich browserlokal, auch bei angeme
 
 ## Ist-Stand der Prüfung
 
-- MariaDB: nic_users, nic_settings, nic_user_data, nic_user_documents, nic_media, nic_statistics_daily, nic_budget_statistics, nic_audit, nic_totp und nic_totp_reset_required. Temporäre Sicherheitsdaten: nic_sessions, nic_challenges, nic_rate_limits, nic_email_changes.
+- MariaDB: nic_users, nic_settings, nic_user_data, nic_user_documents, nic_media, nic_statistics_daily, nic_budget_statistics, nic_audit, nic_totp und nic_totp_reset_required. Temporäre Daten: nic_sessions, nic_challenges, nic_rate_limits, nic_email_changes, nic_budget_statistics_windows.
 - Persönlicher JSON-Export vorhanden, einschließlich personenbezogener Dokumente; kein Gegenimport, Größenlimit, kein durchgehender transaktionaler Snapshot.
 - Admin-CSV sichert nur Nutzerstammdaten; kein vollständiger JSON-Export/Import.
 - Nebenkostenabrechnung nutzt privateData/privateDocuments für authentifizierte Nutzer. Gerätewechsel, alle Felder, historische Gastdaten, Dokumente-only Migration und Serverbestätigung müssen praktisch geprüft werden.
@@ -381,3 +381,5 @@ Objekt-/Einheitenfinanzierung, mehrere Kredite, Sondertilgung, WG-Status sowie H
 ## Budgetrechner-Statistik (Schema 20261230)
 
 Die kanonische Tabelle `nic_budget_statistics` enthält nur den Kalendertag und fünf gerundete/ganzzahlige Statistikwerte nach neuer Einwilligung. Sie hat keine Nutzerreferenz und gehört ausschließlich zur Website- und vollständigen Systemdatensicherung. Persönliche Sicherungen bleiben unverändert. Die bekannte additive Migration früherer vollständiger Sicherungen erzeugt die neue leere Tabelle; ältere inkompatible Teil-Sicherungen werden wie bisher ausdrücklich abgewiesen. Vollständige und Website-Roundtrips sowie Rücksetzen werden mit synthetischen Testdaten geprüft. Die aktive Statistik löscht Einträge älter als 90 Tage über den bestehenden Cleanup-Pfad; Sicherungen unterliegen der bestehenden geschützten Backup-Aufbewahrung.
+
+Das separate Zeitfenster-Register `nic_budget_statistics_windows` dient ausschließlich der 24-Stunden-Dublettenvermeidung nach Budget-Einwilligung. Es enthält einen serverseitig gehashten Zufallsschlüssel, die Referenz auf den anonymen Budget-Protokolleintrag, den festen Ablaufzeitpunkt und eine Reihenfolgenummer. Nach Ablauf wird der Registereintrag über Cleanup und bei weiterer Budget-Erfassung gelöscht; beim Statistik-Reset ebenso. Keine Kontozuordnung. Das Register ist in der Schemainventur als temporär klassifiziert, jedoch sind seine Zeilen in keinem Sicherungsumfang enthalten. Die bekannte Migration alter Vollsicherungen ergänzt die leere temporäre Struktur, ohne alte Protokollwerte zu verändern. Website- und Vollwiederherstellungen verwerfen die aktuelle Zuordnung, damit keine alten Browser-Schlüssel einem wiederhergestellten Budgetwert zugeordnet werden.
