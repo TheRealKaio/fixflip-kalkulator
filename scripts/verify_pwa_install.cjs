@@ -34,7 +34,7 @@ async function open(browser,device,route='/'){
   });
   await page.goto('http://localhost'+route,{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>!!document.documentElement.dataset.nicLayoutReady&&document.querySelector('footer,.footer,.app > .footer-note'),null,{timeout:10000}).catch(async error=>{throw new Error(JSON.stringify({errors,url:page.url(),state:await page.evaluate(()=>({layout:document.documentElement.dataset.nicLayoutReady,ready:document.readyState,footer:!!document.querySelector('footer,.footer,.app > .footer-note'),settings:!!window.NICSettings}))})+' '+error.message);});
-  const consent=page.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true});
+  const consent=page.getByRole('button',{name:'Ablehnen',exact:true});
   if(await consent.isVisible())await consent.click();
   return {context,page};
 }

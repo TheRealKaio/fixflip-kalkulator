@@ -30,7 +30,7 @@ const parse=v=>Number(String(v).replace(/\./g,'').replace(',','.').replace(/[^\d
     {slug:'eigennutzung',id:'ltv',eq:'ownEquityInput',purchase:'purchase',checkbox:'financeAcquisition',mode:'own'}
    ]){
     await page.goto('http://localhost/fixflip-kalkulator/'+test.slug+'/',{waitUntil:'domcontentloaded'});
-    const deny=page.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true});
+    const deny=page.getByRole('button',{name:'Ablehnen',exact:true});
     if(await deny.isVisible())await deny.click();
     await page.waitForFunction(mode=>document.body.dataset.calculator===mode&&window.NICCalculators?.active===mode&&!!window.NICFinancingPercent, test.mode,{timeout:30000});
     const slider=page.locator('#'+test.id).locator('xpath=ancestor::*[contains(concat(" ",normalize-space(@class)," ")," field ")][1]').locator('.nic-finance-percent-range');

@@ -28,7 +28,7 @@ async function verify(browser,engine,profile,variant){
   await page.goto(originURL+'/nebenkostenabrechnung/');
   await page.waitForFunction(()=>window.NICSettlementEntry&&window.NICDemo?.active&&document.documentElement.dataset.nicLayoutReady==='ready');
   const consent=page.locator('#nicConsentDialog[open]');
-  if(await consent.isVisible()){await consent.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true}).click();await consent.waitFor({state:'hidden'});}
+  if(await consent.isVisible()){await consent.getByRole('button',{name:'Ablehnen',exact:true}).click();await consent.waitFor({state:'hidden'});}
   await page.evaluate(()=>window.NICDemo.store().setItems({'nic-settlement-draft-v1':null,'nic-settlement-archive-v1':'[]'}));
   await page.waitForTimeout(100);
   assert.equal(await page.locator('#nicContentView .nic-settlement-actions').count(),0,'No automatic fallback action tiles');

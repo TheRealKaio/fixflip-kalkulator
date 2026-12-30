@@ -25,7 +25,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
     return route.fulfill({body,contentType:({'.html':'text/html','.css':'text/css','.js':'application/javascript','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml'})[path.extname(file)]||'text/plain'});
    });
    await page.goto('http://localhost/budget/');
-   await page.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true}).click();
+   await page.getByRole('button',{name:'Ablehnen',exact:true}).click();
    await page.waitForFunction(()=>window.NICReferenceInterest?.rate===4.09&&window.NICCalculators?.active==='budget');
    const snapshots=[];
    for(const key of ['budget','own','rent','flip','finance']){

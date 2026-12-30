@@ -108,7 +108,7 @@ async function addEditorialEntries(page){
    for(const slug of ['','budget/','eigennutzung/','vermietung/','fix-flip/','finanzierungsrechner/','nebenkostenabrechnung/','preise/','warum-immocheck/','immobilien-abc/','ueber-uns/','kontakt/','anmelden/']){
     await page.goto('http://localhost/fixflip-kalkulator/'+slug,{waitUntil:'networkidle'});
     await page.waitForFunction(()=>document.documentElement.dataset.nicLayoutReady);
-    if(await page.locator('#nicConsentDialog[open]').count())await page.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true}).click();
+    if(await page.locator('#nicConsentDialog[open]').count())await page.getByRole('button',{name:'Ablehnen',exact:true}).click();
     assert.equal(await page.locator('meta[name="robots"]').getAttribute('content'),'noindex,nofollow');
     assert(new URL(page.url()).pathname.startsWith('/fixflip-kalkulator/'),'Direct route remains in project');
     assert(await page.locator('.app > main.section').isVisible(),'Shared app visible: '+slug);
@@ -599,7 +599,7 @@ async function addEditorialEntries(page){
     phone.on('pageerror',e=>errors.push(e.message));
     await phone.route('**/*',servePreview);
     await phone.goto('http://localhost/fixflip-kalkulator/nebenkostenabrechnung/',{waitUntil:'networkidle'});
-    const consent=phone.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true});
+    const consent=phone.getByRole('button',{name:'Ablehnen',exact:true});
     await consent.waitFor({state:'visible'});await consent.tap();
     const indicator=phone.getByRole('button',{name:'Demo-Modus',exact:true});
     const assertFixed=async mounted=>{

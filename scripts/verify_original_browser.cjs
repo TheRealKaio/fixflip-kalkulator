@@ -452,7 +452,7 @@ const assert=require('node:assert/strict');
    }
    assert.equal(await page.locator('.footer-note').evaluate(el=>parseFloat(getComputedStyle(el).borderBottomLeftRadius)),0,'Footer bottom-left corner must be square');
    assert.equal(await page.locator('.footer-note').evaluate(el=>parseFloat(getComputedStyle(el).borderBottomRightRadius)),0,'Footer bottom-right corner must be square');
-   const reject=page.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true});if(await reject.isVisible())await reject.click();
+   const reject=page.getByRole('button',{name:'Ablehnen',exact:true});if(await reject.isVisible())await reject.click();
    const cookie=page.locator('#nicConsentSettings');if(await cookie.count())assert.equal(await cookie.evaluate(el=>getComputedStyle(el).color),'rgb(255, 255, 255)');
    await page.locator('#nicAccountLink').click();
    await page.locator('#nicLoginTitle').waitFor({state:'visible'});

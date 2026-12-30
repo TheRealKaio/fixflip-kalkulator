@@ -71,7 +71,7 @@ async function checkAbcClose(popup){
   assert.equal(initialState.bodySize,20,'Published typography must be applied before reveal: '+JSON.stringify({initialState,settingsRequestCount}));
   assert.equal(await page.locator('#nicFooterEmail').textContent(),'layout-test@example.com','Footer must be populated before reveal');
   const firstVisible=await page.locator('.app').evaluate(app=>['.nic-brand-bar','.hero','.footer-note'].map(selector=>{const r=app.querySelector(selector).getBoundingClientRect();return {height:r.height,top:r.top};}));
-  await page.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true}).click();
+  await page.getByRole('button',{name:'Ablehnen',exact:true}).click();
   await page.waitForFunction(()=>document.body.dataset.calculator==='home');
   assert.deepEqual(await page.locator('.app').evaluate(app=>['.nic-brand-bar','.hero','.footer-note'].map(selector=>{const r=app.querySelector(selector).getBoundingClientRect();return {height:r.height,top:r.top};})),firstVisible,'Header/footer areas must remain stable after the first visible layout');
   const homeHeading=await page.locator('#heroTitle').innerText();
@@ -303,7 +303,7 @@ async function checkAbcClose(popup){
   await page.goto('http://localhost/#admin-users');
   await page.locator('#nicAdminContent[data-ready=true] #panel-users').waitFor({state:'visible'});
   const consent=page.locator('#nicConsentDialog[open]');
-  if(await consent.isVisible())await consent.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true}).click();
+  if(await consent.isVisible())await consent.getByRole('button',{name:'Ablehnen',exact:true}).click();
   const mailSettings=page.locator('#nicAdminContent #mailAccessControls');
   const accountVisible=mailSettings.locator('#mail-visible-account');
   await accountVisible.uncheck();

@@ -21,7 +21,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
       contentType:({'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.png':'image/jpeg'})[path.extname(full)]||'text/plain'});
    });
    await page.goto('http://localhost/fix-flip/',{waitUntil:'domcontentloaded'});
-   const consent=page.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true});
+   const consent=page.getByRole('button',{name:'Ablehnen',exact:true});
    // Consent appears asynchronously; wait for it before touching calculator.
    await consent.waitFor({state:'visible',timeout:15000});
    await consent.click();

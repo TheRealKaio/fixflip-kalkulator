@@ -37,7 +37,25 @@ async function run(browser,engine,viewport){
  await dialog.waitFor({state:'visible'});
  assert.match(await dialog.locator('#nicBudgetConsentInfo').textContent(),/1.000 €/);
  assert.equal(await page.evaluate(()=>NICAnalytics.hasBudgetConsent()),false);
- await dialog.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true}).click();
+ const consentGeometry=async width=>{
+  const result=await dialog.locator('.nic-consent-actions').evaluate(actions=>{
+   const agree=actions.querySelector('[data-consent-choice="granted"]'),deny=actions.querySelector('[data-consent-choice="denied"]');
+   const box=el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,b:r.bottom,r:r.right};};
+   const green=document.createElement('span');green.style.color='var(--nic-green-bg,#075c55)';actions.append(green);
+   const expectedGreen=getComputedStyle(green).color;green.remove();
+   return {labels:[agree.textContent,deny.textContent],focused:document.activeElement===agree,agree:box(agree),deny:box(deny),direction:getComputedStyle(actions).flexDirection,agreeColor:getComputedStyle(agree).backgroundColor,denyColor:getComputedStyle(deny).backgroundColor,expectedGreen};
+  });
+  assert.deepEqual(result.labels,['Zustimmen','Ablehnen']);
+  assert.equal(result.focused,true,'Consent focus is on Zustimmung without granting consent');
+  assert.equal(result.agreeColor,result.expectedGreen,'Zustimmung uses the central green action color');
+  assert.notEqual(result.denyColor,result.agreeColor,'Ablehnen remains neutral');
+  assert(Math.abs(result.agree.w-result.deny.w)<=1&&Math.abs(result.agree.h-result.deny.h)<=1,'Both decisions remain equally sized and easy to reach: '+JSON.stringify(result));
+  if(width<=700){assert.equal(result.direction,'column');assert(result.deny.y>=result.agree.b&&Math.abs(result.agree.x-result.deny.x)<=1,'Mobile consent buttons stack in the requested order');}
+  else{assert.equal(result.direction,'row');assert(result.deny.x>=result.agree.r&&Math.abs(result.agree.y-result.deny.y)<=1,'Desktop consent buttons sit side by side');}
+ };
+ await consentGeometry(viewport.width);
+ if(viewport.width===390){for(const width of [414,430,700]){await page.setViewportSize({width,height:viewport.height});await consentGeometry(width);}await page.setViewportSize(viewport);}
+ await dialog.getByRole('button',{name:'Ablehnen',exact:true}).click();
  const income=page.locator('#budgetNetIncome');
  const typeIncome=async value=>{await income.click();await income.press('ControlOrMeta+a');await income.pressSequentially(value);await income.press('Tab');};
  await income.waitFor({state:'visible'});
@@ -93,7 +111,7 @@ async function run(browser,engine,viewport){
  assert.ok(!(await page.evaluate(()=>JSON.stringify(window.dataLayer||[]))).includes(calc.body.budgetWindow));
  assert.ok(!(await page.evaluate(key=>localStorage.getItem(key),stats)).includes('"budgetValues"'));
  // Revoke while an edit is pending: no new budget record.
- await typeIncome('5200');await page.evaluate(()=>{NICAnalytics.openConsent();});await dialog.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true}).click();await page.waitForTimeout(1100);
+ await typeIncome('5200');await page.evaluate(()=>{NICAnalytics.openConsent();});await dialog.getByRole('button',{name:'Ablehnen',exact:true}).click();await page.waitForTimeout(1100);
  assert.equal(events.filter(x=>x.body.budget).length,latestCount);
 
  admin=true;await page.goto(origin+'/#admin-stats');

@@ -27,7 +27,7 @@ async function verify(browser,engine,profile){
   const admin=page.locator('#nicAdminContent[data-ready="true"]');
   await admin.locator('#settingsForm').waitFor({state:'visible'});
   const consent=page.locator('#nicConsentDialog[open]');
-  if(await consent.isVisible())await consent.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true}).click();
+  if(await consent.isVisible())await consent.getByRole('button',{name:'Ablehnen',exact:true}).click();
   const menu=admin.locator('.admin-tabs'),toggle=admin.locator('.admin-menu-toggle'),rows=menu.locator('button[role=tab]');
   const selected=()=>menu.locator('[aria-selected=true]').getAttribute('id');
   const highlight=()=>rows.evaluateAll(items=>{

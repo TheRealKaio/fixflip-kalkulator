@@ -31,7 +31,7 @@ const expected={budget:['4. Dein monatlich verfügbares Budget','5. Wieviel Haus
    for(const [key,slug] of Object.entries(routes)){
     await page.goto('http://localhost/'+slug+'/',{waitUntil:'networkidle'});
     await page.waitForFunction(()=>document.documentElement.dataset.nicLayoutReady);
-    if(await page.locator('#nicConsentDialog[open]').count())await page.getByRole('button',{name:'Nur technisch erforderliche Cookies',exact:true}).click();
+    if(await page.locator('#nicConsentDialog[open]').count())await page.getByRole('button',{name:'Ablehnen',exact:true}).click();
     await check(key,'direct');
     const input=page.locator('main input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="range"])').filter({visible:true}).first();
     if(await input.count()){await input.fill('123456');await input.dispatchEvent('change');await input.press('Tab');}
