@@ -16279,8 +16279,9 @@ ${form.elements.fromName.value}`;
      if(!owner){message.textContent='Bitte melde dich an, um den E-Mail-Versand einzurichten.';return;}
      try{
       const mail=window.NICAccess.settlementMail;
-      const session=await mail.status();
-      const current=()=>generation===mailGeneration&&window.NICAccess?.user?.id===owner;
+      const localConfig=simulateMailConfig('central')&&simulateMailConfig('account');
+      const session=localConfig?{user:{id:owner,email:'demo@example.invalid',mailReplyTo:'demo@example.invalid'},csrf:'local-demo-only'}:await mail.status();
+      const current=()=>generation===mailGeneration&&window.NICAccess?.user?.id===owner&&(!localConfig||simulateMailConfig('central')&&simulateMailConfig('account'));
       if(!current())return;if(session.user?.id!==owner||!session.csrf)throw Error('Anmeldung nicht bestätigt.');
       const simulatedAccount=simulateMailConfig('account');
       const providers=simulatedAccount?{google:'Google / Gmail (Demo)',microsoft:'Microsoft (Demo)'}:settlementOAuthProviders(session);
