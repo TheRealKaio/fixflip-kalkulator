@@ -448,8 +448,8 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   passende interne Links verwenden, keine unbelegten Leistungsversprechen.
 - Alle sechs Boxen sind unter Admin → Seiten & Metadaten bearbeitbar. `description` enthält den vollständigen Text als HTML; der erste Absatz bildet die mobile Einleitung. Bei Mieterabrechnung bleibt der Bildheader-Titel getrennt von `boxTitle`. Neue/angepasste Inhalte ersetzen die Anzeige und werden bei der Höhenmessung berücksichtigt.
 - Die bestehende Server-Schnittstelle speichert die normalisierten Contentdaten kompatibel unter `meta.content`; `content` und `meta.content` referenzieren im Frontend dieselben Daten. Beim Laden werden beide Formate unterstützt. Keine zweite redaktionelle Quelle und keine Änderung an Datenbank, Zugangsdaten oder Serverinstallation.
-- Schriftfamilie sowie Fließtext-, H2- und H3-Größen kommen unverändert aus
-  Admin → Layout. Farben und Radius bleiben an die gemeinsamen Variablen gebunden.
+- Schriftfamilie sowie Fließtext- und Überschriftengrößen (H1 bis H4) kommen jeweils aus
+  Admin → Layout. Redaktionsüberschriften verwenden ihre eigene Ebene statt der H2-Größe. Farben, Gewicht, Zeilenhöhe, Radius und zentrierte Ausrichtung bleiben unverändert; Rechtstexte bleiben linksbündig. Rechner-Steuerelemente und Mieter-App bleiben unverändert.
 - Auf Desktop und Tablet sind auf den Rechnerseiten zunächst die ersten beiden Absätze
   einschließlich der Überschrift des zweiten Abschnitts sichtbar. Rechts unten
   steht `weiterlesen`. Ein natives `details`/`summary` öffnet den
@@ -1124,7 +1124,7 @@ Der allgemeine Bereich und die App sind getrennte Berechtigungen. Der gesamte Be
 ## Layout-Abnahme und Rechtstexte (30.12.2026, V8.445/446)
 
 - Alle Seiten der Rubrik Rechtliches (Impressum, AGBs, Datenschutz, Haftungsausschluss, Cookie-Hinweis sowie freigeschaltete AVV/Widerrufsseiten) verwenden linksbündige Titel und Abschnittsüberschriften direkt über ihrem Inhalt. Kein versehentlich zentrierter H2-/H3-Standard in rechtlichen Texten.
-- Die Box „App speichern“ nutzt die volle Breite der benachbarten Inhaltskarten. Buttons übernehmen zentrale Proportionen und responsive Größen. Rechner-Aktionsleiste „Neu berechnen“, „PDF teilen“ und Download: gemeinsame 50-CSS-px-Höhe, 9-px-Radius, Download quadratisch; keine Änderung von Farben oder Funktionen.
+- Die Box „App speichern“ nutzt die volle Breite der benachbarten Inhaltskarten. Buttons übernehmen zentrale Proportionen und responsive Größen. Rechner-Aktionsleiste „Neu berechnen“, „PDF teilen“ und Download: gemeinsame 50-CSS-px-Höhe, 9-px-Radius, Download quadratisch; keine Änderung von Farben oder Funktionen. Das Download-SVG bleibt während und nach der PDF-Erstellung unverändert im DOM; ein laufender Vorgang kann die Aktion sperren, ersetzt das Symbol aber nicht.
 - Admin: Berechtigungsmatrix „Anzeigen / Nur Nutzer“ sowie Layout „Mobil / Desktop / Rest“ mit konsistenten, klar zugeordneten Spalten. Auf Desktop/Tablet kein Umbruch der Spaltentitel; auf Mobil keine Überlappungen oder horizontales Überlaufen. Siehe [Admin-Formularstandards](ADMIN-FORMULARSTANDARDS.md).
 - V8.446: Der komplette HTML-Text im Cookie-Dialog stammt ausschließlich aus „Admin → Rechtliches → Cookie-Hinweis“. Die ursprüngliche Budget-Statistik-Erläuterung wird einmalig als editierbarer Bestandteil alter Cookie- und Datenschutz-Texte übernommen. Keine zusätzliche hartcodierte Fassung nach Bearbeitung. Einwilligungs-/Ablehnungs- und Erfassungslogik unverändert. Rechtliche Prüfung bleibt erforderlich.
 - Eigennutzung hat fünf sachlich passende Inhaltsboxen. „Szenario – Was wäre wenn?“ gehört ausschließlich zu Fix & Flip; gemeinsamer Dokument-DOM bedeutet nicht doppelte fachliche Funktion. Keine Eigennutzung-Berechtigung, kein Szenario-Ergebnis im Eigennutzung-PDF, keine Überschreibung der Flip-Stresswerte bei Eigennutzung-Reset.

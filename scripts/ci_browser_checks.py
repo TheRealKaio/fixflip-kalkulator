@@ -59,6 +59,7 @@ GROUPS = {
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_own_flip_rate_width.cjs',
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_flip_financing_equity.cjs',
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_flip_report_decision.cjs',
+            'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_download_arrow.cjs',
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_unified_navigation.cjs',
         ],
     },

@@ -5798,9 +5798,9 @@ function nicPdfReportName(mode,now=new Date()){
 async function savePdf(){
   render();
   const btn = $("savePdf");
-  const oldText = btn.textContent;
+  // The download button contains an SVG, not a text label. Keep it intact.
   btn.disabled = true;
-  btn.textContent = "…";
+  btn.setAttribute("aria-busy", "true");
 
   try{
     await preparePdfBrandLogo();
@@ -5815,7 +5815,7 @@ async function savePdf(){
     alert("Das PDF konnte nicht erstellt oder gespeichert werden. Bitte versuche es erneut.");
   }finally{
     btn.disabled = false;
-    btn.textContent = oldText;
+    btn.removeAttribute("aria-busy");
   }
 }
 

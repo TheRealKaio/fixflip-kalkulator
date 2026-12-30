@@ -11,6 +11,8 @@ Die veröffentlichte App wird im GitHub-Actions-Workflow aus der lesbaren gepfle
 
 ## 1. Aktueller Stand
 
+**Aktualisierung (30.12.2026):** STRATO-Produktivstand V8.448 wurde im erfolgreichen [Run 52829581650](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/52829581650) ausgeliefert. V8.449 ist der nachfolgende Develop-Kandidat mit verbesserten Berichten aller fünf Rechner; die Eigenheim-Marktwertlogik bleibt bis zur Klärung von Issue #252 bewusst unverändert. In V8.449 werden außerdem die separaten Admin-Schriftgrößen für redaktionelle H1–H4 beachtet und das Download-Symbol beim PDF-Export und Rechnerwechsel erhalten. Vor Live-Freigabe muss der exakte endgültige Develop-Quellbaum die CI bestehen. Mietdatenquelle/optionale PLZ, automatisierte Hausgeldvorschläge und erweiterte Nutzerstatistik sind noch nicht Bestandteil dieses Releases. Die älteren Absätze zu V8.445/446 dokumentieren historische Zwischenstände.
+
 Der öffentliche Abgleich am 30.12.2026 bestätigte auf STRATO elf HTTP-200-Routen mit Release V8.445: Startseite, fünf Rechner, Mieterabrechnung, Preise, Warum ImmoCheck?, Immobilien ABC und Admin. [Frontend 52774746819](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/52774746819) und [Backend 52774509581](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/52774509581) erfolgreich. Kein Test mit realen Kundendaten.
 
 Develop-Kandidat V8.446 enthält die vollständig editierbaren Rechtstexte und die bereinigte Szenario-Zuordnung. Der vorgelagerte Funktions-Testlauf [52786512225](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/52786512225) ist erfolgreich; veröffentlichte V8.446 und fünf gültige Eigennutzungseinträge bestätigt. Die nachfolgenden Import-/Export- und Workflow-Korrekturen müssen als vollständiger Sammelquellbaum nochmals die CI bestehen. Kein automatischer Live-Deploy; für den endgültigen Quellbaum ist der entsprechende vollständige Prüflauf notwendig. Vorherige V8.410-Angaben sind historisch, nicht der aktuelle Release.
@@ -276,7 +278,7 @@ Der Fachdatenaustausch ist kein Ersatz für die verschlüsselte vollständige Si
 
 | Priorität | Aufgabe / Status |
 |---|---|
-| Hoch | V8.446: finalen exakten Quellbaum auf Develop testen, öffentliche Vorschau prüfen, STRATO-Freigabe getrennt bestätigen. |
+| Hoch | V8.449: finalen exakten Quellbaum auf Develop testen, öffentliche Vorschau prüfen, STRATO-Freigabe getrennt bestätigen. |
 | Hoch | Produktive Rechtstexte und Consent-/Tag-Konfiguration rechtlich bzw. technisch freigeben. Editierbarkeit ersetzt keine Rechtsprüfung. |
 | Hoch | Aktuelle vollständige Datensicherungen und Wiederherstellungsweg für reale Betriebsfälle prüfen; keine Wiederherstellung realer Daten ohne getrennte Freigabe. |
 | Hoch | Export/Import: aktuelle Vorlagen und Roundtrips lokal bestätigt, vier Randfälle korrigiert und mit Regressionstests abgesichert. Abschlussprüfung des exakten Sammelstands über CI; keine reale Wiederherstellung. |
