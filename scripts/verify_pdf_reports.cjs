@@ -14,6 +14,13 @@ const name=ctx.NICPDF.filename('finance',new Date('2026-10-26T13:47:59Z'));asser
 // Exercise each existing report's final-page helper with the same live settings.
 for(const mode of ['budget','own','rent','flip']){const d=ctx.NICPDF.create({unit:'mm',format:'a4'},mode);ctx.NICPDF.header(d,mode+' Bericht','QA Bestandsbericht');ctx.NICPDF.disclaimer(d);assert.equal(d.getNumberOfPages(),2);for(let p=1;p<=2;p++){d.setPage(p);ctx.NICPDF.footer(d,p,2,'V8.347');}fs.writeFileSync(dir+'/tmp/pdfs/'+mode+'-legal.pdf',Buffer.from(d.output('arraybuffer')));}
 const big=JSON.parse(JSON.stringify(ctx.NICSettings.current));big.layout.bodySize=20;big.layout.h2=24;big.layout.subtextSize=17;big.layout.hintSize=11;ctx.NICSettings.save(big);fs.writeFileSync(dir+'/tmp/pdfs/finance-size20.pdf',Buffer.from(ctx.NICPDF.financeDocument(values).output('arraybuffer')));const sized=ctx.NICPDF.create({},'budget');sized.setFont('helvetica','normal');sized.setFontSize(9);assert.equal(sized.getFontSize(),11.25);sized.setFontSize(7.5);assert(Math.abs(sized.getFontSize()-7.5*11/12)<.0001);sized.setFontSize(8.2);assert(Math.abs(sized.getFontSize()-8.2*17/14)<.0001);sized.setFont('helvetica','bold');sized.setFontSize(13);assert.equal(sized.getFontSize(),13*24/18);
+// A browser-local report reference identifies every page of the same PDF;
+// the reference of a separate export changes, with no account identity.
+const refDoc=ctx.NICPDF.create({},'own'),refOther=ctx.NICPDF.create({},'own');
+ctx.NICPDF.footer(refDoc,1,2,'V8.449');refDoc.addPage();ctx.NICPDF.footer(refDoc,2,2,'V8.449');
+ctx.NICPDF.footer(refOther,1,1,'V8.449');
+const refAt=(d,p)=>d.internal.pages[p].join(' ').match(/EIG-[0-9]{14}-[A-Z0-9]{6}/)?.[0];
+assert(refAt(refDoc,1));assert.equal(refAt(refDoc,1),refAt(refDoc,2));assert.notEqual(refAt(refDoc,1),refAt(refOther,1));
 // Chosen section design: green text, light rule, no filled rectangle, and
 // reusable chart/row stroke state unaffected by the heading renderer.
 const sectionDoc=ctx.NICPDF.create({},'own'),sectionCalls=[];

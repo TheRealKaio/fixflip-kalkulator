@@ -63,7 +63,7 @@ Die Navigation führt zu den fünf Rechnern Budget, Eigennutzung, Vermietung, Fi
 - Rechner nutzen eine gemeinsame Kopfzeile, Navigation, Aktionsleiste und Footer-Logik. `assets/stable-header.js`, `assets/stable-header.css` und `assets/header-layout.css` stabilisieren den Header.
 - Die Inhaltsbreite des Finanzierungsrechners beträgt höchstens 640 px. Karten, Eingaben und Schaltflächen passen sich schmalen Ansichten an.
 - Die Schaltflächen für fünf und zehn Jahre in der Zinskurve haben gleiche Breite und bleiben auch auf Mobilgeräten lesbar.
-- PDF-Berichte verwenden A4-Hochformat. Der Kopfbereich ist 34 mm hoch. Das Logo sitzt links bei x=16 mm; der Titel steht rechts daneben. Die Fußzeile führt Domain links bei x=16 mm, Version mittig bei x=105 mm und Seitenzahl rechts bei x=194 mm nahe y=289 mm.
+- PDF-Berichte verwenden A4-Hochformat. Der gemeinsame Kopfbereich ist seit V8.448 20 mm hoch bei x=10 / y=12 mm. Das kleinere Logo sitzt links, Titel und Untertitel mittig im Titelbereich und das Datum rechts mit Abstand. Die Fußzeile zeigt Domain links, Version und Berichtsreferenz mittig und Seite rechts innerhalb der Druckränder.
 - Ergebniszustände sind zusätzlich zur Farbe beschriftet.
 - Währungswerte im Finanzierungsrechner verwenden die deutsche Locale. Die Oberfläche rundet auf ganze Euro; Zwischenwerte werden ungerundet weiterverarbeitet.
 
@@ -72,8 +72,8 @@ Die Navigation führt zu den fünf Rechnern Budget, Eigennutzung, Vermietung, Fi
 - Admin → Layout bearbeitet Schriftfamilie, Grundschriftgröße, H1 bis H4 sowie Hintergrund-, Text-, Button-Hintergrund- und Button-Textfarben. Farben müssen sechsstellige HEX-Werte haben. Ein Kontrastwert wird angezeigt; unter 4,5:1 erscheint ein Hinweis.
 - Rechnerbereiche haben flexible Grid-Layouts. Bei schmalen Ansichten wechseln Ergebnisboxen und Buttons in eine einspaltige Darstellung.
 - Die Finanzierungs-KPI verwenden `.kpi` als Basis. Die zweite Anschlussfinanzierungsbox („Zinssatz stabil“) erhält einen gelben Hintergrund, die dritte („Zinssatz steigt“) einen roten. Beschriftungen bleiben lesbar; Zahlen verwenden tabellarische Ziffern.
-- `assets/pdf-reports.js` stellt gemeinsame Funktionen für Dokumenterstellung, Header, Footer, Logo und Disclaimer bereit. Kopfbereich dunkelblau (#0F172A), Logo auf weißem Feld, Footer mit Domain, Version und Seitenzahl. Neue PDF-Ausgaben sollen diese gemeinsame Implementierung verwenden.
-- Alle fünf PDF-Berichte zeigen die Zusammenfassung und die Boxen „Wichtigste Ergebnisse auf einen Blick“ vor den Einzelpositionen. Der Abstand vom Zusammenfassungskasten zur Ergebnisse-Überschrift ist einheitlich; nach der letzten Ergebnisbox beginnt die Einzelaufstellung auf einer neuen Seite. Eine vorhandene Checkliste erhält eine eigene Seite direkt vor dem Disclaimer. Der Disclaimer bleibt auf einer eigenen letzten Seite.
+- `assets/pdf-reports.js` stellt gemeinsame Funktionen für Dokumenterstellung, Header, Footer, Logo und Disclaimer bereit. Kopfbereich im Markenstandard Grün (Standard #075C55, aus Admin-Layout), kompaktes Logo auf weißem Feld, grüner Abschnittstitel mit feiner Linie, Footer mit Domain, Version, Berichtsreferenz und Seitenzahl. Neue PDF-Ausgaben sollen diese gemeinsame Implementierung verwenden.
+- Alle fünf PDF-Berichte zeigen die Zusammenfassung und die Boxen „Wichtigste Ergebnisse auf einen Blick“ vor den Einzelpositionen. Der Abstand vom Zusammenfassungskasten zur Ergebnisse-Überschrift ist einheitlich; nach der letzten Ergebnisbox beginnt die Einzelaufstellung auf einer neuen Seite. Eine vorhandene Checkliste erhält eine eigene Seite direkt vor dem Disclaimer. Der Disclaimer beginnt auf einer eigenen Schlussseite und paginiert bei langen Rechtstexten weiter.
 - Die README-PDF wird im Admin-Tab „Layout“ als letzte Karte mit direktem Downloadlink angeboten. Der Build kopiert sie in den veröffentlichten Dokumentationspfad.
 
 ## 4. Formeln und Berechnungsregeln
@@ -142,15 +142,15 @@ Die Eigennutzungsrechnung verwendet gemeinsame Erwerbs-, Sanierungs- und Finanzi
 
 | Feld / Kennzahl | Erklärung | Formel / Rechenlogik |
 |---|---|---|
-| Marktwert nach Sanierung | Angenommener oder aus Vergleichen abgeleiteter Wert | Direkte Eingabe. Ist das Feld leer und gibt es keine gültigen Vergleiche, wird \(Anfangsinvestition / 0{,}90\) vorbelegt (10 % Wertpuffer). |
+| Marktwert nach Sanierung | Angenommener oder aus Vergleichen abgeleiteter Wert | Direkte recherchierte Eingabe mit Vorrang, sonst Durchschnitt unabhängiger Vergleichseingaben. Ohne valide Marktwertannahme keine Kaufpreisgrenze; keine Ableitung aus dem Kaufpreis. |
 | Vergleich 1–3: Preis und Wohnfläche | Manuelle Vergleichsobjekte | Vergleichspreis je m² = Vergleichspreis / Vergleichsfläche; nur Paare mit Preis > 0 und Fläche > 0 zählen. |
 | Geschätzter Marktwert heute | Hochrechnung aus Vergleichsobjekten | Arithmetischer Mittelwert der gültigen Vergleichspreise je m² \(\times\) Wohnfläche des Zielobjekts. |
 | Orientierungsspanne | Unsicherheitsband um den geschätzten Marktwert | 1 Vergleich: ±10 %; 2 Vergleiche: ±7,5 %; 3 Vergleiche: ±5 %. |
-| Abweichung Kaufpreis | Differenz zum geschätzten heutigen Marktwert | Euro = Kaufpreis − Marktwert; Prozent = Euro-Differenz / Marktwert. Unter −5 %: unter Vergleichsniveau; bis +5 %: marktüblich; bis +10 %: leicht erhöht; über +10 %: deutlich erhöht. |
-| Energieeffizienzklasse | Kann den maximal vertretbaren Kaufpreis beeinflussen | Energieabschlag: Marktwert \(\times Klassenabschlag\). A+ bis D: 0 %; E: 3 %; F: 5,5 %; G: 8,5 %; H: 12,5 %. Energiebedarf in kWh/(m²·a) ist ein Informationswert und wirkt nicht direkt auf die Kostenrechnung. |
+| Abweichung Kaufpreis | Differenz zum geschätzten heutigen Marktwert | Euro = Kaufpreis − Marktwert; Prozent = Euro-Differenz / Marktwert. Unter −5 %: unter Vergleichsniveau; bis +5 %: im Bereich der eingegebenen Vergleichsangebote; bis +10 %: leicht erhöht; über +10 %: deutlich erhöht. |
+| Energieeffizienzklasse | Kann die rechnerische Kaufpreisgrenze beeinflussen | Energieabschlag: Marktwert \(\times Klassenabschlag\). A+ bis D: 0 %; E: 3 %; F: 5,5 %; G: 8,5 %; H: 12,5 %. Energiebedarf in kWh/(m²·a) ist ein Informationswert und wirkt nicht direkt auf die Kostenrechnung. |
 | Anrechenbare energetische Sanierung | Verhindert einen doppelten Abzug energetischer Gewerke | Summe Dach, Fassade, Wärmeerzeuger, Heizung und Fenster \(\times (1 + Puffer\% / 100)\). |
 | Verbleibender Energieabschlag | Nur noch nicht durch energetische Gewerke abgedeckter Anteil | \(\max(0,\ Bruttoenergieabschlag - anrechenbare\ energetische\ Sanierung)\). |
-| Maximal vertretbarer Kaufpreis | Kaufpreisgrenze nach Marktwert, Sanierung, Erwerbskosten und Energierisiko | \(\max(0,\ (Marktwert - Sanierung\ inkl.\ Puffer - verbleibender\ Energieabschlag) / (1 + Erwerbsnebenkostenquote))\). |
+| Rechnerische Kaufpreisgrenze | Bedingte Grenze aus unabhängig recherchiertem Marktwert, Sanierung, Erwerbskosten und Energierisiko. Ohne Marktwert keine Angabe; keine Budget- oder Verkehrswertermittlung. | \(\max(0,\ (Marktwert - Sanierung\ inkl.\ Puffer - verbleibender\ Energieabschlag) / (1 + Erwerbsnebenkostenquote))\). |
 | Differenz zum Marktwert nach Sanierung | Rechnerischer Wertpuffer bei einem späteren Verkauf | Marktwert − Kaufpreis − Kaufnebenkosten − Sanierung inkl. Puffer − Verkaufsmakler − weitere Verkaufskosten. Zinsen und laufende Kosten sind in dieser Kennzahl nicht abgezogen. |
 | Monatliche Kreditrate | Anfangszins plus Anfangstilgung | Darlehen \(\times (Zins\% + Tilgung\%) / 1.200\). |
 | Monatliche Gesamtbelastung | Kreditrate plus eingegebene laufende Kosten | Monatszins + Monatstilgung + laufende Kosten pro Monat. |

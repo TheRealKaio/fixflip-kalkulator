@@ -3,7 +3,7 @@
 const titles={budget:'Budget',own:'Eigennutzung',rent:'Vermietung',flip:'Fix und Flip',finance:'Finanzierungsrechner'};
 const defaults=JSON.parse(document.getElementById('nic-pdf-defaults')?.textContent||'{}');
 let prepared=null,latest=null;
-const snapshots=new WeakMap(),rawFontSizes=new WeakMap();
+const snapshots=new WeakMap(),rawFontSizes=new WeakMap(),reportReferences=new WeakMap();
 const pageLayout=Object.freeze({width:210,height:297,left:10,right:200,top:12,bottom:285,contentWidth:190});
 const safe=s=>String(s??'').replace(/€/g,'EUR').replace(/[–−]/g,'-').replace(/\u00ad/g,'');
 const money=n=>new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n)+' EUR';
@@ -24,6 +24,16 @@ async function prepare(){
  const scale=Math.min(1800/img.naturalWidth,600/img.naturalHeight),w=img.naturalWidth*scale,h=img.naturalHeight*scale;c.drawImage(img,(1800-w)/2,(600-h)/2,w,h);
  prepared={source,data:canvas.toDataURL('image/png')};return prepared;
 }
+// An export reference identifies the calculation on each printed page. It is
+// generated in the browser, is not a user/account/payment ID, and is not stored.
+function reportReference(doc,mode){
+ if(reportReferences.has(doc))return reportReferences.get(doc);
+ const prefix={budget:'BUD',own:'EIG',rent:'VER',flip:'FLP',finance:'FIN'}[mode]||'NIC';
+ const time=new Date().toISOString().slice(0,19).replace(/[-:T]/g,'');
+ const random=window.crypto?.randomUUID?.().slice(0,6)||Math.random().toString(36).slice(2,8).padEnd(6,'0');
+ const ref=prefix+'-'+time+'-'+random.toUpperCase();
+ reportReferences.set(doc,ref);return ref;
+}
 function create(options={},mode){
  if(!window.jspdf?.jsPDF)throw Error('PDF-Bibliothek konnte nicht geladen werden.');
  const doc=new window.jspdf.jsPDF({...options,unit:'mm',format:'a4',orientation:'portrait'}),s=JSON.parse(JSON.stringify(settings()));snapshots.set(doc,s);
@@ -32,7 +42,7 @@ function create(options={},mode){
  doc.setFont=(name,style,...rest)=>setFont(name==='helvetica'?font(s):name,style,...rest);
  doc.setTextColor=(...args)=>setTextColor(...(args.length===3&&args[0]===23&&args[1]===32&&args[2]===51?rgb(s.layout?.text,args):args));
  doc.setFillColor=(...args)=>setFillColor(...(args.length===3&&args[0]===15&&args[1]===23&&args[2]===42?rgb(s.layout?.buttonBackground,args):args.length===3&&args[0]===247&&args[1]===249&&args[2]===252?rgb(s.layout?.background,args):args));
- doc.setProperties({author:s.company?.name||'Neustart ImmoCheck',creator:'Neustart ImmoCheck '+defaults.version,title:s.meta?.[mode]?.title||(mode?filename(mode).slice(0,-4):''),subject:s.meta?.[mode]?.description||''});return doc;
+ doc.setProperties({author:s.company?.name||'Neustart ImmoCheck',creator:'Neustart ImmoCheck '+defaults.version,title:s.meta?.[mode]?.title||(mode?filename(mode).slice(0,-4):''),subject:s.meta?.[mode]?.description||'',keywords:'Berichtsreferenz '+reportReference(doc,mode)});return doc;
 }
 // A compact, fixed-height header leaves at least 7 mm of clear space above
 // the existing first report baseline (43 mm). Both title lines and the date
@@ -77,7 +87,7 @@ function header(doc,title,subtitle,dateText=date()){
 }
 function footer(doc,page,total,version){
  const s=settings(doc),c=s.company||{};let domain='neustart-immocheck.de';try{if(c.website)domain=new URL(window.NICSettings.websiteUrl(c.website)).hostname.replace(/^www\./,'');}catch(_){}
- doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(100,110,125);doc.text(safe(domain),pageLayout.left,pageLayout.bottom);doc.text(version||defaults.version,105,pageLayout.bottom,{align:'center'});doc.text('Seite '+page+' von '+total,pageLayout.right,pageLayout.bottom,{align:'right'});
+ doc.setFont('helvetica','normal');doc.setFontSize(7.5);doc.setTextColor(100,110,125);doc.text(safe(domain),pageLayout.left,pageLayout.bottom);doc.text((version||defaults.version)+' · Ref. '+reportReference(doc),105,pageLayout.bottom,{align:'center'});doc.text('Seite '+page+' von '+total,pageLayout.right,pageLayout.bottom,{align:'right'});
  if(c.name){doc.setFontSize(6.7);doc.text(doc.splitTextToSize(safe(c.name),95)[0],pageLayout.left,pageLayout.bottom-4);}
  if(page===total){doc.setFontSize(6.7);doc.text('Datenschutz · Haftungsausschluss',pageLayout.right,pageLayout.bottom-4,{align:'right'});}doc.setTextColor(23,32,51);
 }
@@ -221,6 +231,7 @@ function financeOutlook(doc,m,values){
 
 
 function financeSummaryParagraphs(m){
+ if(!(m.loan>0))return ['Es fehlt ein positiver Darlehensbetrag. Ergänze zuerst die Finanzierungsdaten; die Nullwerte sind keine Aussage zur Tragbarkeit oder zur vollständigen Rückzahlung.'];
  const paragraphs=[];
  paragraphs.push('Dein Darlehen von '+money(m.loan)+' wird über eine Laufzeit von '+m.years+' Jahren betrachtet. Bei einem Sollzins von '+percent(m.interest)+' und einer anfänglichen Tilgung von '+percent(m.repay)+' beträgt die monatliche Rate '+money(m.monthly)+'. Sondertilgungen werden zusätzlich angesetzt.');
  if(m.repay<2){
@@ -286,6 +297,19 @@ function financeDocument(values){
  for(let i=1;i<m.balances.length;i++)doc.line(left+(i-1)/m.years*(right-left),bottom-m.balances[i-1]/Math.max(m.loan,1)*32,left+i/m.years*(right-left),bottom-m.balances[i]/Math.max(m.loan,1)*32);
  doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(100,110,125);doc.text('Start',left,bottom+5);doc.text('Ende der Zinsbindung',right,bottom+5,{align:'right'});
  y=bottom+13;doc.setFontSize(7.4);doc.text(doc.splitTextToSize('Modellrechnung mit konstantem Sollzins und konstanter Monatsrate über die gewählte Laufzeit. Sondertilgungen werden jeweils am Jahresende angesetzt.',pageLayout.contentWidth),pageLayout.left,y,{lineHeightFactor:1.2});
+ // Quantify the effect of special repayments with the same model, term,
+ // principal and monthly rate. This is a comparison, never a forecast.
+ if(m.loan>0){
+  y+=20;section('Sondertilgung im Vergleich');
+  const alternative=model({...values,extra:m.extra>0?0:1});
+  const label=m.extra>0?'Ohne Sondertilgung':'Beispiel: Sondertilgung 1 % pro Jahr';
+  row(label+' - Restschuld',money(alternative.balance));
+  row('Dein Szenario - Restschuld',money(m.balance));
+  row('Differenz der gezahlten Zinsen',money(Math.abs(alternative.interestTotal-m.interestTotal)));
+  doc.setFont('helvetica','normal');doc.setFontSize(7.4);doc.setTextColor(100,110,125);
+  const note=m.extra>0?'Mit deiner gewählten Sondertilgung sinken Zinsen und Restschuld rechnerisch gegenüber einer Finanzierung ohne Sondertilgung.':'Bei jährlich 1 % der ursprünglichen Darlehenssumme als Sondertilgung sinken Zinsen und Restschuld rechnerisch. Das Beispiel lässt deine Eingaben unverändert.';
+  doc.text(doc.splitTextToSize(note+' Prüfe Sondertilgungsrechte und Rücklagen.',pageLayout.contentWidth),pageLayout.left,y+2,{lineHeightFactor:1.2});
+ }
  financeOutlook(doc,m,values);disclaimer(doc);const total=doc.getNumberOfPages();for(let p=1;p<=total;p++){doc.setPage(p);footer(doc,p,total,defaults.version);}return doc;
 }
  
