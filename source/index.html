@@ -2140,11 +2140,11 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
             <div id="rentPriceSuggestionNote" class="rent-price-note mini" hidden>
               <span id="rentPriceSuggestionText"></span>
             </div>
+            <div class="rent-price-note mini" id="rentMarketReference" role="status" aria-live="polite" hidden></div>
           </div>
           <div class="field">
             <label>Nettokaltmiete pro m²</label>
             <div class="metric-box"><div class="metric-value" id="rentColdRentSqm">–</div></div>
-            <div class="rent-price-note mini" id="rentMarketReference" role="status" aria-live="polite" hidden></div>
           </div>
         </div>
 
@@ -2281,42 +2281,62 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
           </div>
         </div>
 
-        <div class="kpis rent-kpis">
-          <div class="kpi wide rent-cashflow-kpi" id="rentCashflowKpi">
+        <div class="kpis rent-kpis rent-ordered">
+          <div class="rent-comparison" aria-labelledby="rentComparisonHeading">
+            <h3 id="rentComparisonHeading">Mietvergleich</h3>
+            <div class="rent-comparison-grid">
+              <div class="kpi rent-comparison-own" id="rentOwnRentKpi">
+                <div class="name">Deine Miete</div>
+                <div class="value"><span id="rentOwnRentResult">–</span> <small>/ Monat</small></div>
+                <div class="rent-comparison-rate" id="rentOwnRentSqm">–</div>
+                <div class="note">Deine angesetzte Nettokaltmiete</div>
+              </div>
+              <div class="kpi rent-comparison-region" id="rentMarketRentKpi">
+                <div class="name">Miete in der Region</div>
+                <div class="value"><span id="rentMarketRentResult">–</span> <small>/ Monat</small></div>
+                <div class="rent-comparison-rate" id="rentMarketRentSqm">–</div>
+                <div class="note" id="rentMarketResultDetails" aria-live="polite">Noch kein regionaler Richtwert</div>
+              </div>
+              <div class="kpi rent-comparison-required" id="rentRequiredRentKpi">
+                <div class="name">Erforderliche Break-even-Miete</div>
+                <div class="value" id="rentBreakEvenRentResult">–</div>
+                <div class="rent-comparison-rate" id="rentRequiredRentSqm">–</div>
+                <div class="note">Notwendige Nettokaltmiete für Cashflow 0 €</div>
+              </div>
+            </div>
+            <div class="rent-compare-summary mini" id="rentComparisonSummary" aria-live="polite" hidden></div>
+          </div>
+
+          <div class="kpi rent-kpi-half" id="rentFactorKpi">
+            <div class="name rent-kpi-name"><span>Kaufpreisfaktor</span><button type="button" class="info-dot rent-info-dot rent-kpi-info" aria-label="Info zu Kaufpreisfaktor" data-info="Kaufpreisfaktor = Kaufpreis ÷ Jahresnettokaltmiete. Unter 20: sehr gut, meist über 5,0 % Bruttomietrendite. 20 bis 25: gut bis solide, etwa 4,0–5,0 %. Über 25 bis 30: mäßig / teuer, etwa 3,3–3,9 %. Über 30: sehr teuer, meist unter 3,3 %. Ein niedriger Faktor spricht für höhere laufende Mietrendite. Lage, Zustand, Mietpotenzial, Finanzierung und Wertentwicklung müssen trotzdem separat geprüft werden.">i</button></div>
+            <div class="rent-kpi-value-row"><div class="value" id="rentFactorResult">–</div><span class="rent-kpi-rating" id="rentFactorRating">–</span></div>
+            <div class="note">Kaufpreis ÷ Jahresnettokaltmiete</div>
+          </div>
+          <div class="kpi rent-kpi-half rent-cashflow-kpi" id="rentCashflowKpi">
             <div class="name rent-kpi-name"><span>Monatlicher Cashflow</span><button type="button" class="info-dot rent-info-dot rent-kpi-info" aria-label="Info zu Monatlicher Cashflow" data-info="Der monatliche Cashflow zeigt die laufende Liquidität nach Mietausfall, nicht umlagefähigen Eigentümerkosten, Verwaltung, Instandhaltung sowie Zins und Tilgung – vor persönlicher Einkommensteuer. Ampel relativ zur Nettokaltmiete: ab +10 % sehr gut, 0 bis unter +10 % positiv, unter 0 bis -10 % angespannt, unter -10 % kritisch. Eine mögliche AfA ist kein Geldzufluss, kann aber den steuerpflichtigen Überschuss mindern und damit das Ergebnis nach Steuer verbessern. Eine mögliche Wertsteigerung der Immobilie erhöht gegebenenfalls das Vermögen, ist aber kein monatlicher Cashflow und nicht garantiert.">i</button></div>
             <div class="rent-kpi-value-row"><div class="value" id="rentCashflowResult">–</div><span class="rent-kpi-rating" id="rentCashflowRating">–</span></div>
             <div class="note">nach Mietausfall, Eigentümerkosten, Zins und Tilgung · vor Steuer</div>
           </div>
 
-          <div class="kpi">
+          <div class="kpi rent-kpi-third">
             <div class="name">Bruttomietrendite</div>
             <div class="value" id="rentGrossYieldResult">–</div>
             <div class="note">Jahresnettokaltmiete ÷ Kaufpreis</div>
           </div>
-          <div class="kpi">
+          <div class="kpi rent-kpi-third">
             <div class="name">Nettomietrendite</div>
             <div class="value" id="rentNetYieldResult">–</div>
             <div class="note">Nettoertrag vor Finanzierung ÷ Gesamtinvestition</div>
           </div>
-          <div class="kpi">
+          <div class="kpi rent-kpi-third">
             <div class="name">Rendite auf dein Eigenkapital</div>
             <div class="value" id="rentCashOnCashResult">–</div>
             <div class="note">jährlicher Cashflow ÷ eingesetztes Eigenkapital</div>
           </div>
-          <div class="kpi" id="rentFactorKpi">
-            <div class="name rent-kpi-name"><span>Kaufpreisfaktor</span><button type="button" class="info-dot rent-info-dot rent-kpi-info" aria-label="Info zu Kaufpreisfaktor" data-info="Kaufpreisfaktor = Kaufpreis ÷ Jahresnettokaltmiete. Unter 20: sehr gut, meist über 5,0 % Bruttomietrendite. 20 bis 25: gut bis solide, etwa 4,0–5,0 %. Über 25 bis 30: mäßig / teuer, etwa 3,3–3,9 %. Über 30: sehr teuer, meist unter 3,3 %. Ein niedriger Faktor spricht für höhere laufende Mietrendite. Lage, Zustand, Mietpotenzial, Finanzierung und Wertentwicklung müssen trotzdem separat geprüft werden.">i</button></div>
-            <div class="rent-kpi-value-row"><div class="value" id="rentFactorResult">–</div><span class="rent-kpi-rating" id="rentFactorRating">–</span></div>
-            <div class="note">Kaufpreis ÷ Jahresnettokaltmiete</div>
-          </div>
-          <div class="kpi">
+          <div class="kpi rent-kpi-full">
             <div class="name">Tilgung / Vermögensaufbau</div>
             <div class="value" id="rentPrincipalResult">–</div>
             <div class="note">rechnerische Tilgung im ersten Jahr</div>
-          </div>
-          <div class="kpi">
-            <div class="name">Break-even-Nettokaltmiete</div>
-            <div class="value" id="rentBreakEvenRentResult">–</div>
-            <div class="note">notwendige Monatsmiete für Cashflow 0 €</div>
           </div>
         </div>
 
@@ -8626,7 +8646,17 @@ if ("serviceWorker" in navigator) {
     const factorValue=document.getElementById("rentFactorResult");
     if(factorValue) factorValue.innerHTML=m.factor===null ? "–" : '<span>'+new Intl.NumberFormat("de-DE",{minimumFractionDigits:1,maximumFractionDigits:1}).format(m.factor)+'</span><span class="rent-factor-times">×</span>';
     setText("rentPrincipalResult",euro(m.annualPrincipal)+" / Jahr");
-    setText("rentBreakEvenRentResult",m.breakEvenRent===null ? "–" : euro(m.breakEvenRent)+" / Monat");
+    setText("rentOwnRentResult",m.coldRent>0 ? euro(m.coldRent) : "–");
+    const sqmFormat=new Intl.NumberFormat("de-DE",{minimumFractionDigits:2,maximumFractionDigits:2});
+    setText("rentOwnRentSqm",m.area>0&&m.coldRent>0 ? sqmFormat.format(m.coldRent/m.area)+" €/m²" : "–");
+    const breakEvenReady=m.purchase>0&&m.breakEvenRent!==null&&Number.isFinite(m.breakEvenRent);
+    const breakEvenValue=document.getElementById("rentBreakEvenRentResult");
+    if(breakEvenValue){
+      breakEvenValue.textContent=breakEvenReady?euro(m.breakEvenRent):"–";
+      if(breakEvenReady){const unit=document.createElement("small");unit.textContent=" / Monat";breakEvenValue.append(unit);}
+    }
+    setText("rentRequiredRentSqm",breakEvenReady&&m.area>0 ? sqmFormat.format(m.breakEvenRent/m.area)+" €/m²" : "–");
+    window.NICRentMarketResults?.updateSummary(m);
 
     renderRentTraffic(m);
     renderDecision(m);
@@ -9003,6 +9033,11 @@ if ("serviceWorker" in navigator) {
 
     section('Laufende Vermietung',52);
     line('Nettokaltmiete pro Monat',money(m.coldRent));
+    const marketQuote=window.NICRentMarketResults?.current();
+    if(marketQuote){
+      line('Regionaler Mietrichtwert pro m²',exactMoney(marketQuote.perSqm)+' / m²');
+      if(marketQuote.monthly!==null) line('Miete in der Region pro Monat',money(marketQuote.monthly));
+    }
     line('Hausgeld gesamt pro Monat',money(housegeld));
     line('Davon nicht umlagefähig',money(m.nonAlloc));
     line('Verwaltung pro Monat',money(m.management));

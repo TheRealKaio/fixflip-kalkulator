@@ -22,3 +22,37 @@ body main .nic-property-location .nic-location-postal input::placeholder{color:#
 #rentSection .rent-price-attribution{padding-top:5px;line-height:1.35;overflow-wrap:anywhere!important}
 #rentSection #rentColdRent[data-nic-estimate]{color:#727d89!important}
 #rentSection .rent-price-note[hidden]{display:none!important}
+/* Approved result structure: 3 rent tiles, 2 assessment tiles, 3 yields, 1
+   principal tile. Scope all rules to rental so the other grids are unchanged. */
+html body #rentSection .rent-kpis.rent-ordered{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:11px!important}
+html body #rentSection .rent-kpis.rent-ordered>.rent-comparison,
+html body #rentSection .rent-kpis.rent-ordered>.rent-kpi-full{grid-column:1/-1!important;min-width:0}
+html body #rentSection .rent-kpis.rent-ordered>.rent-kpi-half{grid-column:span 3!important;min-width:0}
+html body #rentSection .rent-kpis.rent-ordered>.rent-kpi-third{grid-column:span 2!important;min-width:0}
+#rentSection .rent-comparison{border:1px solid #dce5e1;border-radius:var(--nic-control-radius,10px);padding:12px;background:#fff}
+#rentSection .rent-comparison h3{margin:0 0 7px!important;font-size:var(--nic-body-font-size,16px)!important;font-weight:700!important}
+#rentSection .rent-comparison-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#rentSection .rent-comparison-grid>.kpi{min-width:0!important;min-height:110px}
+#rentSection .rent-comparison-grid .name{padding-right:0!important;line-height:1.35;overflow-wrap:anywhere}
+#rentSection .rent-comparison-grid .value{letter-spacing:0!important;overflow-wrap:anywhere;line-height:1.3}
+#rentSection .rent-comparison-grid .value>small{font-size:.61em!important;font-weight:500;letter-spacing:0;white-space:nowrap}
+#rentSection .rent-comparison-rate{font-size:var(--nic-hint-font-size,12px)!important;line-height:1.4;font-weight:650;margin-top:4px;color:#526361;overflow-wrap:anywhere}
+#rentSection .rent-comparison-region{border-color:#a6c8be!important;background:#f4f9f6!important}
+#rentSection .rent-comparison-required{border-color:#f1d49a!important;background:#fffbef!important}
+#rentSection .rent-comparison-grid .note,#rentSection .rent-compare-summary{overflow-wrap:anywhere;line-height:1.45}
+#rentSection .rent-compare-summary{margin-top:8px;color:var(--muted,#667085)}
+#rentSection .rent-compare-summary[hidden]{display:none!important}
+#rentSection .rent-comparison-grid .rent-price-provenance{font-size:var(--nic-hint-font-size,12px)!important}
+#rentSection .rent-kpis.rent-ordered .rent-kpi-value-row{flex-wrap:wrap;justify-content:space-between}
+@media(max-width:700px){
+ html body #rentSection .rent-kpis.rent-ordered{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ html body #rentSection .rent-kpis.rent-ordered>.rent-kpi-half,html body #rentSection .rent-kpis.rent-ordered>.rent-kpi-third{grid-column:span 1!important}
+ html body #rentSection .rent-kpis.rent-ordered>.rent-kpi-third+ .rent-kpi-third+.rent-kpi-third{grid-column:1/-1!important}
+ #rentSection .rent-comparison-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #rentSection .rent-comparison-required{grid-column:1/-1}
+ #rentSection .rent-comparison-grid>.kpi{min-height:92px;padding:10px 8px!important}
+}
+@media(max-width:360px){
+ html body #rentSection .rent-kpis.rent-ordered{grid-template-columns:minmax(0,1fr)!important}
+ #rentSection .rent-comparison-grid{grid-template-columns:minmax(0,1fr)}
+}

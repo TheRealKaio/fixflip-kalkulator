@@ -199,3 +199,15 @@ einschließlich vollständigem ODbL-Download.
 Der Vermietungsrechner lädt bei Bedarf das eigenständige Mietdatenmodul. Das Bundesland bleibt die vorhandene Kaufnebenkosten-Eingabe. Im selben Standortfeld kann eine PLZ ergänzt oder wieder entfernt werden; die Beispiel-PLZ in Grauschrift ist kein ausgewählter Stand­ort. Ohne PLZ wird der bestandsgewichtete Landesrichtwert verwendet. Die Datensätze enthalten 400 publizierte Kreismittelwerte (2025) und 16 daraus abgeleitete Landesindikatoren, keine angeblich PLZ-genauen Wohnungswerte. Der PLZ-Abgleich wird nur bei fünfstelliger Eingabe benötigt; bei unklarer Zuordnung ausdrücklich Landes-/Kreis-Rückfall. Wohnfläche/Baujahr schränken nur tatsächlich vorhandene Segmente ein; in diesem Pilot sind keine Objektsegmente vorhanden. Der Nutzer sieht Quellenstand und tatsächliche räumliche Ebene. Seit V8.452 wird die bezogene Preisorientierung bei vorhandener Fläche als editierbarer, klar gekennzeichneter Vorschlag zur Rechengröße. Keine Platzhalterberechnung und kein zusätzlicher Übernahme-Button. Eine manuelle Eingabe bleibt bei Standort-/Flächenwechsel und erneutem Laden bestehen; ein Rechner-Reset aktiviert die automatische Vorbelegung erneut. Beim Hausgeld-Vorschlag werden nach einer neuen Eingabe 40 % nicht umlagefähige Kosten inklusive Erhaltungsrücklage als überschreibbarer kalkulatorischer Vorschlag angesetzt; bereits manuell oder zuvor gespeicherte Werte werden nicht still überschrieben. PDF-Hinweise kennzeichnen Vorschläge einschließlich Datenquelle.
 
 Die freigegebenen normalisierten Eingaben unter `data/rent-data-pilot/` sind jetzt die kanonische Datenquelle des getrennten Entwicklungsstands. Der Website-Build erstellt die 16 inhaltsadressierten Partitionen automatisch mit fester Snapshot-Version und reproduzierbarem Datum; nur die Manifest-Dateien mit verifiziertem SHA256 werden in die Website kopiert. Die ODbL-Zuordnung bleibt unabhängig und als vollständiger Download zugänglich, inklusive Quellen-/Lizenzhinweis. Keine Kopie von Rohinseraten, Quelldatei-Excelbüchern, privaten Abrechnungen oder Nutzerstatistik. Erneuerung der Quellen ist eine separate kontrollierte Aufgabe; vor produktiver Freigabe den Teststand und Quellenhinweise sichten. Keine neue Datenerfassung und kein STRATO-Deploy aus dem Modul.
+
+## Plausibilitätsprüfung nicht umlagefähiges Hausgeld (31.12.2026)
+Eichfelder/Jirmann/Santiago da Costa, Otto-von-Guericke-Universität Magdeburg,
+Working Paper 18/2026, September 2026, S. 15, berichten für die Teilstichprobe
+von 52 Immobilien-Kaufangeboten mit entsprechenden Angaben einen durchschnittlichen
+nicht umlagefähigen Anteil von 35 % einschließlich Erhaltungsrücklage.
+[Quelle](https://journals.ub.ovgu.de/FEMM-WPS/de/article/download/2461/2386#page=18).
+Die Stichprobe ist klein und kein bundesweit repräsentativer Verteilungsschlüssel.
+ImmoCheck behält 40 % ausdrücklich als konservative, überschreibbare
+Kalkulationsannahme bei; maßgeblich sind Wirtschaftsplan und tatsächliche
+Kostenverteilung der WEG. Keine Doppelzählung der WEG-Verwaltung oder
+gemeinschaftlichen Rücklage in gesonderten Kostenpositionen.

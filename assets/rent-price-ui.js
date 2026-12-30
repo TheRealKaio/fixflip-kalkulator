@@ -98,8 +98,34 @@
    })().catch(error=>{snapshots.delete(cacheKey);throw error;}));
   return snapshots.get(cacheKey);
  }
- function clearQuote(){quote=null;note.hidden=true;reference.hidden=true;reference.removeAttribute('aria-busy');reference.textContent='';}
- function showReference(text){reference.textContent=text;reference.hidden=false;}
+ const resultAmount=$('rentMarketRentResult'),resultRate=$('rentMarketRentSqm'),resultDetails=$('rentMarketResultDetails'),resultSummary=$('rentComparisonSummary');
+ const eur=n=>new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(n);
+ function clearInputReference(){reference.hidden=true;reference.removeAttribute('aria-busy');reference.textContent='';}
+ function clearQuote(){quote=null;note.hidden=true;clearInputReference();}
+ function showReference(text){if(!autoMode){clearInputReference();return;}reference.textContent=text;reference.hidden=false;}
+ function resetRegional(text){
+  if(resultAmount)resultAmount.textContent='–';if(resultRate)resultRate.textContent='–';
+  if(resultDetails)resultDetails.textContent=text;
+  if(resultSummary){resultSummary.hidden=true;resultSummary.textContent='';}
+ }
+ function currentMarket(){
+  const q=quote?.q;if(!q||!Number.isFinite(q.value)||q.value<=0)return null;
+  const sqm=number(area.value);return {perSqm:q.value,monthly:sqm?Math.round(q.value*sqm):null};
+ }
+ function updateSummary(m){
+  if(!resultSummary)return;
+  const market=currentMarket(),own=Number(m?.coldRent),required=m?.breakEvenRent;
+  if(!m?.purchase||!Number.isFinite(own)||own<=0||!Number.isFinite(required)){resultSummary.hidden=true;resultSummary.textContent='';return;}
+  const pieces=[];
+  if(market?.monthly!=null){
+   const diff=Math.round(own-market.monthly);
+   pieces.push(diff===0?'Deine Miete entspricht dem regionalen Richtwert.':'Deine Miete liegt '+eur(Math.abs(diff))+' '+(diff>0?'über':'unter')+' dem regionalen Richtwert.');
+  }
+  const shortfall=Math.round(required-own);
+  pieces.push(shortfall>0?'Bis zum Break-even fehlen '+eur(shortfall)+' pro Monat.':'Der rechnerische Break-even ist erreicht.');
+  resultSummary.textContent=pieces.join(' ');resultSummary.hidden=false;
+ }
+ window.NICRentMarketResults={current:currentMarket,updateSummary};
  function quoteDescription(q){
   const level={state:'Bundesland',kreis:'Kreis',municipality:'Gemeinde',plz:'PLZ'}[q.geography?.level]||'Region';
   const name=q.geography?.name||state.value;
@@ -116,25 +142,32 @@
   const fallbackText=q.fallbackReason==='postal_geography_not_mapped'?' · PLZ nicht sicher zuordenbar':q.fallbackReason==='postal_geography_ambiguous'?' · PLZ mehreren Gebieten zugeordnet':'';
   const detail=`${regionText}${range} · ${type}${yr?' '+yr:''}${scopeText} · ${q.stale?'älterer Datenstand · ':''}Quelle: ${source}${weightAttribution}${postalAttribution}${fallbackText}`+(q.locationNotice?' · '+q.locationNotice:'');
   const short=regionText+range+' · '+type+(yr?' '+yr:'')+scopeText+fallbackText+(q.stale?' · älterer Datenstand':'')+(q.locationNotice?' · '+q.locationNotice:'');
-  return {detail,short,source:source.includes('Deutschlandatlas HA26')?'Deutschlandatlas / BBSR':source};
+  const resultNote=type+(yr?' '+yr:'')+range+scopeText+fallbackText+(q.stale?' · älterer Datenstand':'')+(q.locationNotice?' · '+q.locationNotice:'');
+  return {detail,short,regionLabel:level+' '+name,period:yr,resultNote,source:source.includes('Deutschlandatlas HA26')?'Deutschlandatlas / BBSR':source};
  }
  function quoteDetail(q){return quoteDescription(q).detail;}
  function renderQuote(q,request){
   clearQuote();
-  if(!q||q.status!=='ok'||!Number.isFinite(q.value)||q.value<=0){paintAmount(null);showReference('Für diesen Standort liegen keine belastbaren Mietdaten vor.');return;}
-  quote={q,request};const info=quoteDescription(q);showReference(info.short);
-  // A concise reference fits the existing field; complete provenance and
-  // license information remain available on demand, and the PDF retains them.
+  if(!q||q.status!=='ok'||!Number.isFinite(q.value)||q.value<=0){paintAmount(null);resetRegional('Für diesen Standort liegen keine belastbaren Mietdaten vor.');showReference('Für diesen Standort liegen keine belastbaren Mietdaten vor.');return;}
+  quote={q,request};const info=quoteDescription(q);
+  const market=currentMarket();
+  if(resultAmount)resultAmount.textContent=market.monthly===null?'–':eur(market.monthly);
+  if(resultRate)resultRate.textContent=decimal(q.value)+' €/m² · '+info.regionLabel;
+  if(resultDetails)resultDetails.textContent=info.resultNote;
+  // Source attribution remains available in the comparison and PDF also when
+  // a manually entered rent takes over. The input field only shows the source
+  // for the automatically prefilled rental orientation.
+  if(autoMode&&market.monthly!==null)showReference('Quelle: '+info.source+(info.period?' · '+info.period:''));
   const details=document.createElement('details');details.className='rent-price-provenance';
   const summary=document.createElement('summary');summary.textContent='Quelle: '+info.source+' · Details';
   const attribution=document.createElement('div');attribution.className='rent-price-attribution';attribution.textContent=info.detail;
-  details.append(summary,attribution);reference.append(details);
+  details.append(summary,attribution);resultDetails?.append(details);
   if(q.provenance?.postalSourceName&&postalDownload){const link=document.createElement('a');link.href=postalDownload;link.download='';link.textContent='PLZ-Datendownload';link.className='rent-price-data-link';const osm=document.createElement('a');osm.href='https://www.openstreetmap.org/copyright';osm.target='_blank';osm.rel='noopener noreferrer';osm.textContent='© OpenStreetMap / ODbL';osm.className='rent-price-data-link';attribution.append(' · ',link,' · ',osm);if(postalAttributionUrl){const license=document.createElement('a');license.href=postalAttributionUrl;license.textContent='PLZ-Lizenz & Quellen';license.target='_blank';license.rel='noopener noreferrer';license.className='rent-price-data-link';attribution.append(' · ',license);}}
-  paintAmount(q);
+  paintAmount(q);updateSummary(window.rentalCalculation?.());
  }
  async function refresh(){
   if(!isRentRoute())return;
-  const seq=++serial;const code=places[state.value]?.[0];if(!code){clearQuote();paintAmount(null);return;}
+  const seq=++serial;const code=places[state.value]?.[0];if(!code){clearQuote();paintAmount(null);resetRegional('Bundesland wählen');return;}
   const postal=String(plz.value||'').trim(),completePostal=/^\d{5}$/.test(postal);
   const request={metric:'asking',state:code,stock:'existing_stock'};if(completePostal)request.plz=postal;
   const sqm=number(area.value),y=number(year.value);if(sqm)request.area=sqm;if(y&&Number.isInteger(y)&&y>=1600&&y<=Number(asOf().slice(0,4))+5)request.constructionYear=y;
@@ -143,13 +176,13 @@
    // without relabeling it as a PLZ estimate. Never change the tax state.
    if(completePostal&&q?.status!=='ok'){const stateRequest={...request};delete stateRequest.plz;const fallback=local?.getQuote(stateRequest);if(fallback?.status==='ok')q={...fallback,locationNotice:'PLZ hier nicht eindeutig zuordenbar – Bundesland-Richtwert'};}
    else if(postal&&!completePostal&&q?.status==='ok')q={...q,locationNotice:'PLZ noch unvollständig – Bundesland-Richtwert'};
-   renderQuote(q,request);}catch(_){if(seq===serial&&isRentRoute()){clearQuote();paintAmount(null);showReference('Mietdaten derzeit nicht verfügbar. Eigene Miete eingeben.');}}
+   renderQuote(q,request);}catch(_){if(seq===serial&&isRentRoute()){clearQuote();paintAmount(null);resetRegional('Mietdaten derzeit nicht verfügbar.');showReference('Mietdaten derzeit nicht verfügbar. Eigene Miete eingeben.');}}
  }
  function schedule(){
   if(!isRentRoute())return;
   const key=JSON.stringify([state.value,String(plz.value||'').trim(),number(area.value),number(year.value)]);
   if(key===lastKey)return;lastKey=key;clearTimeout(timer);serial++;
-  quote=null;reference.setAttribute('aria-busy','true');
+  quote=null;clearInputReference();resetRegional('Mietdaten werden aktualisiert …');
   // Never leave an automatic rent calculated for a different property in use
   // while a new state/postcode/area is being resolved.
   if(autoMode){writeAutomatic(0,'');noteText.textContent='(Regionaler Mietrichtwert wird aktualisiert)';note.hidden=false;}
@@ -160,7 +193,7 @@
  plz.addEventListener('input',schedule);
  state.addEventListener('change',schedule);
  [area,year].forEach(el=>{el.addEventListener('input',schedule);el.addEventListener('change',schedule);});
- rent.addEventListener('input',()=>{if(applying)return;setMode(false);rent.removeAttribute('data-nic-estimate');try{localStorage.removeItem(ACCEPTED);}catch(_){}paintAmount(quote?.q||null);});
+ rent.addEventListener('input',()=>{if(applying)return;setMode(false);rent.removeAttribute('data-nic-estimate');try{localStorage.removeItem(ACCEPTED);}catch(_){}clearInputReference();paintAmount(quote?.q||null);updateSummary(window.rentalCalculation?.());});
  window.NICRentPriceReference=()=>{try{const accepted=readReference();if(accepted&&accepted.amount===number(rent.value)&&typeof accepted.detail==='string'&&accepted.detail.length<1500)return (accepted.mode==='auto'?'Automatisch angesetzter regionaler Mietrichtwert (keine bestätigte Vertragsmiete): ':'Übernommener regionaler Mietvorschlag (keine bestätigte Vertragsmiete): ')+accepted.detail; if(quote)return 'Regionale Marktorientierung, keine individuelle Bewertung oder bestätigte Vertragsmiete: '+quoteDetail(quote.q);}catch(_){}return '';};
  window.addEventListener('nic-route-changed',()=>{if(isRentRoute())schedule();else{serial++;lastKey=null;clearTimeout(timer);}});
  window.addEventListener('nic-rent-reset',()=>{setMode(true);rent.removeAttribute('data-nic-estimate');lastKey=null;schedule();});

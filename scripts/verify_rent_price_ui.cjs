@@ -48,27 +48,48 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
    assert.equal(requests.length,0,'Eigenheim/Fix & Flip never load rental references');
    await navigate('rent');
    const state=page.locator('#rentState'),plz=page.locator('#rentPostalCode'),rent=page.locator('#rentColdRent'),area=page.locator('#rentArea'),ref=page.locator('#rentMarketReference');
+   const region=page.locator('#rentMarketRentKpi'),regionRate=page.locator('#rentMarketRentSqm'),regionAmount=page.locator('#rentMarketRentResult');
+   const expectedOrder=['Deine Miete','Miete in der Region','Erforderliche Break-even-Miete','Kaufpreisfaktor','Monatlicher Cashflow','Bruttomietrendite','Nettomietrendite','Rendite auf dein Eigenkapital','Tilgung / Vermögensaufbau'];
+   const cards=page.locator('#rentSection .rent-ordered .kpi');
+   assert.equal(await cards.count(),9,'Exactly nine result tiles; no duplicate Break-even');
+   assert.deepEqual((await cards.locator('.name').allTextContents()).map(x=>x.replace(/i$/,'').replace(/\u00ad/g,'').trim()),expectedOrder);
+   const layout=await cards.evaluateAll(els=>els.map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width};}));
+   assert(layout.every(r=>r.x>=0&&r.right<=width+1),'All tiles within viewport');
+   for(let i=0;i<layout.length;i++)for(let j=i+1;j<layout.length;j++){let a=layout[i],b=layout[j];assert(!(a.x<b.right-1&&a.right>b.x+1&&a.y<b.bottom-1&&a.bottom>b.y+1),'No tile overlap');}
+   if(width>=701){assert(Math.abs(layout[0].y-layout[1].y)<2&&Math.abs(layout[1].y-layout[2].y)<2);assert(Math.abs(layout[3].y-layout[4].y)<2);assert(Math.abs(layout[5].y-layout[6].y)<2&&Math.abs(layout[6].y-layout[7].y)<2);assert(layout[3].y>=layout[2].bottom-1&&layout[5].y>=layout[4].bottom-1&&layout[8].y>=layout[7].bottom-1);}
+   assert.equal(await page.locator('#rentBreakEvenRentResult').count(),1);
    await state.selectOption('Schleswig-Holstein');await area.fill('70');
-   await page.waitForFunction(()=>document.getElementById('rentMarketReference').textContent.includes('10,86'),null,{timeout:15000});
-   assert.match(await ref.innerText(),/9,14–12,43/);assert.match(await ref.innerText(),/Kreismittel/);assert.match(await ref.innerText(),/2025/);
+   await page.waitForFunction(()=>document.getElementById('rentMarketRentSqm').textContent.includes('10,86'),null,{timeout:15000});
+   assert.match(await region.innerText(),/9,14–12,43/);assert.match(await region.innerText(),/Kreismittel/);assert.match(await region.innerText(),/2025/);
    assert(await plz.isVisible());assert.equal(await plz.inputValue(),'');assert.equal(await plz.getAttribute('placeholder'),'24103');
    assert(!requests.some(r=>r.path.includes('.postal.')),'No postal data fetched until full PLZ');
    await page.waitForFunction(()=>window.rentalCalculation().coldRent===760);
    assert.equal(await rent.inputValue(),'760');assert(await rent.isEditable());assert(await rent.getAttribute('data-nic-estimate')!==null);
    assert.equal(await page.evaluate(()=>window.rentalCalculation().coldRent),760,'Marked regional proposal enters calculation');
    assert.match(await page.locator('#rentPriceSuggestionNote').innerText(),/Regionaler Mietrichtwert/);
-   await plz.fill('22846');await page.waitForFunction(()=>document.getElementById('rentMarketReference').textContent.includes('Segeberg: 12,12'));
-   await page.waitForFunction(()=>window.rentalCalculation().coldRent===848);assert.equal(await rent.inputValue(),'848');assert.match(await ref.innerText(),/Kreis Segeberg/);
+   await plz.fill('22846');await page.waitForFunction(()=>document.getElementById('rentMarketRentSqm').textContent.includes('12,12')&&document.getElementById('rentMarketRentSqm').textContent.includes('Segeberg'));
+   await page.waitForFunction(()=>window.rentalCalculation().coldRent===848);assert.equal(await rent.inputValue(),'848');assert.match(await regionRate.innerText(),/Kreis Segeberg/);assert.match(await regionAmount.innerText(),/848/);
    assert.match(await ref.innerText(),/Quelle: Deutschlandatlas \/ BBSR/);
-   const disclosure=ref.locator('details.rent-price-provenance');assert.equal(await disclosure.getAttribute('open'),null);
+   const disclosure=region.locator('details.rent-price-provenance');assert.equal(await disclosure.getAttribute('open'),null);
    await disclosure.locator('summary').click();assert.match(await disclosure.innerText(),/OpenStreetMap/);assert(await disclosure.getAttribute('open')!==null);await disclosure.locator('summary').click();assert.equal(await rent.inputValue(),'848');
    assert.equal(await page.locator('#rentPriceUse').count(),0,'No extra takeover button');
    assert.match(await page.evaluate(()=>window.NICRentPriceReference()),/Automatisch angesetzter regionaler Mietrichtwert/);
    await area.fill('75');await page.waitForFunction(()=>window.rentalCalculation().coldRent===909);assert.equal(await rent.inputValue(),'909');
    await rent.fill('850');await area.fill('70');await page.waitForTimeout(300);assert.equal(await rent.inputValue(),'850');assert.equal(await rent.getAttribute('data-nic-estimate'),null);assert.doesNotMatch(await page.evaluate(()=>window.NICRentPriceReference()),/^Automatisch angesetzter/);
-   await state.selectOption('Sachsen');await plz.fill('01067');await page.waitForFunction(()=>/Dresden/.test(document.getElementById('rentMarketReference').textContent));assert.equal(await plz.inputValue(),'01067');assert.equal(await rent.inputValue(),'850');
+   assert(!(await ref.isVisible()),'Source below the input is hidden for manual rent');
+   assert.match(await regionAmount.innerText(),/848/);assert.match(await region.innerText(),/Quelle: Deutschlandatlas/);assert.match(await page.locator('#rentOwnRentResult').innerText(),/850/);
+   if(width===1440){
+    await page.evaluate(()=>{
+     const values={rentPurchase:'250000',rentRenovation:'10000',rentHousegeld:'350',rentVacancy:'2',rentManagement:'0',rentMaintenance:'105',rentOtherCosts:'0',rentEquity:'100000',rentLtv:'65',rentInterest:'4.00',rentRepayment:'1.50',rentNotary:'2.00',rentBroker:'0'};
+     for(const [id,value] of Object.entries(values)){const e=document.getElementById(id);e.value=value;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}
+    });
+    await rent.fill('900');assert.match(await page.locator('#rentOwnRentResult').innerText(),/900/);assert.match(await page.locator('#rentMarketRentResult').innerText(),/848/);assert.match(await page.locator('#rentBreakEvenRentResult').innerText(),/1.105/);assert.match(await page.locator('#rentCashflowResult').innerText(),/-201/);assert.match(await page.locator('#rentComparisonSummary').innerText(),/205/);assert(!(await ref.isVisible()));
+    await page.locator('#rentSection > .result-card').screenshot({path:'/tmp/immo-8453-result-desktop.png'});
+    await rent.fill('850');
+   }
+   await state.selectOption('Sachsen');await plz.fill('01067');await page.waitForFunction(()=>/Dresden/.test(document.getElementById('rentMarketRentSqm').textContent));assert.equal(await plz.inputValue(),'01067');assert.equal(await rent.inputValue(),'850');
    await checkGroup('rentLocationGroup',state,plz);
-   await page.locator('#rentPlzRemove').click();assert(await plz.isVisible());assert.equal(await plz.inputValue(),'');await page.waitForFunction(()=>document.getElementById('rentMarketReference').textContent.includes('Sachsen'));
+   await page.locator('#rentPlzRemove').click();assert(await plz.isVisible());assert.equal(await plz.inputValue(),'');await page.waitForFunction(()=>document.getElementById('rentMarketRentSqm').textContent.includes('Sachsen'));
    const running=page.locator('#rentRunningToggle');if(await running.getAttribute('aria-expanded')==='false')await running.click();
    await page.locator('#rentHousegeld').fill('350');assert.equal(await page.locator('#rentNonAlloc').inputValue(),'140');assert(await page.evaluate(()=>window.NICRentHousegeldReference()));
    await page.locator('#rentNonAlloc').fill('200');await page.locator('#rentHousegeld').fill('500');assert.equal(await page.locator('#rentNonAlloc').inputValue(),'200');assert(!(await page.evaluate(()=>window.NICRentHousegeldReference())));
@@ -76,7 +97,7 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
    await navigate('own');await navigate('rent');assert.equal(await rent.inputValue(),'850');
    if(width===1440){
     await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.NICSettings?.ready&&window.NICCalculators?.active==='rent');
-    await page.waitForFunction(()=>document.getElementById('rentMarketReference').textContent.includes('Sachsen'));assert.equal(await rent.inputValue(),'850');
+    await page.waitForFunction(()=>document.getElementById('rentMarketRentSqm').textContent.includes('Sachsen'));assert.equal(await rent.inputValue(),'850');
     // A subsequently cleared field is intentional. Only a calculator reset re-arms auto mode.
     await rent.fill('');await area.fill('90');await page.waitForTimeout(300);assert.equal(await rent.inputValue(),'');
    }

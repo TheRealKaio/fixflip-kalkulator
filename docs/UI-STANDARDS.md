@@ -1175,3 +1175,16 @@ Herunterladen und Teilen werden je Kalkulator separat unter Inhalte und Nutzerzu
   nicht umlagefähigen Anteil angezeigt. Manuelle Eingaben haben Vorrang.
 - Die Quellen werden als getrennte, geprüfte Datenbestände bereitgestellt;
   keine Übermittlung der Nutzereingaben an externe Anbieter.
+
+### Ergebnis Vermietung (V8.453, Entwicklung)
+- Reihenfolge: drei Kacheln „Deine Miete“, „Miete in der Region“ und
+  „Erforderliche Break-even-Miete“, anschließend Kaufpreisfaktor und Cashflow,
+  darunter Brutto-, Netto- und Eigenkapitalrendite, zuletzt Tilgung über die
+  gesamte Breite. Die Break-even-Kachel existiert nur einmal. Mobil ordnen sich
+  Kacheln ohne horizontales Scrollen responsiv um.
+- Die regionale Miete zeigt Monatsrichtwert, €/m², Gebietsebene, Datenstand und
+  zugängliche Quellen-/Lizenzangaben. Der Input zeigt bei automatischer
+  Vorbelegung die kurze Quelle direkt unter dem Mietrichtwert; nach manueller
+  Eingabe verschwindet sie dort, nicht jedoch im Ergebnis oder Bericht.
+- Die Mietvergleichskacheln nutzen vorhandene Kalkulationen und Mietdaten;
+  eigene Werte und Break-even bleiben unabhängig von der Marktorientierung.
