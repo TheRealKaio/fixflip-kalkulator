@@ -1,6 +1,17 @@
 const {chromium,webkit,devices}=require('playwright');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 
+async function verifyBoxWidth(box,content,engine){
+  const outer=await box.boundingBox(), reference=await content.boundingBox();
+  assert(outer&&reference&&Math.abs(outer.x-reference.x)<=1&&Math.abs(outer.width-reference.width)<=1,engine+': install box must match content-card width '+JSON.stringify({outer,reference}));
+  const dimensions=await box.evaluate(el=>{
+    const rect=el.getBoundingClientRect(),actions=el.querySelector('.nic-pwa-install-actions').getBoundingClientRect();
+    const [a,b]=el.querySelectorAll('button'),x=a.getBoundingClientRect(),y=b.getBoundingClientRect();
+    return {box:rect.width,actions:actions.width,buttons:x.width+y.width+(y.left-x.right),height:a.offsetHeight,radius:getComputedStyle(el).borderRadius,cardRadius:getComputedStyle(document.querySelector('#nicContentView:not([hidden])')||document.querySelector('#nic-home-intro .nic-home-copy')).borderRadius};
+  });
+  assert(Math.abs(dimensions.actions-dimensions.buttons)<=1&&dimensions.actions>dimensions.box*.7&&dimensions.radius===dimensions.cardRadius,engine+': full-width shared-style button grid '+JSON.stringify(dimensions));
+  assert(dimensions.height>=48,engine+': button tap size');
+}
 async function open(browser,device,route='/'){
   const context=await browser.newContext({...device,serviceWorkers:'block'});
   const page=await context.newPage();
@@ -59,6 +70,8 @@ async function open(browser,device,route='/'){
         await box.waitFor({state:'visible'});
         assert.equal(await box.locator('strong').textContent(),'App speichern');
         assert.deepEqual(await box.locator('button').allTextContents(),['Schließen','Speichern']);
+        await verifyBoxWidth(box,page.locator('#nic-home-intro .nic-home-copy').first(),engine);
+
         const geometry=await box.evaluate(el=>{
           const [a,b]=el.querySelectorAll('button'),r=x=>x.getBoundingClientRect();
           return {equalWidth:Math.abs(r(a).width-r(b).width),equalHeight:Math.abs(r(a).height-r(b).height),gap:r(b).left-r(a).right,top:Math.abs(r(a).top-r(b).top),close:getComputedStyle(a).color,save:getComputedStyle(b).backgroundColor,opacity:getComputedStyle(b).opacity,saveText:getComputedStyle(b).color,height:b.offsetHeight};
@@ -96,6 +109,8 @@ async function open(browser,device,route='/'){
       if(engine.startsWith('Chromium')){
         await direct.page.evaluate(()=>window.testOfferInstall('accepted'));
         await direct.page.locator('.nic-pwa-install').waitFor({state:'visible'});
+        await verifyBoxWidth(direct.page.locator('.nic-pwa-install'),direct.page.locator('#nicContentView'),engine);
+
         await direct.page.locator('.nic-pwa-install').getByRole('button',{name:'Speichern',exact:true}).click();
         assert.equal(await direct.page.locator('.nic-pwa-install').count(),0);
         await direct.page.evaluate(()=>window.testOfferInstall());
