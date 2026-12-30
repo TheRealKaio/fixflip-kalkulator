@@ -10,6 +10,11 @@ const assert=require('node:assert/strict');
   if(!fs.existsSync(file))return route.fulfill({status:404,body:''});
   await route.fulfill({body:fs.readFileSync(file),contentType:({'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml'})[ext]||'application/octet-stream'});
  });
+ // Freeze the external reference-rate response for this navigation contract.
+ // Actual live rate integration and manual-override protection are exercised
+ // independently in verify_unified_navigation.cjs.
+ await page.route('https://api.statistiken.bundesbank.de/**',route=>route.fulfill({contentType:'text/csv',body:'2026-09;4,09',headers:{'Access-Control-Allow-Origin':'*'}}));
+ await page.addInitScript(()=>{try{localStorage.removeItem('ff_reference_interest_source');localStorage.removeItem('ff_reference_interest_updated');}catch(_){}});
  await page.route('**/backend-config.json',route=>route.fulfill({json:{enabled:true,apiUrl:'https://neustart-immocheck.de/api/index.php'}}));
  await page.route('https://neustart-immocheck.de/api/**',route=>route.fulfill({json:{user:null,csrf:'ui-test',settings:require('../assets/site-settings.json'),revision:1}}));
  const geometry=new Map();
@@ -19,6 +24,7 @@ const assert=require('node:assert/strict');
    const errors=[];const listener=e=>errors.push(e.message);page.on('pageerror',listener);
    const response=await page.goto('http://127.0.0.1:8766/'+slug+'/',{waitUntil:'domcontentloaded'});
    assert.equal(response.status(),200);await page.waitForTimeout(800);
+   if(slug!=='finanzierungsrechner')await page.waitForFunction(()=>localStorage.getItem('ff_reference_interest_source')==='Bundesbank');
    assert.doesNotMatch(await page.locator('meta[name="viewport"]').getAttribute("content"),/user-scalable\s*=\s*(?:no|0)|maximum-scale\s*=\s*1(?:\D|$)/i,"Native pinch zoom must remain available");
    // Verify the final CSS cascade, including any JavaScript-applied styling.
    const actionStyle=await page.locator('.bottom-actions').evaluate(bar=>{
