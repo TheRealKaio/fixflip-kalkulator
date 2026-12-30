@@ -27,3 +27,7 @@ Die Option „CC und BCC zulassen“ steht mit der unveränderten 18-Pixel-Stand
 ## Ergänzung 12.12.2026 – persönliche E-Mail-Konfiguration
 
 Die persönliche Standard-BCC-Option ist nicht mit der administrativen CC/BCC-Freigabe zu verwechseln. Text links, Checkbox rechts; 18 × 18 px als allgemeine Referenz. Die aktuelle Antwortadresse erhält einen eigenen fettgedruckten Titel und darunter die Adresse mit 8 px Abstand; der Änderungsbereich bleibt aufklappbar. Maßgeblich sind die aktiven Regeln in `assets/nebenkostenabrechnung.js` und `assets/checkbox.css`. Keine Änderung an Versand oder Berechtigung.
+
+## Einheitliche Spalten und gültige Inhaltszuordnung (30.12.2026)
+
+Berechtigungsmatrix und Layoutmatrix verwenden bei genügend Platz dasselbe Spaltenraster: Bezeichnungen links, zwei gleichmäßig getrennte Schalterspalten, Titel exakt über ihren Checkboxen. Desktop und Tablet: „Anzeigen“, „Nur Nutzer“, „Mobil“, „Desktop / Rest“ ohne Zeilenumbruch. Mobil: kompaktere Spalten, lesbare Titel, keine Überlappung; Checkbox-Referenz und semantische Zuordnung bleiben erhalten. Der automatisch erzeugte Inhaltskatalog enthält nur fachlich aktive Boxen; gemeinsame Markup-Strukturen werden nicht als zusätzliche Berechtigung pro Rechner dupliziert. V8.446 entfernt `own.szenario-was-ware-wenn`; einzig `flip.szenario-was-ware-wenn` bleibt.

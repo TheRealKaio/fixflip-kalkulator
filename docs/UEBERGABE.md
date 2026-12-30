@@ -1,6 +1,6 @@
 # Neustart ImmoCheck – Übergabe und verbindlicher Arbeitsstand
 
-Stand: 12.12.2026, Entwicklung (keine Aussage über den tatsächlich aktiven Live-Release).
+Stand: 30.12.2026. Live V8.445 (Frontend 52774746819, Backend 52774509581; elf öffentliche Routen HTTP 200). Develop V8.446 enthält editierbare Cookie-/Datenschutztexte und den ausschließlich Fix & Flip zugeordneten Stresstest; [Funktions-Testlauf 52786512225](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/52786512225). Funktionslauf 52786512225 war erfolgreich; öffentliche Vorschau und gültiger Szenario-Katalog verifiziert. Die nachfolgende Dokumentation, Workflow-Bereinigung und vier Import-/Export-Randfallkorrekturen benötigen einen eigenen exakten Prüflauf vor der eingefrorenen Freigabe.
 
 ## Zwei Umgebungen
 
@@ -17,7 +17,7 @@ AGENTS.md und DATENSICHERUNG.md gelten unverändert: Gastdaten browserlokal, ang
 
 ## Bereinigung
 
-Entfernt: separater Stage-/Aktivierungsworkflow, historischer Login-Vergleich, doppelte TOTP-/OCR-Runtime-Workflows (Hosting und Runtime jetzt in gemeinsamer Diagnose). Historischer separater UI-Workflow entfernt; dessen zusätzlicher Mobil-/Startseitentest läuft nun im regulären Pages-Workflow. Backup-Abnahme bleibt separat manuell. Die übrigen Betriebsdiagnosen und Backend-Workflows bleiben vorerst erhalten; keine Deaktivierung von Sicherheitsprüfungen. Die Stage-/Aktivierungsskripte sowie die Diagnose-Skripte bleiben erhalten. Die historische Build-Kette wurde nach einem bytegenauen Vergleich des normalisierten Ausgangsstands abgelöst; die weiterhin erforderlichen gemeinsamen Generatoren und Prüfungen bleiben erhalten. Keine Änderung an Live, Datenbank, DNS oder produktiven Dateien.
+Entfernt: separater Stage-/Aktivierungsworkflow, historischer Login-Vergleich, doppelte TOTP-/OCR-Runtime-Workflows (Hosting und Runtime jetzt in gemeinsamer Diagnose). Historischer separater UI-Workflow entfernt; dessen zusätzlicher Mobil-/Startseitentest läuft nun im regulären Pages-Workflow. Backup-Abnahme bleibt separat manuell. Die verbleibenden lesenden Betriebsdiagnosen und die vollständige kontrollierte Backend-Auslieferung bleiben erhalten. Der alte gezielte Import-Workflow wird auf manuelles Inspect begrenzt; alte automatisierte Aktivierung per Commit-Nachricht wird entfernt. Details in [Workflow-Inventur](WORKFLOW-INVENTUR.md). Die Stage-/Aktivierungsskripte sowie die Diagnose-Skripte bleiben erhalten. Die historische Build-Kette wurde nach einem bytegenauen Vergleich des normalisierten Ausgangsstands abgelöst; die weiterhin erforderlichen gemeinsamen Generatoren und Prüfungen bleiben erhalten. Keine Änderung an Live, Datenbank, DNS oder produktiven Dateien.
 
 ## Übergabeprüfung
 

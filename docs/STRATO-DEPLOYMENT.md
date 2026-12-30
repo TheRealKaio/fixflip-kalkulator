@@ -136,3 +136,7 @@ eingerichtet. Die Prüfungen während einer Veröffentlichung ersetzen sie nicht
 - Nach einem Abbruch vor der Aktivierung darf eine additive Vorschau-Regel nur anhand der unveränderten Sicherung genau dieses früheren Vorgangs entfernt werden. Die Sicherung muss als bekannter Release verifiziert sein; weitere Änderungen an den Regeln verhindern die automatische Wiederherstellung.
 - Vor und nach dieser Wiederherstellung wird der aktive öffentliche Release geprüft. Erst danach beginnt der nächste normale Release-Upload.
 - Am 17.11.2026 scheiterte Lauf `44045508547` vor der Aktivierung an einer getrennten SFTP-Verbindung. Der bisherige Release `b5d33d70d7d3951fa9fd9016f8fdd7ad478cb407-44033904079-1` blieb öffentlich mit HTTP 200 erreichbar. Der Folge-Release enthält zusätzlich die korrigierte Zurückfunktion.
+
+## Bereinigung alter Workflow-Aktivierungen (30.12.2026)
+
+Der gezielte Nutzerimport-Workflow ist nur noch manuell und lesend; keine Aktivierung durch Push oder alte Commit-Nachrichten. Die vollständige Backend-Aktualisierung ist der reguläre schreibende Backend-Pfad und verlangt eine bestätigte Datenbanksicherung sowie den erfolgreichen Vorschau-Lauf mit identischem Quellbaum. Im Frontend-Workflow werden Veröffentlichung und Rollback ausschließlich durch das explizite Eingabefeld `action` bestimmt, nicht durch Commit-Text. Die exakte Vorschau-Prüfung bei `publish`, die atomare Aktivierung, die Prüfung der aktuellen Main-Revision und der Rückweg bleiben verbindlich. Siehe [Workflow-Inventur](WORKFLOW-INVENTUR.md).

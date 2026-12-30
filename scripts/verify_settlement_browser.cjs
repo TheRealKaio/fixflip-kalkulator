@@ -7,6 +7,28 @@ const fixturePath = name => path.join(__dirname, 'fixtures', 'mieterabrechnung',
 const browser=await chromium.launch({executablePath:process.env.IMMO_CHROMIUM,headless:true,args:['--no-sandbox']});
 try {
 const source=fs.readFileSync('assets/export-filenames.js','utf8')+'\n'+require('./read-settlement-source.cjs')();
+// The date system is stored in workbook.xml; do not silently shift numerical
+// dates in 1904-system files (e.g. historic Excel for Mac workbooks).
+{
+ const workbookPage=await browser.newPage();
+ try{
+  await workbookPage.addScriptTag({content:fs.readFileSync('assets/settlement-workbook.js','utf8')});
+  const result=await workbookPage.evaluate(async()=>{
+   const {xZip,readXlsx}=window.NICSettlementWorkbook;
+   const archive=date1904=>xZip({
+    'xl/workbook.xml':'<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><workbookPr date1904="'+date1904+'"/><sheets><sheet name="Daten" r:id="rId1"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels':'<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+    'xl/worksheets/sheet1.xml':'<worksheet><sheetData><row r="1"><c r="A1"><v>44561</v></c></row></sheetData></worksheet>'
+   });
+   const regular=(await readXlsx(archive('0'))).get('Daten')[0][0];
+   const errors=[];for(const value of ['1','true'])try{await readXlsx(archive(value));errors.push('');}catch(error){errors.push(error.message);}
+   return {regular,errors};
+  });
+  assert.equal(result.regular,'44561');
+  for(const error of result.errors)assert.match(error,/Datumssystem 1904 wird nicht unterstützt/);
+  console.log('PASS: normal Excel date system supported; 1904 dates explicitly rejected.');
+ }finally{await workbookPage.close();}
+}
 // Run independent OCR contexts before creating the main layout test page,
 // so tab activation and animation frames cannot leak between test scenarios.
 await require('./verify_ocr_batch_browser.cjs')(browser,source);

@@ -239,6 +239,46 @@ async function addEditorialEntries(page){
    assert(await page.locator('.app > .hero').isVisible(),'Admin shares the main website header');
    assert.equal(await page.locator('iframe').count(),0,'Admin is native, not a separate iframe');
    assert.equal((await page.locator('.nic-admin-back').textContent()).trim(),'Zurück','Admin back button retains its configured label despite CSS uppercase');
+   // Only the Fix & Flip scenario belongs to the content-access catalog.
+   await page.locator('.admin-menu-toggle').click();
+   await page.locator('#tab-users').click();
+   assert.equal(await page.locator('[id="content-visible-own.szenario-was-ware-wenn"]').count(),0,'No obsolete Eigennutzung scenario in the real Admin');
+   assert.equal(await page.locator('[id="content-visible-flip.szenario-was-ware-wenn"]').count(),1,'One real Fix & Flip scenario access switch');
+   assert(await page.locator('[id="content-visible-flip.szenario-was-ware-wenn"]').isVisible(),'Fix & Flip switch is available');
+   const scenarioRules=await page.evaluate(()=>{const raw=JSON.parse(JSON.stringify(NICSettings.current));raw.contentSections['own.szenario-was-ware-wenn']={visible:false,guestAllowed:false};raw.contentSections['flip.szenario-was-ware-wenn']={visible:true,guestAllowed:true};raw.access.budgetInsightsLoginRequired=false;return NICSettings.normalize(raw).contentSections;});
+   assert(!Object.hasOwn(scenarioRules,'own.szenario-was-ware-wenn'),'Obsolete rule removed from normalized settings');
+   assert.deepEqual(scenarioRules['flip.szenario-was-ware-wenn'],{visible:true,guestAllowed:true},'Independent Flip rule stays intact');
+   // The former hardcoded budget notice belongs to the actual legal editor.
+   // Legacy settings gain it once; later edits must never get an extra copy.
+   const migration=await page.evaluate(()=>{
+    const raw=JSON.parse(JSON.stringify(NICSettings.current));delete raw.legal.budgetStatisticsIntegrated;
+    raw.legal['cookie-hinweis']='<p>Vorhandener Cookie-Text</p>';raw.legal.datenschutz='<p>Vorhandener Datenschutztext</p>';
+    const first=NICSettings.normalize(raw),second=NICSettings.normalize(first);
+    const changed=JSON.parse(JSON.stringify(first));changed.legal['cookie-hinweis']='<p>Eigenständig bearbeiteter Hinweis</p>';
+    return {cookie:first.legal['cookie-hinweis'],privacy:first.legal.datenschutz,stable:JSON.stringify(first.legal)===JSON.stringify(second.legal),edited:NICSettings.normalize(changed).legal['cookie-hinweis']};
+   });
+   assert(migration.cookie.includes('Vorhandener Cookie-Text')&&migration.cookie.includes('Mit deiner Zustimmung erfassen wir zusätzlich')&&migration.privacy.includes('Vorhandener Datenschutztext')&&migration.privacy.includes('Mit deiner Zustimmung erfassen wir zusätzlich')&&migration.stable);
+   assert.equal(migration.edited,'<p>Eigenständig bearbeiteter Hinweis</p>');
+   await page.locator('.admin-menu-toggle').click();
+   await page.locator('#tab-legal').click();
+   await page.locator('[data-legal-section="cookie-hinweis"]').click();
+   const cookieEditor=page.locator('#legal-cookie-hinweis');
+   await cookieEditor.waitFor({state:'visible'});
+   const originalCookie=await cookieEditor.inputValue();
+   assert.match(originalCookie,/Mit deiner Zustimmung erfassen wir zusätzlich/);
+   const customCookie=originalCookie.replace('Mit deiner Zustimmung erfassen wir zusätzlich','TEST: Mit deiner Einwilligung erfassen wir zusätzlich');
+   await cookieEditor.fill(customCookie);
+   await page.locator('#saveSettings').click();
+   await page.waitForFunction(value=>NICSettings.current.legal['cookie-hinweis']===value,customCookie,{timeout:20000});
+   await page.evaluate(()=>NICAnalytics.openConsent());
+   const consentDialog=page.locator('#nicConsentDialog[open]');
+   await consentDialog.waitFor({state:'visible'});
+   assert.match(await consentDialog.locator('.nic-cookie-custom').textContent(),/TEST: Mit deiner Einwilligung/);
+   assert.doesNotMatch(await consentDialog.locator('.nic-cookie-custom').textContent(),/Mit deiner Zustimmung erfassen wir zusätzlich/);
+   await page.evaluate(()=>document.getElementById('nicConsentDialog').close());
+   await cookieEditor.fill(originalCookie);
+   await page.locator('#saveSettings').click();
+   await page.waitForFunction(value=>NICSettings.current.legal['cookie-hinweis']===value,originalCookie,{timeout:20000});
    // End-to-end: change the REAL admin checkbox, let its save finish, then
    // reload another calculator URL. Previous tests changed settings directly in JS
    // and missed the admin event/save path altogether.

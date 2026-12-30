@@ -29,6 +29,8 @@ anschließend im selben Änderungssatz aktualisieren.
 - Umfang der Prüfung an der Änderung ausrichten. Vor Veröffentlichung müssen
   die bestehenden erforderlichen Build- und CI-Prüfungen bestehen.
 
+- Der aktuelle Projektstatus steht in [docs/PROJEKTSTATUS.md](docs/PROJEKTSTATUS.md), die Workflow-Zuordnung in [docs/WORKFLOW-INVENTUR.md](docs/WORKFLOW-INVENTUR.md). Die dort genannten Live-Versionen sind datierte Beobachtungen, keine automatischen Freigaben. Bei fachlich nur einem Rechner zugehörigen Elementen keine zweite Berechtigung oder Persistenz auf anderen Rechnern erzeugen. Rechtstexte müssen vollständig über den jeweiligen Admin-Editor pflegbar bleiben; keine hartcodierten Zusatzabsätze.
+
 ## Verbindlicher Ablauf für STRATO-Veröffentlichungen
 
 Diese Regeln gelten für alle zukünftigen Live-Veröffentlichungen. Eine

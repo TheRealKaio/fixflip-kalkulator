@@ -1,18 +1,19 @@
 # Neustart ImmoCheck
 
-Responsive Immobilien-Kalkulatoren für Budget, Eigennutzung, Vermietung, Fix & Flip und Finanzierung.
+Responsive Immobilien-Kalkulatoren und Mieterabrechnung für private Käufer, Eigentümer und Vermieter.
 
-## Aktueller Stand
+## Aktueller Stand (30.12.2026)
 
-Die App wird als statische Website auf STRATO veröffentlicht. GitHub dient Entwicklung, Tests und anschließender automatischer Auslieferung. Die Hauptseite wird im GitHub-Actions-Workflow aus den komprimierten Dateien unter `source/` gebaut. Rechner, Adminbereich, PDF-Berichte und Build-Verarbeitung liegen ergänzend in `assets/` und `scripts/`.
+**Produktion:** V8.445 auf STRATO, Website-Run [52774746819](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/52774746819), Backend-Run [52774509581](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/52774509581). Startseite, fünf Rechner, Mieterabrechnung, Preise, Warum ImmoCheck?, Immobilien ABC und Admin antworteten beim öffentlichen Abgleich mit HTTP 200 und V8.445. Das ist keine administrative Funktionsabnahme mit realen Nutzerdaten.
 
-- Rechnernavigation mit eigenen URLs und zuletzt gewähltem Rechner
-- Finanzierungsrechner mit Restschuldverlauf, Bundesbank-Zinsreihe und den Szenarien „Zinssatz fällt“, „Zinssatz stabil“ und „Zinssatz steigt“
-- Adminbereich für Layout, Unternehmensangaben, Metadaten, Profile, rechtliche Inhalte und Statistiken
-- Gemeinsame PDF-Berichtsfunktionen für Logo, Kopfbereich, Fußzeile und rechtliche Hinweise
-- Die Projektdokumentation kann unter Admin → Layout als letzte Karte heruntergeladen werden
+**Develop:** Sammelkandidat V8.446: Cookie- und Datenschutztexte einschließlich Budget-Statistik-Absatz vollständig aus dem Admin-Editor; Szenario ausschließlich in Fix & Flip, kein veralteter Eigennutzung-Schalter. Lokal an 1440, 810 und 390 px sowie mit Moduswechsel, Reset und Reload geprüft. [Testlauf 52786512225](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/52786512225) war erfolgreich, veröffentlichtes V8.446 und der Katalog mit fünf Eigennutzung-Boxen verifiziert. Der Lauf gehört zum Funktionsstand vor der nachfolgenden Dokumentations-/Importpflege. Der Live-Stand ändert sich erst mit freigegebenem exakten Quellbaum und neuem erfolgreichen Prüflauf.
 
-Für Anmeldung, zentrale Einstellungen und Statistiken liegt ein optionales PHP-/MySQL-Backend unter `server/webspace/` vor. Seine Installation und der tatsächliche Betrieb sind getrennt vom statischen Frontend-Deployment. Die Rechnerformeln laufen weiterhin im Browser; Bezahlfunktionen und serverseitige Berechnungen sind noch nicht umgesetzt.
+- Fünf Rechner mit stabilen URLs, geteilter responsiver Anwendung, Referenzzins, PDF-Berichten; Fix & Flip mit anpassbarem Stresstest; Finanzierung mit Anschlussfinanzierung.
+- Mieterabrechnung mit fünf Schritten, Demo-/Testmodus, Kontakten, Immobilien, Einheiten, Mietverhältnissen, Zählern und Dokumenten, Belegimport/OCR, Verteilung, Vorschau, Archiv und Ausgabe. Aktuelle Fachvorlagen Excel V5 und Abrechnungs-ZIP V2; separate verschlüsselte persönliche und administrative Datensicherungen. Freeze-Abgleich: Importgrenze, entpackte Größen, CRC-Integrität und Datumssystem abgesichert; gültige Formate und Roundtrips unverändert.
+- Admin: globale Unternehmensdaten, Inhalte/Medien, Metadaten, Layout und gerätebezogene Navigation, Zugang je Inhalt/Funktion, Rechtstexte, Nutzerverwaltung, Statistik und Importfehlermeldungen. Produktiv speichert der Admin bestätigte Einstellungen zentral über die PHP-API; die isolierte GitHub-Vorschau speichert Testentwürfe ausschließlich im Browser.
+- Optionaler Statistikbetrieb ausschließlich mit Einwilligung; Budgetwerte separat gerundet, anonymes Protokoll und zeitlich begrenzte Fenster-Dublettenvermeidung. Details in [Datensicherung](docs/DATENSICHERUNG.md).
+
+Die Hauptseite wird aus der lesbaren `source/index.html`, zentralen Assets und aktiven Generatoren gebaut. Quelle, Tests und Release-Version sind im Repository versioniert; `_site/` und `_preview/` sind generierte Ausgaben. Das PHP-/MariaDB-Backend ist auf STRATO installiert und wird getrennt vom Frontend gewartet. Die Website-Berechnungen bleiben browserlokal; Mandantendaten der angemeldeten Mieterabrechnung nutzen die abgesicherte API. Stripe-Zahlungsintegration ist noch ein Produktziel, keine bestätigte Live-Funktion.
 
 ## Dokumentation
 
@@ -21,9 +22,13 @@ Für Anmeldung, zentrale Einstellungen und Statistiken liegt ein optionales PHP-
 - [Verbindliche UI-Standards: Header, Inhaltsseiten, Texte und Footer](docs/UI-STANDARDS.md)
 - [Arbeitsregeln für künftige Änderungen](AGENTS.md)
 - [Aktueller Übergabe- und Bereinigungsstand](docs/UEBERGABE.md)
+- [Workflow- und Altstrukturen-Inventur](docs/WORKFLOW-INVENTUR.md)
+- [Datenarchitektur-Abnahme](docs/ABNAHME-IMMO-DATENARCHITEKTUR.md) · [Datensicherung](docs/DATENSICHERUNG.md)
 
 - [Vollständige Projektdokumentation (Markdown)](docs/PROJEKTSTATUS.md)
 - [Projektdokumentation als PDF](docs/README-Projektdokumentation.pdf)
+
+Das Admin-PDF wird reproduzierbar aus Markdown mit `node scripts/build_project_documentation.cjs` erzeugt (Pandoc und Playwright Chromium erforderlich).
 
 Die Dokumentation folgt dieser Gliederung:
 
@@ -72,7 +77,7 @@ Der gepflegte Ausgangsstand der Hauptseite liegt in `source/index.html`; `script
 
 ### CSS-Auslagerung
 
-`scripts/modularize_calculator_styles.py` läuft nach der Erzeugung der einheitlichen Navigation. Statische Inline-Styles werden an exakt derselben Stelle durch Stylesheet-Links ersetzt. Die erzeugten Dateien sind nach `shared`, `budget`, `own`, `rent` und `flip` geordnet und werden zwischen Routen wiederverwendet. Der Finanzierungsrechner behält seine isolierten Shadow-DOM-Styles im Finanzierungsmodul. `calculator-styles.json` dokumentiert die erzeugten Gruppen.
+`scripts/modularize_calculator_styles.py` läuft nach der Erzeugung der einheitlichen Navigation. Statische Inline-Styles werden an exakt derselben Stelle durch Stylesheet-Links ersetzt. Die erzeugten Dateien sind nach `shared`, `budget`, `own`, `rent` und `flip` geordnet und werden zwischen Routen wiederverwendet. Das Finanzierungsmodul verwendet den gemeinsamen Dokument-DOM; Styles sind auf den zugehörigen Modulcontainer begrenzt. `calculator-styles.json` dokumentiert die erzeugten Gruppen.
 
 Die Aufteilung verwendet mehrere geordnete CSS-Blöcke je Gruppe: Ein Zusammenziehen in nur eine Datei je Rechner würde die bisherige Kaskade verschieben. Laufzeitabhängige Styles und Styles mit relativen Ressourcenpfaden bleiben erhalten. Eine semantische Bereinigung aller alten CSS-Überschreibungen ist damit noch nicht abgeschlossen. Die Berechnungsformeln bleiben unverändert; die aktuelle Hauptseite ist als lesbarer Quellcode gepflegt.
 

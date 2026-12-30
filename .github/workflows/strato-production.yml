@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main' && !startsWith(github.event.head_commit.message, 'Backend only:')
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     environment:
@@ -35,7 +35,7 @@ jobs:
           fetch-depth: 0
       - name: Require approved preview with identical source tree
         id: preview
-        if: inputs.action != 'rollback' && !startsWith(github.event.head_commit.message, 'Rollback STRATO atomic release')
+        if: inputs.action != 'rollback'
         env:
           GH_TOKEN: ${{ github.token }}
           PREVIEW_RUN_ID: ${{ inputs.preview_run_id }}
@@ -55,10 +55,10 @@ jobs:
           attempt="$(jq -er '.run_attempt | select(type == "number" and . > 0)' <<< "$run")"
           printf 'tree=%s\nattempt=%s\n' "$tree" "$attempt" >> "$GITHUB_OUTPUT"
       - name: Install SFTP client for preflight
-        if: inputs.action != 'rollback' && !startsWith(github.event.head_commit.message, 'Rollback STRATO atomic release')
+        if: inputs.action != 'rollback'
         run: python -m pip install --disable-pip-version-check paramiko==5.1.0
       - name: Check HTTPS and SFTP before retrieving package (read only)
-        if: inputs.action != 'rollback' && !startsWith(github.event.head_commit.message, 'Rollback STRATO atomic release')
+        if: inputs.action != 'rollback'
         timeout-minutes: 2
         env:
           STRATO_SFTP_HOST: ${{ secrets.STRATO_SFTP_HOST }}
@@ -105,7 +105,7 @@ jobs:
             echo 'deploy=true' >> "$GITHUB_OUTPUT"
           fi
       - name: Install SFTP client for rollback
-        if: steps.revision.outputs.deploy == 'true' && (inputs.action == 'rollback' || startsWith(github.event.head_commit.message, 'Rollback STRATO atomic release'))
+        if: steps.revision.outputs.deploy == 'true' && inputs.action == 'rollback'
         run: python -m pip install --disable-pip-version-check paramiko==5.1.0
       - name: Publish tested build and verify www
         if: steps.revision.outputs.deploy == 'true'
@@ -117,5 +117,5 @@ jobs:
           STRATO_SFTP_ROOT: ${{ vars.STRATO_SFTP_ROOT || '/immocheck-web' }}
           STRATO_RELEASE_ID: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           STRATO_OPERATION_ID: ${{ github.run_id }}-${{ github.run_attempt }}
-          STRATO_MODE: ${{ inputs.action || (startsWith(github.event.head_commit.message, 'Rollback STRATO atomic release') && 'rollback' || 'publish') }}
+          STRATO_MODE: ${{ inputs.action }}
         run: python scripts/strato_release_publish.py

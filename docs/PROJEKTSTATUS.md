@@ -1,21 +1,31 @@
 # Neustart ImmoCheck – Projektdokumentation
 
 **Repository:** `TheRealKaio/fixflip-kalkulator`  
-**Stand:** Ergänzung vom 12.12.2026; historische Rechnerreferenz 26.10.2026
+**Stand:** Abgleich vom 30.12.2026; frühere Feldreferenzen aktualisiert, historische Angaben ausdrücklich gekennzeichnet.
 **Produktivadresse:** <https://www.neustart-immocheck.de/>  
 **GitHub-Pages-Adresse:** <https://therealkaio.github.io/fixflip-kalkulator/>
 
 Diese Dokumentation beschreibt den Repository-Stand, die Menüpunkte und die tatsächlich verwendeten Rechenregeln. Sie orientiert sich an der Feldreferenz der README-Beispielversion und wurde für die fünf aktuellen Rechner aktualisiert. Eingaben ohne direkten Recheneffekt sind als Informations- oder Vorbereitungseingaben gekennzeichnet.
 
-Die veröffentlichte App wird im GitHub-Actions-Workflow aus der aufgeteilten gzip/Base64-Quelle unter `source/` gebaut und mit Dateien aus `assets/` sowie Verarbeitungsskripten aus `scripts/` ergänzt. Änderungen gehören in die jeweilige Quellkomponente; generierte `_site/`-Dateien werden beim Build neu erstellt.
+Die veröffentlichte App wird im GitHub-Actions-Workflow aus der lesbaren gepflegten `source/index.html` gebaut und mit Dateien aus `assets/` sowie Verarbeitungsskripten aus `scripts/` ergänzt. Änderungen gehören in die jeweilige Quellkomponente; generierte `_site/`-Dateien werden beim Build neu erstellt.
 
 ## 1. Aktueller Stand
 
-Aktueller Entwicklungs- und Übergabestand vom 12.12.2026: siehe [Übergabe](UEBERGABE.md). Die folgenden älteren Release-Angaben sind historisch und kein aktueller Live-Nachweis. GitHub Pages ist das einzige reguläre Testsystem; STRATO ist Produktion. Die Übernahme nach main allein veröffentlicht nicht; die manuelle Veröffentlichung benötigt einen erfolgreichen Pages-Lauf mit identischem Quellbaum.
+Der öffentliche Abgleich am 30.12.2026 bestätigte auf STRATO elf HTTP-200-Routen mit Release V8.445: Startseite, fünf Rechner, Mieterabrechnung, Preise, Warum ImmoCheck?, Immobilien ABC und Admin. [Frontend 52774746819](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/52774746819) und [Backend 52774509581](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/52774509581) erfolgreich. Kein Test mit realen Kundendaten.
 
-Stand: 25. November 2026. Auf STRATO ist V8.410 mit dem überarbeiteten PDF-Layout und dem Laufzeitregler live. Der Finanzierungsrechner wurde nach einem Browser-Refresh auf der Live-Domain geprüft. [Produktionslauf](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/45561863915).
+Develop-Kandidat V8.446 enthält die vollständig editierbaren Rechtstexte und die bereinigte Szenario-Zuordnung. Der vorgelagerte Funktions-Testlauf [52786512225](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/52786512225) ist erfolgreich; veröffentlichte V8.446 und fünf gültige Eigennutzungseinträge bestätigt. Die nachfolgenden Import-/Export- und Workflow-Korrekturen müssen als vollständiger Sammelquellbaum nochmals die CI bestehen. Kein automatischer Live-Deploy; für den endgültigen Quellbaum ist der entsprechende vollständige Prüflauf notwendig. Vorherige V8.410-Angaben sind historisch, nicht der aktuelle Release.
 
-Im Entwicklungszweig bleibt „Gespeicherte Abrechnungen“ unter „5. Vorschau“ geöffnet. Die Liste erkennt alle Mietverhältnisse des aktuellen Jahresentwurfs. Ein Klick auf einen zugehörigen Eintrag öffnet direkt dessen Mietervorschau. Archivierte Vorschauen erscheinen unterhalb der Liste.
+| Funktionsbereich | Aktueller Stand / maßgebliche Quelle |
+| --- | --- |
+| Website und Rechner | Gemeinsame Navigation, gerätebezogener Header und Dropdown, Inhalte/Medien, Immobilien ABC, PWA, fünf PDF-Rechner. `source/index.html`, `assets/unified-calculator-navigation.js`, `assets/site-settings.js`, `assets/pdf-reports.js`. |
+| Mieterabrechnung | Fünf Arbeitsschritte, Demo-/Testdaten getrennt von persönlichen Daten, Haupt-/Untermietverhältnisse, Heiz-/Warmwasserlogik und Zähler, Dokumente, Beleg-/Dateiimport, Abrechnungsarchiv, PDF und Versand. `assets/nebenkostenabrechnung.js`, `assets/settlement-demo.js`, API und serverseitige Berechtigungen. |
+| Stammdaten und Datenaustausch | Interne Kennungen und verknüpfte Fachobjekte; versionierter Zustand, getrennte Dokumente, Löschregister, Excel V5, Abrechnungs-ZIP V2 einschließlich Heizkosten-PDFs. [Datenarchitektur-Abnahme](ABNAHME-IMMO-DATENARCHITEKTUR.md), [Datenbankinventar](DATABASE-USAGE-AUDIT.md). |
+| Datensicherung | Persönliche verschlüsselte Sicherung und Wiederherstellung mit Kontoprüfung; administrative Website- und vollständige Systemsicherung getrennt. [Datensicherung](DATENSICHERUNG.md) ist maßgeblich; produktive Wiederherstellung nicht als praktisch bestätigt ausgeben. |
+| Admin | Zentrale Website-Einstellungen auf STRATO, browserlokale Testentwürfe auf GitHub Pages; redaktionelle Texte, Zugangsregeln, Layout, Nutzerverwaltung, Importfehler, Statistiken. |
+| Statistik | Opt-in, Budget-Protokoll nur mit erweiterter Einwilligung, Werte gerundet, max. 90 Tage, keine Zuordnung zum Nutzerkonto, temporäres 24-h-Fenster; keine Budgetwerte an Google. |
+| Noch nicht freigegeben | Stripe und die endgültige Bezahllogik; rechtliche Prüfung der tatsächlichen Einwilligungstexte, operative Backup-Wiederherstellung und skalierbare Lastabnahme bleiben gesonderte Aufgaben. |
+
+Die aktuellen und verbindlichen Layoutentscheidungen stehen in [UI-Standards](UI-STANDARDS.md) und [Admin-Formularstandards](ADMIN-FORMULARSTANDARDS.md), die Deploymentregeln in [STRATO-Deployment](STRATO-DEPLOYMENT.md), die Inventur in [Workflow-Inventur](WORKFLOW-INVENTUR.md). Die Langdokumentation enthält auch ältere Feldbeschreibungen; bei Differenzen sind aktive Quellkomponenten, aktuelle Tests und neuere Fachvorgaben maßgeblich.
 
 ### Anforderungen für die nächste Bearbeitung
 
@@ -31,7 +41,7 @@ Im Entwicklungszweig bleibt „Gespeicherte Abrechnungen“ unter „5. Vorschau
 - `source/index.html` enthält den lesbaren gepflegten Ausgangsstand der Hauptseite; die beiden Logo-Platzhalter werden beim Build aus der zentralen SVG-Datei ersetzt. Der Finanzierungsrechner liegt in `assets/financing.html`. Admin- und PDF-Bausteine liegen in `assets/`; der gemeinsame Build und die Versionsverarbeitung liegen in `.github/actions/build-site/action.yml` und `scripts/`.
 - In der Anschlussfinanzierung heißen die drei Varianten „Zinssatz fällt“, „Zinssatz stabil“ und „Zinssatz steigt“. Die Beträge werden ohne Nachkommastellen angezeigt; „Zinssatz stabil“ ist gelb, „Zinssatz steigt“ rot.
 - Die Projektdokumentation ist unter Admin → Layout als letzte Karte zum Herunterladen vorgesehen. Die PDF nutzt das vorhandene Berichtsbranding.
-- Admin-Einstellungen werden lokal im Browser gespeichert. Das bestehende PHP-/MySQL-Backend auf STRATO bleibt für Anmeldung und zentrale Speicherung angebunden; es wird nicht durch den Frontend-Workflow ersetzt.
+- Admin-Einstellungen werden produktiv mit „Global speichern“ über die API gespeichert und zurückgelesen. In der GitHub-Vorschau gilt „Lokal speichern“ rein browserlokal. Das Backend bleibt getrennt vom Frontend-Deployment.
 - `assets/site-settings.json` enthält noch Platzhalterangaben zu Anbieter- und Impressumsdaten. Vor Bestätigung des öffentlichen Impressums müssen die freigegebenen Unternehmensdaten eingetragen werden.
 - PDF-Berichte nutzen die gemeinsame Implementierung in `assets/pdf-reports.js` für Kopfbereich, Logo, Fußzeile und rechtliche Hinweise.
 
@@ -40,7 +50,7 @@ Im Entwicklungszweig bleibt „Gespeicherte Abrechnungen“ unter „5. Vorschau
 - Dieses GitHub-Repository ist der maßgebliche aktuelle Quellstand. Vor Änderungen `develop` und den Stand auf `main` vergleichen; generierte `_site/`-Dateien nicht als Quelle bearbeiten. Rechner, Adminbereich und bestehende Funktionen bleiben erhalten, sofern eine Änderung sie nicht ausdrücklich betrifft.
 - Die fünf Rechner bleiben über eigene Routen erreichbar. Neue oder geänderte Rechnerlogik muss Eingaben und gespeicherte Werte der übrigen Rechner erhalten. Finanzierungslogik und sonstige Formeln nicht stillschweigend vereinfachen oder ändern.
 - Änderungen an der Hauptseite gehören in `source/index.html` bzw. in die aktiven gemeinsamen Generatoren; die eigenständige Finanzierungsseite liegt in `assets/financing.html`. Gemeinsame PDF-Berichte nutzen `assets/pdf-reports.js`. Release-Versionen werden ausdrücklich in `source/release-version.txt` festgelegt und weiterhin einheitlich normalisiert.
-- Admin-Vorschauen und „Lokal speichern“ ändern nur den aktuellen Browser. Globale Einstellungen werden über `assets/site-settings.json` veröffentlicht: Konfiguration exportieren, Datei im Repository ersetzen, committen und erfolgreichen STRATO-Produktionsworkflow abwarten.
+- Admin-Vorschauen und „Lokal speichern“ ändern nur den aktuellen Browser. Produktive globale Einstellungen werden über die autorisierte API gespeichert; `assets/site-settings.json` enthält gebündelte öffentliche Standardwerte, nicht den verbindlichen Live-Datenbankstand.
 - Header, Sticky-Verhalten und Navigation sollen auf allen fünf Rechnern derselben gemeinsamen Höhen- und Scrolllogik folgen. Gemeinsame Layoutregeln bevorzugt in den gemeinsamen Header-Dateien pflegen und Sonderregeln nur ergänzen, wenn die Produktanforderung sie begründet.
 - Buttons unter „Rechtliche Pflichtangaben“ (`.legal-section-links button` in `assets/admin.css`) sollen flach ohne 3D-Schatten oder abweichende Rahmen bleiben; der Radius beträgt 9 px. Beim Social-Setup Logo, Favicon und Apple-Touch-Icon getrennt behandeln; das Website-Logo steuert den gemeinsamen Header. Richtwerte: Favicon 32 × 32 px oder ICO, Apple-Touch-Icon PNG 180 × 180 px.
 - Die Domain `www.neustart-immocheck.de` wird über STRATO ausgeliefert. Hauptdomain und www zeigen intern auf `/immocheck-web`; GitHub Pages veröffentlicht den Branch `develop` als getrennte Entwicklungsvorschau ohne produktives Backend. DNS nicht bei normalen Frontend-Veröffentlichungen verändern.
@@ -81,14 +91,14 @@ In den folgenden Formeln bedeutet \(P\) Kaufpreis, \(K\) Darlehen, \(S\) Verkauf
 | Kaufnebenkosten | Summe der Erwerbskosten | Grunderwerbsteuer + Notar/Grundbuch + Makler beim Kauf. |
 | Sanierung inkl. Puffer | Summe der Gewerke mit Reserve | \(Sanierungsbasis \times (1 + Puffer\% / 100)\). |
 | Finanzierungsbasis | Kauf und Sanierung; Nebenkosten abhängig von der Checkbox | \(P + Sanierung\ inkl.\ Puffer + (Kaufnebenkosten,\ falls\ mitfinanziert)\). |
-| Bruttodarlehen | Anteil der Finanzierungsbasis | \(Finanzierungsbasis \times Finanzierungsquote\% / 100\). |
-| Darlehen nach Eigenkapital | Kreditbetrag nach Eigenmitteleinsatz | \(\max(0,\ Bruttodarlehen - eingesetztes\ Eigenkapital)\). |
+| Bruttodarlehen | Je nach Rechner | Eigennutzung: Finanzierungsbasis × Finanzierungsquote. Fix & Flip: eigenständiger Finanzierungsplan mit Eigenkapital und anteiliger Zinsfinanzierung (siehe 4.5). |
+| Darlehen nach Eigenkapital | Rechnerspezifisch | Eigennutzung: angesetztes Darlehen aus Finanzierungsbasis und Quote; zusätzliches Darlehen getrennt. Fix & Flip: Deckung der auf Eigenkapital verbleibenden Projektkosten und kalkulierten Zinsen. |
 | Monatlicher Zins zu Beginn | Prozentualer Monatszins auf den Kreditbetrag | \(K \times Zins\% / 1.200\). |
 | Monatliche Tilgung zu Beginn | Prozentualer Monatsbetrag | \(K \times Tilgung\% / 1.200\). |
 | Vereinfachte Monatsrate | Summe aus anfänglichem Zins und anfänglicher Tilgung | \(K \times (Zins\% + Tilgung\%) / 1.200\). |
 | Laufende Kosten gesamt | Monatliche Kosten über die eingetragene Dauer | Monatskosten \(\times M\). |
-| Laufende Modellzinsen | Fix-und-Flip- und Eigennutzungsmodell | \(K \times Zins\% / 100 \times M / 12\). Die Zinsbasis sinkt im Projektmodell nicht mit der Tilgung. |
-| Tilgung im Projektmodell | Kumulierte Tilgung, begrenzt auf das Darlehen | \(\min(K,\ K \times Tilgung\% / 100 \times M / 12)\). Tilgung reduziert die Restschuld, wird aber nicht als Zins- oder Projektkosten doppelt gezählt. |
+| Laufende Modellzinsen | Eigennutzung und Fix & Flip | Monatliche Annuitätenprojektion: Zins = jeweilige Restschuld × Jahreszins / 12; Summe über die Laufzeit. |
+| Tilgung im Projektmodell | Kumulierte Tilgung | Je Monat konstanter Anfangsratenbetrag abzüglich Zins, begrenzt auf verbleibende Restschuld; Tilgung senkt Restschuld und ist keine doppelte Projektkostenposition. |
 
 Die Bundesländersteuersätze sind im Programm hinterlegt und bestimmen die Grunderwerbsteuer. Prozentwerte, Finanzierungsquoten und Laufzeiten werden auf nichtnegative Werte begrenzt, wo die Rechnerlogik dies vorsieht.
 
@@ -177,21 +187,21 @@ Die Ampel beschreibt ausschließlich den monatlichen Cashflow: ab 0 € positiv,
 
 ### 4.5 Fix und Flip
 
-Fix und Flip verbindet Kauf, Sanierung, Projektdauer, Finanzierung, Verkaufskosten und Verkaufserlös. Das Finanzierungsmodell verwendet konstante Zinsen auf den ursprünglichen Kreditbetrag; sinkende Restschuld reduziert die angesetzten Zinskosten nicht.
+Fix und Flip verbindet Kauf, Sanierung, Projektdauer, Finanzierung, Verkaufskosten und Verkaufserlös. `flipFinancingPlan` verwendet dieselbe monatliche Annuitätenprojektion wie `annuityProjection`. Vor Zinsen C = Kaufpreis + Modernisierung + Erwerbskosten + Haltekosten. Mit verfügbarem Eigenkapital E und Zinsfaktor f der Projektion ist der Kredit max(0, C − E)/(1 − f), soweit der Nenner positiv ist. Die tatsächliche Finanzierungsquote ist Kredit/Kaufpreis; Zinsen werden auf sinkender Restschuld berechnet. Der Stresstest gehört ausschließlich zu Fix & Flip (nicht Eigennutzung).
 
 | Feld / Kennzahl | Erklärung | Formel / Rechenlogik |
 |---|---|---|
 | Kaufpreis je m² | Kaufpreis im Verhältnis zur Wohnfläche | Kaufpreis / Wohnfläche, sofern Wohnfläche > 0. |
 | Verkaufspreis nach Sanierung | Manuelles Verkaufsziel oder kalkulatorischer Wert | Wenn kein positiver manueller Wert eingegeben ist: \(Kosten\ vor\ Verkaufsmakler / (1 - Zielmarge - Verkaufsmaklerquote)\). Ist der Nenner ≤ 0, wird 0 angesetzt. |
-| Zinsen gesamt | Vereinfachte Finanzierung über die Projektdauer | Kredit \(\times Zins\% / 100 \times Monate / 12\). |
-| Tilgung gesamt | Rückzahlung im vereinfachten Modell | \(\min(Kredit,\ Kredit \times Tilgung\% / 100 \times Monate / 12)\). Sie reduziert den Kreditbetrag, ist aber kein zusätzlicher Projektaufwand. |
+| Zinsen gesamt | Finanzierung über die Projektdauer | Summe der monatlich auf die jeweilige Restschuld berechneten Zinsen. |
+| Tilgung gesamt | Rückzahlung im Annuitätenmodell | Summe der monatlichen Tilgung, begrenzt durch die Restschuld; kein zusätzlicher Projektaufwand. |
 | Laufende Kosten gesamt | Monatliche Haltekosten über das Projekt | Laufende Kosten pro Monat \(\times Monate\). |
 | Makler beim Verkauf | Verkaufskosten als Anteil am Verkaufspreis | Verkaufspreis \(\times Verkaufsprovision\% / 100\). |
 | Projektkosten | Modellierte Erwerbs-, Umbau-, Finanzierungs- und Verkaufskosten | Kaufpreis + Kaufnebenkosten + Sanierung inkl. Puffer + Zinsen + laufende Kosten + Verkaufsmakler + weitere Verkaufskosten. |
 | Projektgewinn | Ergebnis vor persönlicher Steuer | Verkaufspreis − Projektkosten. |
 | Gewinn nach Steuer | Vereinfachte Steuer auf positive Gewinne | Gewinn − \(\max(0,\ Gewinn \times persönlicher\ Steuersatz\% / 100)\). Bei Verlust wird keine Steuererstattung berechnet. |
 | Marge | Gewinnanteil am Verkaufspreis | Projektgewinn / Verkaufspreis. |
-| Eigenes Geld im Projekt | Modellierter Kapitalbedarf nach Finanzierung | \(\max(0,\ Projektkosten - Darlehen)\). |
+| Eigenes Geld im Projekt | Rechnerisch eingesetztes Eigenkapital | Minimum aus verfügbarem Eigenkapital und errechnetem Eigenkapitalbedarf (Projektkosten vor Verkauf inkl. Zinsen abzüglich Darlehen). |
 | Rendite auf eigenes Geld | Gewinn im Verhältnis zum benötigten Eigenkapital | Projektgewinn / eigenes Geld im Projekt; bei 0 € Eigenkapital wird 0 angezeigt. |
 | Nullpunkt Verkauf | Verkaufspreis, bei dem der Gewinn 0 € erreicht | \((Projektkosten - Verkaufsmakler) / (1 - Verkaufsprovisionquote)\). |
 | Sicherheitspuffer | Abstand des Verkaufspreises zum Nullpunkt | \((Verkaufspreis - Nullpunkt) / Verkaufspreis\). |
@@ -199,7 +209,7 @@ Fix und Flip verbindet Kauf, Sanierung, Projektdauer, Finanzierung, Verkaufskost
 | Ziel-Marge | Zielwert als Anteil am Verkaufspreis | Gewinn / Verkaufspreis. Wird auch beim kalkulatorischen Verkaufspreis verwendet. |
 | Max. eigenes Geld | Persönliche Obergrenze für gebundenes Eigenkapital | Ändert keine Kennzahl; markiert das Ziel als verfehlt, wenn eigenes Geld im Projekt darüber liegt. |
 | Mindest-Rendite | Gewünschte Rendite auf eingesetztes Eigenkapital | Ändert keine Kennzahl; Vergleich von ROI und eingegebenem Mindestwert steuert die Zielprüfung. |
-| Maximal sinnvoller Kaufpreis | Kaufpreisgrenze für den eingegebenen Verkaufspreis und Zielgewinn | Zähler = Verkaufspreis \(\times (1-Verkaufsmaklerquote) - Zielgewinn - (weitere Verkaufskosten + laufende Kosten) - Sanierung \(\times (1 + Finanzierungsquote \times Zins\%/100 \times Monate/12)\). Nenner = \(1 + Kaufnebenkostenquote + Finanzierungsquote \times Zins\%/100 \times Monate/12 \times (1 + Kaufnebenkostenquote,\ falls\ Kaufnebenkosten\ mitfinanziert)\). Ergebnis = \(\max(0,\ Zähler/Nenner)\). |
+| Maximal sinnvoller Kaufpreis | Kaufpreis-Obergrenze | Rechnerischer Grenzwert aus Zielgewinn, Zielmarge, Projektkosten, konkretem Finanzierungsplan und Verkaufspreis; tatsächliche Implementierung `model`/`flipFinancingPlan` ist maßgeblich. |
 | Stress-Test Verkauf | Neu berechneter Gewinn bei niedrigerem Verkaufspreis | Verkaufspreis \(\times (1 - Stresswert\%/100)\); alle verkaufsabhängigen Kosten werden neu berechnet. |
 | Stress-Test Sanierung | Neu berechneter Gewinn bei höherer Sanierungsbasis | Sanierungsbasis \(\times (1 + Stresswert\%/100)\); anschließend greift der Sanierungspuffer erneut. |
 
@@ -242,7 +252,7 @@ Weitere Felder verwenden die Startwerte in der jeweiligen Quellkomponente. Benut
 
 ## 6. Build, Tests und Veröffentlichung
 
-Der Workflow `.github/workflows/strato-production.yml` läuft bei Änderungen an `main` und manuell. Der gemeinsame Build in `.github/actions/build-site/action.yml` erzeugt die Website und prüft Rechner, PDFs, PHP-Regeln, Browsernavigation, Metadaten und Assets. Anschließend prüfen SFTP-/Rückwegtests sowie Apache-Integration die Auslieferung. Der Workflow lädt das Frontend in ein separates Release-Verzeichnis und prüft es in einer geschützten Vorschau. Anschließend aktiviert er das Release atomar und prüft die öffentliche Website. Schlägt diese Prüfung fehl, aktiviert er das vorherige Release erneut. API, private Konfiguration und Datenbank bleiben erhalten. GitHub Pages veröffentlicht `develop` automatisch als getrennte Vorschau mit Projekt-Unterpfad, noindex und deaktiviertem Backend; erst die Übernahme nach `main` veröffentlicht auf STRATO. Der isolierte Test-Upload `strato-stage.yml` aktiviert keine Website. Der verbindliche Ablauf steht in [STRATO-DEPLOYMENT.md](STRATO-DEPLOYMENT.md).
+Der Workflow `.github/workflows/strato-production.yml` läuft ausschließlich nach manuellem Start auf `main`; ein Push allein veröffentlicht nicht. Der gemeinsame Build in `.github/actions/build-site/action.yml` erzeugt die Website und prüft Rechner, PDFs, PHP-Regeln, Browsernavigation, Metadaten und Assets. Anschließend prüfen SFTP-/Rückwegtests sowie Apache-Integration die Auslieferung. Der Workflow lädt das Frontend in ein separates Release-Verzeichnis und prüft es in einer geschützten Vorschau. Anschließend aktiviert er das Release atomar und prüft die öffentliche Website. Schlägt diese Prüfung fehl, aktiviert er das vorherige Release erneut. API, private Konfiguration und Datenbank bleiben erhalten. GitHub Pages veröffentlicht `develop` automatisch als getrennte Vorschau mit Projekt-Unterpfad, noindex und deaktiviertem Backend; erst die Übernahme nach `main` veröffentlicht auf STRATO. Der isolierte Test-Upload `strato-stage.yml` aktiviert keine Website. Der verbindliche Ablauf steht in [STRATO-DEPLOYMENT.md](STRATO-DEPLOYMENT.md).
 
 Für die Anschlussfinanzierung enthält `scripts/verify_finance_updates.js` Prüffälle für Monatsrate, Restschuld, Sondertilgung, Null-Darlehen, Ergebnisfarben, Downloadkarte und PDF-Datei. Ein Prüffall nutzt 300.000 € Darlehen, 4 % Sollzins, 2 % Tilgung und 5 % Sondertilgung über zehn Jahre. Der Release-Vertrag in `scripts/release_contract.py` leitet die sichtbare Versionsnummer aus der zentralen `source/release-version.txt` ab.
 
@@ -252,23 +262,30 @@ Die Abrechnung übernimmt die Mietverhältnisse einer gespeicherten Einheit. Sie
 
 Für Verbrauchskosten lassen sich die aus Zwischenablesungen ermittelten Verbrauchsmengen je Miet- und Leerstandszeitraum hinterlegen. Fehlende Mengen lassen die betroffene Position offen. Der PDF-Import nutzt verwertbaren eingebetteten Text und fällt für andere Seiten auf OCR zurück. Eine nicht erkannte oder abgebrochene Übernahme behält den bisherigen Entwurf. CSV-Trennzeichen werden anhand der Überschriften und konsistenter Spaltenzahlen erkannt. Der Tabellenimport prüft Daten und Kostenpositionen vor der Übernahme.
 
-Versand und die vollständige Abnahme mit realen PDF-/Excel-Belegen sind offen. Die Rechen- und Importtests laufen mit `node scripts/test_settlement_timeline.cjs`. Der Chromium-Test `scripts/verify_settlement_browser.cjs` prüft Einzelvorschau, Vorauszahlungen, lokales Archiv, Druck/PDF, CSV und den Erhalt des Entwurfs bei einer fehlgeschlagenen Erkennung.
+Der E-Mail-Versand ist implementiert; eine produktive Versandabnahme und vollständige Abnahme mit realen PDF-/Excel-Belegen wurden im Freeze-Abgleich nicht ausgeführt. Die Rechen- und Importtests laufen mit `node scripts/test_settlement_timeline.cjs`. Der Chromium-Test `scripts/verify_settlement_browser.cjs` prüft Einzelvorschau, Vorauszahlungen, lokales Archiv, Druck/PDF, CSV und den Erhalt des Entwurfs bei einer fehlgeschlagenen Erkennung.
 
-## 7. Offene Aufgaben
+### Fachdatenaustausch und Sicherungen – Freeze-Abgleich 30.12.2026
 
-| Priorität | Aufgabe |
+Die aktuellen Excel-Stammdaten- und Einzelabrechnungsvorlagen (V5) sowie ZIP V2 wurden mit synthetischen Testdaten abgeglichen. Berücksichtigt sind interne Kennungen, Kontaktrollen, Zähler, Finanzierungen mit mehreren Krediten und Sondertilgungen, WG- und datierte Haupt-/Untermietkonditionen, archivierte Abrechnungen und separate Heizkosten-PDF-Anlagen. Alte Formate bleiben lesbar, soweit sie in den Kompatibilitätstests abgedeckt sind. Im Freeze-Kandidaten wurden vier Randfälle abgesichert: keine nicht zurückimportierbaren Excel-Exporte oberhalb der 10-MB-Grenze; tatsächliche entpackte ZIP-Größen begrenzen und mit deklarierten Größen vergleichen; Dateiintegrität über CRC32 prüfen (zusätzliche SHA-256-Prüfung für die V2-Anlagen bleibt); nicht unterstütztes Excel-1904-Datumssystem mit verständlichem Fehler ablehnen statt Datumswerte still zu verschieben. Normal entwickelte Excel-/ZIP-Dateien bleiben kompatibel.
+
+Lokal erfolgreiche Prüfungen: `test_extended_master_workbook.cjs`, `test_individual_billing_xlsx.cjs`, `test_current_master_template.cjs` mit aktuellen Vorlagen, `test_settlement_document_import.cjs`, `test_export_filenames.cjs` und Kontaktmigrationsprüfungen. Der Browser-Regressionsfall prüft das normale 1900- und das nicht unterstützte 1904-Datumssystem. Im [MariaDB-Job 163388550674](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/52786512225/job/163388550674) des erfolgreichen Funktionslaufs wurden verschlüsselte persönliche und administrative Roundtrips inklusive binärer PDFs, Kontotrennung, drei Backup-Scopes, einmaligem Faktor, Passphrase-/Manipulations-/Konflikt-/Löschschutz, Multipart-Reihenfolge und unterbrochener Wiederherstellung bestätigt. Alle 20 kanonischen Tabellen wurden in synthetischen API-Pfaden geprüft. Keine echte Kunden- oder Produktivdatenbank wurde hierfür verwendet; die abschließende CI des Sammelquellbaums steht noch aus.
+
+Der Fachdatenaustausch ist kein Ersatz für die verschlüsselte vollständige Sicherung. Persönliche Sicherungen bleiben kontobezogen; administrative Website- und Vollsicherungen sind getrennt. Die temporären Budget-Statistik-Fenster werden nicht gesichert. Ohne ausdrücklich bestätigte aktuelle vollständige Sicherung, Wiederherstellungsweg und Live-Freigabe keine produktive Mutation. Details: [Datensicherung](DATENSICHERUNG.md) und [Datenarchitektur-Abnahme](ABNAHME-IMMO-DATENARCHITEKTUR.md).
+
+## 7. Offene Aufgaben (vor dem Einfrieren des Stands)
+
+| Priorität | Aufgabe / Status |
 |---|---|
-| Mittel | Standardwerte aller Rechnerfelder zentral mit den Quellkomponenten abgleichen. |
-| Mittel | Die Ergebnisse der Vermietungs- und Fix-und-Flip-Rechnung fachlich bestätigen, besonders Renditebasis und berücksichtigte Kosten. |
-| Mittel | Headerhöhe, Sticky-Verhalten und Rechnerwechsel auf Desktop und Mobilgeräten erneut visuell abnehmen. |
-| Offen | Sichere Anmeldung, serverseitige Speicherung und Datenbankanbindung planen; Adminwerte liegen derzeit lokal im Browser. |
-| Offen | Steuer-/AfA-Erweiterung für Vermietung fachlich definieren und rechtlich prüfen, bevor sie als Rechenfunktion ergänzt wird. |
-| Offen | Aktualisierungsrhythmus und Verhalten bei Ausfall oder Lücken der Bundesbank-Reihe dokumentieren. |
-| Hoch | Anbieter- und Impressumsangaben in `assets/site-settings.json` prüfen und mit freigegebenen Unternehmensdaten ersetzen. |
-| Mittel | Den Text der Schaltflächen für den 5- und 10-Jahreszins mit der tatsächlichen Übernahme des jüngsten Monatswerts abstimmen. |
+| Hoch | V8.446: finalen exakten Quellbaum auf Develop testen, öffentliche Vorschau prüfen, STRATO-Freigabe getrennt bestätigen. |
+| Hoch | Produktive Rechtstexte und Consent-/Tag-Konfiguration rechtlich bzw. technisch freigeben. Editierbarkeit ersetzt keine Rechtsprüfung. |
+| Hoch | Aktuelle vollständige Datensicherungen und Wiederherstellungsweg für reale Betriebsfälle prüfen; keine Wiederherstellung realer Daten ohne getrennte Freigabe. |
+| Hoch | Export/Import: aktuelle Vorlagen und Roundtrips lokal bestätigt, vier Randfälle korrigiert und mit Regressionstests abgesichert. Abschlussprüfung des exakten Sammelstands über CI; keine reale Wiederherstellung. |
+| Mittel | Rechenlogik über aktuelle automatisierte Testfälle und Fachabnahme fortlaufend bestätigen; ältere Feldtabellen nicht als Rückwärtsvorgabe verwenden. |
+| Mittel | Weitere historische CSS-/Build-Kompatibilitätsreste nur nach Erreichbarkeitsnachweis und Regressionstest entfernen. Keine pauschale Löschung von Tests oder Migrationscode. |
+| Mittel | Last-/Kapazitätsabnahme auf Zielgröße >100.000 Konten planen und messen; bisherige isolierte Tests sind keine Garantie dieser Kapazität. |
+| Produktentscheidung | Bezahllogik/Stripe, PDF-Preise und Leistungsumfang vor Implementierung abschließend festlegen. |
 
-
-## Strukturprüfung vom 4. November 2026
+## Historische Strukturprüfung vom 4. November 2026 (nicht aktueller Release-Stand)
 
 Die fünf Rechnerkennungen werden in `assets/calculators.json` zentral geführt und von der einheitlichen Navigation verwendet. Die Kennungen bleiben `budget`, `own`, `rent`, `flip` und `finance`; bestehende Speicher- und Statistikkonventionen bleiben kompatibel. Der aktive Rechner ist über `data-calculator` und `NICCalculators.active` erkennbar. Der Finanzierungsmodul-Code wird beim Build in eine eigene JavaScript-Datei ausgelagert und vor der Navigation geladen.
 

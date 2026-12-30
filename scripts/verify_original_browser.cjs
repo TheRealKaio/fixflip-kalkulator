@@ -260,6 +260,18 @@ const assert=require('node:assert/strict');
    assert.equal(await page.locator('.nic-menu-icon').count(),5);
    assert.equal(await page.locator('.nic-tile-active').count(),1,'Exactly one active tile on every route');
    if(slug==='fix-flip'){
+    const scenario=page.locator('#scenarioSection');
+    assert.equal(await scenario.count(),1,'Only one shared scenario card');
+    assert.equal(await scenario.getAttribute('data-nic-content-key'),'flip.szenario-was-ware-wenn','Fix & Flip owns the only scenario access rule');
+    await page.evaluate(()=>{const settings=NICSettings.current;NICContentSections.apply({...settings,contentSections:{...settings.contentSections,'flip.szenario-was-ware-wenn':{visible:true,guestAllowed:true}}});});
+    assert(await scenario.isVisible(),'Stress-test remains available in Flip');
+    await scenario.locator('summary').click();
+    await scenario.locator('#stressSalePct').fill('7');
+    assert.match(await scenario.locator('#stressSaleLabel').textContent(),/7 %/,'Scenario responds to changed sale assumption');
+    assert.match(await scenario.locator('#stressSale').textContent(),/€/,'Scenario produces a calculated gain');
+    await scenario.locator('#stressSalePct').fill('5');
+    await scenario.locator('summary').click();
+    await page.evaluate(()=>NICContentSections.apply(NICSettings.current));
     await page.evaluate(()=>{
      const section=[...document.querySelectorAll('[data-nic-content-key]')].find(box=>/^(?:5\. )?Wo geht das Geld hin\?$/.test(box.querySelector('h2')?.textContent.trim()||''));
      const key=section.dataset.nicContentKey;
@@ -305,6 +317,10 @@ const assert=require('node:assert/strict');
     const key=await page.locator('#ownMarketCheckSection').getAttribute('data-nic-content-key');
     assert.equal(key,'own.kaufpreis-check','Purchase price check has its own stable access rule');
     const catalog=require('node:fs').readFileSync('_site/content-sections.json','utf8');
+    assert(await page.locator('#scenarioSection').isHidden(),'Shared scenario is not offered in Eigennutzung');
+    assert(!JSON.parse(catalog).some(item=>item.key==='own.szenario-was-ware-wenn'),'No obsolete Own scenario catalog row');
+    assert.equal(JSON.parse(catalog).filter(item=>item.key==='flip.szenario-was-ware-wenn').length,1,'One Fix & Flip scenario catalog row');
+
     const entry=JSON.parse(catalog).find(item=>item.key===key);
     assert.equal(entry.title,'2. Kaufpreis-Check');
     const financeKey=await page.locator('#ownFinanceCard').getAttribute('data-nic-content-key');

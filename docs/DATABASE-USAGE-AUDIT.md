@@ -7,7 +7,7 @@ Leere Tabellen oder ein alter UPDATE-Zeitstempel sind kein Stilllegungsnachweis.
 
 ## Kanonische Struktur
 
-`server/webspace/immocheck-private/schema.sql` enthält alle 19 Definitionen.
+`server/webspace/immocheck-private/schema.sql` enthielt bei der ursprünglichen Inventur 19 Definitionen; am 30.12.2026 enthält der gepflegte Quellstand 20 `CREATE TABLE IF NOT EXISTS`-Definitionen. Maßgeblich sind die kanonische SQL-Quelle und die aktuelle Schema-Inventur, nicht die historische Zahl. Die später hinzugekommene temporäre Budget-Fenster-Zuordnung ist keine zusätzliche persistente Nutzeridentität. Siehe [Datensicherung](DATENSICHERUNG.md).
 Die bisher nur bei Bedarf erzeugte Tabelle `nic_email_changes` gehört jetzt
 ebenfalls dazu. Bestehende Lazy-create-Helfer lesen die gleiche Definition,
 Setup/Backup verwenden die gleiche vollständige Liste. CREATE IF NOT EXISTS

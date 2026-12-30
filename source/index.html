@@ -1796,7 +1796,7 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
       </div>
     </section>
 
-    <section class="card" id="scenarioSection">
+    <section class="card mode-hidden" id="scenarioSection" data-nic-calculator-only="flip" data-nic-content-key="flip.szenario-was-ware-wenn">
       <h2>Szenario - Was wäre wenn?</h2>
       <p class="sub">Teste, wie stabil dein Deal bei schlechteren Bedingungen bleibt.</p>
 
@@ -3115,9 +3115,11 @@ function updateDealTypeUI(){
       : own ? "Berechne Kaufpreis, Kaufnebenkosten, Sanierung und Finanzierung für Dein Eigenheim. Prüfe die monatliche Belastung für ein Haus oder eine Eigentumswohnung zur Eigennutzung und finde heraus, ob Deine Wunschimmobilie zu Deinem Budget passt." : "Du gibst ein, was du kaufst und sanierst. Die App übernimmt die Finanzmathematik und zeigt dir, wo das Risiko steckt.";
   }
   if($("recalc")) $("recalc").textContent = budget ? "Budget neu kalkulieren" : own ? "Eigennutzung neu kalkulieren" : "Fix und Flip neu kalkulieren";
+  // Shared calculator navigation can switch modes without reloading. The single
+  // scenario card belongs exclusively to Fix & Flip, never to Eigennutzung.
+  if($("scenarioSection")) $("scenarioSection").classList.toggle("mode-hidden", mode!=="flip");
   if(budget) return;
   if($("projectGoalsSection")) $("projectGoalsSection").classList.toggle("mode-hidden", own);
-  if($("scenarioSection")) $("scenarioSection").classList.toggle("mode-hidden", own);
   if($("ownEquityField")) $("ownEquityField").classList.remove("mode-hidden");
   if($("equityInputLabel")) $("equityInputLabel").textContent = own ? "Eigenkapital" : "Eigenkapital eingesetzt";
   if($("equityInputHint")) $("equityInputHint").textContent = own ? "Eigennutzung" : "reduziert die Kreditsumme";
@@ -4015,14 +4017,17 @@ function render(){
   },0);
   $("costsTotal").textContent = eur(calculatorCostTotal);
 
-  const stressSalePct = Math.max(0, val("stressSalePct"));
-  const stressRenoPct = Math.max(0, val("stressRenoPct"));
-  $("stressSale").textContent = eur(model({sale:m.s*(1-stressSalePct/100)}).profit);
-  $("stressReno").textContent = eur(model({reno:m.renoBase*(1+stressRenoPct/100)}).profit);
-  $("stressSaleLabel").textContent = "Verkauf −" + stressSalePct.toLocaleString("de-DE",{maximumFractionDigits:1}) + " %";
-  $("stressRenoLabel").textContent = "Sanierung +" + stressRenoPct.toLocaleString("de-DE",{maximumFractionDigits:1}) + " %";
+  if(currentDealType()==="flip" && $("scenarioSection")){
+    const stressSalePct = Math.max(0, val("stressSalePct"));
+    const stressRenoPct = Math.max(0, val("stressRenoPct"));
+    $("stressSale").textContent = eur(model({sale:m.s*(1-stressSalePct/100)}).profit);
+    $("stressReno").textContent = eur(model({reno:m.renoBase*(1+stressRenoPct/100)}).profit);
+    $("stressSaleLabel").textContent = "Verkauf −" + stressSalePct.toLocaleString("de-DE",{maximumFractionDigits:1}) + " %";
+    $("stressRenoLabel").textContent = "Sanierung +" + stressRenoPct.toLocaleString("de-DE",{maximumFractionDigits:1}) + " %";
+    for(const id of ["stressSalePct","stressRenoPct"])localStorage.setItem("ff_"+id,$(id).value);
+  }
 
-  ["purchase","sale","area","buildYear","plotArea","energyClass","energyDemand","months","interest","repayment","ltv","notary","buyBroker","sellBroker","otherSaleCosts","buffer","holding","stressSalePct","stressRenoPct","marketLocation","marketPropertyType","marketCondition","comp1Price","comp1Area","comp2Price","comp2Area","comp3Price","comp3Area","flipSaleTarget"].forEach(id=>localStorage.setItem("ff_"+id,$(id).value));
+  ["purchase","sale","area","buildYear","plotArea","energyClass","energyDemand","months","interest","repayment","ltv","notary","buyBroker","sellBroker","otherSaleCosts","buffer","holding","marketLocation","marketPropertyType","marketCondition","comp1Price","comp1Area","comp2Price","comp2Area","comp3Price","comp3Area","flipSaleTarget"].forEach(id=>localStorage.setItem("ff_"+id,$(id).value));
   if(currentDealType()==="own"){
     localStorage.setItem("ff_own_months", $("months").value);
     if($("ownEquityInput")) localStorage.setItem("ff_own_equity_input", $("ownEquityInput").value);
@@ -4045,7 +4050,7 @@ function render(){
 }
 function load(){
   ["purchase","sale","area","buildYear","plotArea","energyClass","energyDemand","months","interest","repayment","ltv","notary","buyBroker","sellBroker","otherSaleCosts","buffer","holding","targetProfit","targetMargin","maxEquity","targetRoi","personalTax","stressSalePct","stressRenoPct","marketLocation","marketPropertyType","marketCondition","comp1Price","comp1Area","comp2Price","comp2Area","comp3Price","comp3Area","flipSaleTarget"].forEach(id=>{
-    const v=localStorage.getItem("ff_"+id); if(v!==null) $(id).value=v;
+    const v=localStorage.getItem("ff_"+id); if(v!==null && $(id)) $(id).value=v;
   });
   // V5-Standard: persönlicher Steuersatz 42 %. Alte 0%-Voreinstellung wird einmalig migriert.
   const appVersion = localStorage.getItem("ff_app_version");
@@ -4826,10 +4831,6 @@ function buildPdf(){
 
   const taxRate = Math.max(0,pct("personalTax"));
   const profitAfterTax = m.profit > 0 ? m.profit*(1-taxRate) : m.profit;
-  const stressSalePct = Math.max(0,val("stressSalePct"));
-  const stressRenoPct = Math.max(0,val("stressRenoPct"));
-  const stressSaleProfit = model({sale:m.s*(1-stressSalePct/100)}).profit;
-  const stressRenoProfit = model({reno:m.renoBase*(1+stressRenoPct/100)}).profit;
   const area = val("area");
   const pdfDurationSuffix = val("months").toLocaleString("de-DE") + " Monate";
   const pdfDurationLabel = isOwnUse ? "Laufzeit Finanzierung" : "Sanierungsdauer";
@@ -5398,11 +5399,17 @@ function buildPdf(){
     page2Line("Mindest-Rendite", pdfPercent(val("targetRoi")));
     page2Line("Persoenlicher Steuersatz", pdfPercent(val("personalTax")));
 
-    page2Section("Szenario - Was waere wenn?", 29);
-    page2Line("Verkaufspreis niedriger", pdfPercent(stressSalePct));
-    page2Line("Gewinn bei Verkaufs-Stress", pdfMoney(stressSaleProfit), true);
-    page2Line("Sanierung teurer", pdfPercent(stressRenoPct));
-    page2Line("Gewinn bei Sanierungs-Stress", pdfMoney(stressRenoProfit), true);
+    if($("scenarioSection")){
+      const stressSalePct = Math.max(0,val("stressSalePct"));
+      const stressRenoPct = Math.max(0,val("stressRenoPct"));
+      const stressSaleProfit = model({sale:m.s*(1-stressSalePct/100)}).profit;
+      const stressRenoProfit = model({reno:m.renoBase*(1+stressRenoPct/100)}).profit;
+      page2Section("Szenario - Was waere wenn?", 29);
+      page2Line("Verkaufspreis niedriger", pdfPercent(stressSalePct));
+      page2Line("Gewinn bei Verkaufs-Stress", pdfMoney(stressSaleProfit), true);
+      page2Line("Sanierung teurer", pdfPercent(stressRenoPct));
+      page2Line("Gewinn bei Sanierungs-Stress", pdfMoney(stressRenoProfit), true);
+    }
   }
 
   // Am Ende des Berichts: Kostenverteilung
@@ -5891,7 +5898,7 @@ function resetDealCalculatorToDefaults(){
     "purchase","sale","area","buildYear","plotArea","energyClass","energyDemand","months",
     "interest","repayment","ltv","notary","buyBroker","sellBroker","otherSaleCosts","buffer",
     "holding","targetProfit","targetMargin","maxEquity","targetRoi","personalTax",
-    "stressSalePct","stressRenoPct","marketLocation","marketPropertyType","marketCondition",
+    ...(mode==="flip"?["stressSalePct","stressRenoPct"]:[]),"marketLocation","marketPropertyType","marketCondition",
     "comp1Price","comp1Area","comp2Price","comp2Area","comp3Price","comp3Area","flipSaleTarget"
   ];
   dealStorageIds.forEach(id=>localStorage.removeItem("ff_"+id));
@@ -5931,7 +5938,7 @@ function resetDealCalculatorToDefaults(){
   });
 
   if($("dealCalculatorContent")){
-    $("dealCalculatorContent").querySelectorAll('input:not([name="dealType"]),select,textarea').forEach(resetControlToMarkupDefault);
+    $("dealCalculatorContent").querySelectorAll('input:not([name="dealType"]),select,textarea').forEach(el=>{if(mode==="flip"||!el.closest('#scenarioSection'))resetControlToMarkupDefault(el);});
   }
   if(mode==="own"){
     applyOwnUseStandardValues();
@@ -6105,11 +6112,11 @@ if ("serviceWorker" in navigator) {
     return SNAPSHOT_PREFIX+mode;
   }
 
-  function dealControls(){
+  function dealControls(mode){
     const root=document.getElementById("dealCalculatorContent");
     if(!root) return [];
     return Array.from(root.querySelectorAll("input,select,textarea"))
-      .filter(el=>!(el.name==="dealType"));
+      .filter(el=>el.name!=="dealType"&&(mode==="flip"||!el.closest("#scenarioSection")));
   }
 
   function serializeControl(el,index){
@@ -6126,7 +6133,7 @@ if ("serviceWorker" in navigator) {
 
   function saveModeSnapshot(mode){
     if(mode!=="own" && mode!=="flip") return;
-    const controls=dealControls();
+    const controls=dealControls(mode);
     const payload={
       version:SNAPSHOT_VERSION,
       mode,
@@ -6164,9 +6171,10 @@ if ("serviceWorker" in navigator) {
   function restoreModeSnapshot(mode){
     const snap=readModeSnapshot(mode);
     if(!snap) return false;
-    const controls=dealControls();
+    const controls=dealControls(mode);
     const byId=new Map(controls.filter(el=>el.id).map(el=>[el.id,el]));
     snap.controls.forEach(item=>{
+      if(mode!=="flip"&&["stressSalePct","stressRenoPct"].includes(item.id))return;
       const el=(item.id && byId.get(item.id)) || controls[item.index];
       restoreControl(el,item);
     });
@@ -6177,7 +6185,7 @@ if ("serviceWorker" in navigator) {
     const root=document.getElementById("dealCalculatorContent");
     if(root && typeof resetControlToMarkupDefault==="function"){
       root.querySelectorAll('input:not([name="dealType"]),select,textarea')
-        .forEach(resetControlToMarkupDefault);
+        .forEach(el=>{if(mode==="flip"||!el.closest('#scenarioSection'))resetControlToMarkupDefault(el);});
     }
     if(typeof stateEl!=="undefined" && stateEl) stateEl.value="Hamburg";
     if(typeof initializeTrades==="function") initializeTrades(true);
