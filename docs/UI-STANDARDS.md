@@ -1132,3 +1132,10 @@ Der allgemeine Bereich und die App sind getrennte Berechtigungen. Der gesamte Be
 
 ### Kalkulator-PDF-Zugriff
 Herunterladen und Teilen werden je Kalkulator separat unter Inhalte und Nutzerzugang gesteuert. Die bisherigen beiden globalen PDF-Regeln werden bei fehlender Einzelregel übernommen; explizite Einzelregeln haben Vorrang. Der allgemeine Kalkulatorzugang bleibt übergeordnet. Die Nebenkostenabrechnung behält ihre eigenständigen Regeln.
+
+
+## Kalkulator-PDF-Design (30.12.2026, V8.448 – Variante B)
+
+- Für Budget, Eigennutzung, Vermietung, Fix & Flip und Finanzierung ein gemeinsamer A4-Kopf: 10 mm Seitenrand, 12 mm Oberkante, 20 mm Kopfhöhe, zentrale grüne Aktionsfarbe, dezent abgerundete Ecken (1,7 mm). Logo in 36 × 12 mm weißem Feld, zentriert mit Titel/Untertitel; Datum rechts in eigener Spalte mit 4 mm Innenabstand. Kein Überdecken der ersten Inhaltszeile; Titel und Untertitel bei Bedarf umbrechen oder proportional verkleinern.
+- Abschnittsüberschriften linksbündig in der zentralen grünen Farbe mit feiner heller Trennlinie (0,25 mm) bis zur rechten Inhaltskante. Keine gefüllten blauen oder grünen Abschnittsbalken; Tabellenwerte weiterhin rechtsbündig. Solche Gestaltung gilt nur für Kalkulator-PDFs, nicht für die Nebenkostenabrechnung.
+- Deutsche Silbentrennung nach de-1996 mit lokal gebündelten, fest versionierten Mustern. Umbrüche mit der tatsächlichen PDF-Schrift vermessen; Blocksatz ohne übermäßige Wortabstände. Rechtstext vollständig aus dem Admin-Editor übernehmen, typografisch eine Stufe kleiner (H4-/Untertext-Standard), mit dynamischen Seitenumbrüchen und Abstand zur Kopf- und Fußzeile. Berechnungslogik, Rechtsinhalte, Benutzerzugang und PDF-Dateinamen bleiben unverändert.
