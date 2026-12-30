@@ -16,8 +16,8 @@ function node(tag,value,parent){const el=document.createElement(tag);if(value!==
 function operator(){const s=S.current;if(!s)return;const box=node('section',undefined,article);box.className='nic-legal-operator';node('h2',active==='datenschutz'?'Verantwortlicher':'Anbieter',box);const wanted=['Anbieter','Vertreten durch','Anschrift','Kontakt'];const parts=S.imprint(s).filter(x=>wanted.includes(x.label));if(!parts.length){node('p','Die Betreiberangaben wurden noch nicht veröffentlicht.',box);return;}for(const item of parts){const p=node('p',item.value,box);p.dataset.companyGroup=item.label;}}
 function render(){
  if(!article||!active)return;article.replaceChildren();
- if(S.current?.legal?.[active]){article.append(S.legalFragment(S.current.legal[active],S.current));}
- else if(active==='cookie-hinweis'){article.append(S.legalFragment(S.legalSource(S.current,active),S.current));}
+ if(['cookie-hinweis','datenschutz'].includes(active)){article.append(S.legalFragment(S.legalSource(S.current,active),S.current));}
+ else if(S.current?.legal?.[active]){article.append(S.legalFragment(S.current.legal[active],S.current));}
  else if(active==='impressum'){
   const parts=S.current?S.imprint(S.current):[];
   if(!parts.length)node('p','Die Betreiberangaben wurden noch nicht veröffentlicht.',article);
@@ -31,7 +31,6 @@ function render(){
   node('h2','Inhalt noch nicht hinterlegt',article);
   node('p',active==='datenschutz'?'Die vollständige Datenschutzerklärung wird noch erstellt. Die hier angezeigten Betreiberangaben ersetzen keine vollständige Datenschutzerklärung.':'Ein vollständiger AGB-Text wurde noch nicht hinterlegt. Die hier angezeigten Anbieterangaben stellen keine Allgemeinen Geschäftsbedingungen dar.',article);
  }
- if(['datenschutz','cookie-hinweis'].includes(active)&&S.budgetStatisticsNotice){node('h2','Interne Budgetrechner-Statistik',article);node('p',S.budgetStatisticsNotice,article);}
  if(active==='cookie-hinweis'){const button=node('button','Cookie-Einstellungen ändern',article);button.type='button';button.addEventListener('click',()=>window.NICAnalytics?.openConsent());}
 }
 function close(){

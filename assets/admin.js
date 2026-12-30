@@ -9,14 +9,16 @@ function field(parent,id,label,type='text',hint=''){
  if(hint){const small=document.createElement('span');small.className='helper';small.id=id+'-hint';input.setAttribute('aria-describedby',small.id);small.textContent=hint;div.append(small);}parent.append(div);return input;
 }
 let activeLegal='impressum',legalDefaults={},legalStored={};
+function legalDraft(key){const draft=window.NICLegalDrafts?.[key];return draft?S.appendBudgetStatisticsNotice(key,draft):'';}
 function disclaimerHTML(){try{const card=window.parent.document.querySelector('#legalDisclaimerPage .legal-page-card');if(card)return [...card.children].filter(x=>x.tagName!=='H1').map(x=>x.outerHTML).join('\n');}catch(_){}return '';}
 function buildLegal(){
  for(const [key,label] of Object.entries(S.legalLabels)){
   const button=document.createElement('button');button.type='button';button.textContent=label;button.dataset.legalSection=key;button.addEventListener('click',()=>showLegal(key));$('legalSections').append(button);
   const card=document.createElement('section');card.className='form-card legal-editor-card';card.id='legal-card-'+key;card.hidden=true;const h=document.createElement('h3');h.textContent=label;card.append(h);
   const published=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Aktuell veröffentlichten Text anzeigen';published.append(summary);const live=document.createElement('div');live.className='legal-html-preview';live.id='legal-published-'+key;published.append(live);card.append(published);
-  const draftButton=document.createElement('button');draftButton.type='button';draftButton.className='button';draftButton.textContent='Rechtstext-Entwurf in den Editor übernehmen';draftButton.hidden=!window.NICLegalDrafts?.[key];draftButton.addEventListener('click',()=>{const input=$('legal-'+key);if(input.value.trim()&&!window.confirm('Vorhandenen Text durch den Entwurf ersetzen?'))return;input.value=window.NICLegalDrafts[key];markDirty();updatePreview();input.focus();});card.append(draftButton);const input=field(card,'legal-'+key,'HTML bearbeiten','textarea');input.maxLength=100000;input.rows=15;input.spellcheck=false;input.classList.add('legal-html-input');
+  const draftButton=document.createElement('button');draftButton.type='button';draftButton.className='button';draftButton.textContent='Rechtstext-Entwurf in den Editor übernehmen';draftButton.hidden=!window.NICLegalDrafts?.[key];draftButton.addEventListener('click',()=>{const input=$('legal-'+key);if(input.value.trim()&&!window.confirm('Vorhandenen Text durch den Entwurf ersetzen?'))return;input.value=legalDraft(key);markDirty();updatePreview();input.focus();});card.append(draftButton);const input=field(card,'legal-'+key,'HTML bearbeiten','textarea');input.maxLength=100000;input.rows=15;input.spellcheck=false;input.classList.add('legal-html-input');
   const hint=document.createElement('p');hint.className='helper';hint.textContent='HTML: h1–h6, p, br, strong, em, Listen, Links und Tabellen. Blocksatz: <p style="text-align:justify">…</p>. Skripte und aktive Einbettungen werden nicht ausgeführt.';card.append(hint);
+  if(['cookie-hinweis','datenschutz'].includes(key)){const statisticsHint=document.createElement('p');statisticsHint.className='helper';statisticsHint.textContent=key==='cookie-hinweis'?'Dieser vollständige HTML-Text erscheint auch im Cookie-Dialog. Die Angaben zur Budgetrechner-Statistik sind Bestandteil des Textes und können hier bearbeitet werden.':'Die Angaben zur Budgetrechner-Statistik sind Bestandteil dieses Textes und können hier bearbeitet werden.';card.append(statisticsHint);}
   const issues=document.createElement('p');issues.id='legal-issues-'+key;issues.className='helper legal-issues';issues.setAttribute('role','status');card.append(issues);
   const details=document.createElement('details');details.className='legal-placeholders';details.open=true;const caption=document.createElement('summary');caption.textContent='Verfügbare Platzhalter · zum Einfügen anklicken';details.append(caption);
   for(const [fieldKey,fieldLabel]of S.companyFields){const row=document.createElement('button');row.type='button';row.className='legal-placeholder';row.dataset.companyPlaceholder=fieldKey;const name=document.createElement('span');name.textContent=fieldLabel;const code=document.createElement('code');code.textContent='{{company.'+fieldKey+'}}';const value=document.createElement('span');value.className='legal-placeholder-value';row.append(name,code,value);row.addEventListener('click',()=>{input.setRangeText(code.textContent,input.selectionStart,input.selectionEnd,'end');input.focus();markDirty();updatePreview();});details.append(row);}card.append(details);
@@ -28,7 +30,7 @@ function showLegal(key){activeLegal=key;for(const k of Object.keys(S.legalLabels
 function fillLegal(s){
  for(const key of Object.keys(S.legalLabels)){
   legalDefaults[key]=S.legalSource(s,key,disclaimerHTML());
-  $('legal-'+key).value=s.legal?.[key]||window.NICLegalDrafts?.[key]||legalDefaults[key];
+  $('legal-'+key).value=s.legal?.[key]||legalDraft(key)||legalDefaults[key];
   const published=S.published||s;$('legal-published-'+key).replaceChildren(S.legalFragment(S.legalSource(published,key,disclaimerHTML()),published));
  }
 }
@@ -572,7 +574,7 @@ function collect(){
  raw.access.mailLimits.allowCopies=$('mail-allowCopies').checked;
  raw.access.settlement={heating:raw.access.settlement?.heating??'users',meters:raw.access.settlement?.meters??'users'};for(const key of ["module","app","contacts","properties","billing","reports","sending","statistics","objects","units","objectHeating","unitHeating","objectMeters","unitMeters","objectFinancing","unitFinancing","objectWg","unitWg","subtenants","subtenantConditions","step1","step2","step3","step4","step5","import","manual","edit","view","print","download","share","markSent"])raw.access.settlement[key]=!$('access-settlement-visible-'+key).checked?'hidden':$('access-settlement-users-'+key).checked?'users':'all';
  raw.contentSections={...(raw.contentSections||{})};for(const item of contentSectionCatalog)raw.contentSections[item.key]={...(raw.contentSections[item.key]||{}),visible:$('content-visible-'+item.key).checked,guestAllowed:!$('content-guest-'+item.key).checked};
- raw.reporting={...(raw.reporting||{}),propertyId:$('statsPropertyId').value,clientId:$('statsClientId').value};raw.legal={...(raw.legal||{})};for(const key of Object.keys(S.legalLabels)){const value=$('legal-'+key).value;raw.legal[key]=value===legalDefaults[key]?(legalStored[key]||''):value;}
+ raw.reporting={...(raw.reporting||{}),propertyId:$('statsPropertyId').value,clientId:$('statsClientId').value};raw.legal={...(raw.legal||{}),budgetStatisticsIntegrated:true};for(const key of Object.keys(S.legalLabels)){const value=$('legal-'+key).value;raw.legal[key]=value===legalDefaults[key]?(legalStored[key]||''):value;}
  raw.meta.immobilienABC=window.NICABCAdmin.serialize();
  return S.normalize(raw);
 }

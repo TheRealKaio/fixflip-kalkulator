@@ -35,7 +35,7 @@ async function run(browser,engine,viewport){
  await page.goto(origin+'/budget/');
  const dialog=page.locator('#nicConsentDialog[open]');
  await dialog.waitFor({state:'visible'});
- assert.match(await dialog.locator('#nicBudgetConsentInfo').textContent(),/1.000 €/);
+ assert.match(await dialog.locator('.nic-cookie-custom').textContent(),/1.000 €/);
  assert.equal(await page.evaluate(()=>NICAnalytics.hasBudgetConsent()),false);
  const consentGeometry=async width=>{
   const result=await dialog.locator('.nic-consent-actions').evaluate(actions=>{
