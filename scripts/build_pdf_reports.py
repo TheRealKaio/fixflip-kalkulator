@@ -26,11 +26,14 @@ for page in site.rglob('*.html'):
  elif page.parent.name!='finanzierungsrechner':continue
  # Registration checks apply to all four existing reports, including download fallbacks.
  if 'async function sharePdf(){' in s:
-  s=s.replace('async function sharePdf(){', "async function sharePdf(){if(window.NICAccess&&!await window.NICAccess.authorize('pdfShare'))return;",1)
-  s=s.replace('async function savePdf(){', "async function savePdf(){if(window.NICAccess&&!await window.NICAccess.authorize('pdfDownload'))return;",1)
-  s=s.replace('async function rentalPdf(kind){', "async function rentalPdf(kind){if(window.NICAccess&&!await window.NICAccess.authorize(kind==='save'?'pdfDownload':'pdfShare'))return;",1)
-  s=s.replace('      const url = URL.createObjectURL(blob);', "      if(window.NICAccess&&!await window.NICAccess.authorize('pdfDownload'))return;\n      const url = URL.createObjectURL(blob);",1)
-  s=s.replace("      const u=URL.createObjectURL(blob),a=document.createElement('a');", "      if(window.NICAccess&&!await window.NICAccess.authorize('pdfDownload'))return;\n      const u=URL.createObjectURL(blob),a=document.createElement('a');",1)
+  s=s.replace('async function sharePdf(){', "async function sharePdf(){const reportCalculator=currentDealType();if(window.NICAccess&&!await window.NICAccess.authorize('pdfShare',reportCalculator))return;if(currentDealType()!==reportCalculator)return;",1)
+  s=s.replace('async function savePdf(){', "async function savePdf(){const reportCalculator=currentDealType();if(window.NICAccess&&!await window.NICAccess.authorize('pdfDownload',reportCalculator))return;if(currentDealType()!==reportCalculator)return;",1)
+  s=s.replace('async function rentalPdf(kind){', "async function rentalPdf(kind){if(window.NICAccess&&!await window.NICAccess.authorize(kind==='save'?'pdfDownload':'pdfShare','rent'))return;if(!rentalActive())return;",1)
+  s=s.replace('      const url = URL.createObjectURL(blob);', "      if(window.NICAccess&&!await window.NICAccess.authorize('pdfDownload',analyticsCalculator))return;\n      const url = URL.createObjectURL(blob);",1)
+  s=s.replace("      const u=URL.createObjectURL(blob),a=document.createElement('a');", "      if(window.NICAccess&&!await window.NICAccess.authorize('pdfDownload','rent'))return;\n      const u=URL.createObjectURL(blob),a=document.createElement('a');",1)
+  # User can change route during async branding; never render a differently authorized calculator.
+  s=s.replace('await preparePdfBrandLogo();\n    const doc = buildPdf();','await preparePdfBrandLogo();\n    if(currentDealType()!==reportCalculator)return;\n    const doc = buildPdf();',2)
+  s=s.replace("await preparePdfBrandLogo();\n    const doc=buildRentalPdf()", "await preparePdfBrandLogo();\n    if(!rentalActive())return;\n    const doc=buildRentalPdf()",1)
  # Route generated document save actions through the shared PDF viewer.
  # Native sharing remains separate; only former download actions open a new tab.
  s=re.sub(r'\bdoc\.save\(([^()]*)\)',r'window.NICPDF.openReport(doc,\1)',s)

@@ -144,6 +144,14 @@ catalog.setdefault(finance_key, {
     "calculator": "own", "calculatorLabel": LABELS["own"], "order": price_order + 0.5,
 })
 
+# Report actions share the dynamic footer, not individual content cards.
+# Give every route a stable independent admin rule without tagging/removing the
+# same footer DOM for another calculator on in-app navigation.
+for route in ORDER:
+    for suffix, title in (("pdf-download", "Herunterladen"), ("pdf-share", "Teilen")):
+        key = f"{route}.{suffix}"
+        catalog[key] = {"key": key, "title": title, "calculator": route, "calculatorLabel": LABELS[route], "order": len(catalog)+1000}
+
 ordered = sorted(catalog.values(), key=lambda item: (ORDER.index(item["calculator"]), item["order"]))
 for item in ordered:
     item.pop("order", None)

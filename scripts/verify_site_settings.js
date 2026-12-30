@@ -34,6 +34,21 @@ assert.equal(S.portals.length,10);assert.equal(S.pages.length,7);assert.equal(S.
  const boundedFooter=S.normalize({...s,layout:{...s.layout,footerExpandGlyphSize:33,footerExpandPadding:4}});
  assert.equal(boundedFooter.layout.footerExpandGlyphSize,16);assert.equal(boundedFooter.layout.footerExpandPadding,0);
  const secondary=S.normalize({...s,layout:{...s.layout,subtextSize:17,hintSize:11}});S.save(secondary);assert.equal((await S.init()).layout.subtextSize,17);assert.equal((await S.init()).layout.hintSize,11);S.discard();
+ const migratedReports=S.normalize({...s,contentSections:{},access:{...s.access,pdfDownload:false,pdfShare:true}});
+ for(const calc of ['budget','own','rent','flip','finance']){
+  assert.equal(S.calculatorReportMode(migratedReports,calc,'pdfDownload'),'users');
+  assert.equal(S.calculatorReportMode(migratedReports,calc,'pdfShare'),'all');
+ }
+ const explicit=S.normalize({...migratedReports,contentSections:{...migratedReports.contentSections,'budget.pdf-download':{visible:true,guestAllowed:true},'own.pdf-download':{visible:false,guestAllowed:false}}});
+ assert.equal(S.calculatorReportMode(explicit,'budget','pdfDownload'),'all','individual override wins over legacy global');
+ assert.equal(S.calculatorReportMode(explicit,'own','pdfDownload'),'hidden');
+ assert.equal(S.calculatorReportMode(explicit,'own','pdfShare'),'all');
+ assert.equal(S.calculatorReportMode({...explicit,access:{...explicit.access,calculators:false}},'budget','pdfDownload'),'users','general calculator login still applies');
+ const paid=S.normalize({...explicit,access:{...explicit.access,paidFeatures:{'budget.pdf-download':true,'settlement.settings':true,'settlement.share':false}}});
+ assert.equal(paid.access.paidFeatures['budget.pdf-download'],true);assert.equal(paid.access.paidFeatures['settlement.settings'],true);assert.equal(paid.access.paidFeatures['settlement.share'],undefined);
+ assert.equal(S.calculatorReportMode(paid,'budget','pdfDownload'),'all','payment planning does not restrict access yet');
+ assert.deepEqual(Object.keys(S.normalize(JSON.parse(JSON.stringify(paid))).access.paidFeatures),['budget.pdf-download','settlement.settings']);
+ assert.throws(()=>S.normalize({...paid,access:{...paid.access,paidFeatures:{'budget.pdf-download':'true'}}}));
  const accessKeys=['calculators','pdfDownload','pdfShare'];
  for(const key of accessKeys){
   assert.equal(s.access[key],true,'published defaults keep public access');
@@ -48,7 +63,7 @@ assert.equal(S.portals.length,10);assert.equal(S.pages.length,7);assert.equal(S.
  const adminSource=fs.readFileSync('assets/admin.html','utf8');
  assert(adminSource.indexOf('id="tab-users"')<adminSource.indexOf('id="tab-stats"'));
  assert(adminSource.includes('id="panel-users"'));
- for(const key of accessKeys)assert(adminSource.includes('id="access-'+key+'"'));
+ assert(adminSource.includes('id="access-calculators"'));for(const key of ['pdfDownload','pdfShare'])assert(!adminSource.includes('id="access-'+key+'"'));
  assert(adminSource.includes('Aktivierte Sperren verhindern neue Registrierungen beziehungsweise neue Nutzeranmeldungen.'));
  assert(adminSource.includes('Administratoren können sich weiterhin anmelden.'));
  assert(adminSource.includes('Bestehende Sitzungen bleiben erhalten.'));

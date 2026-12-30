@@ -1002,18 +1002,16 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
   veröffentlichte Demo-Daten und echte Abrechnungen bleiben unangetastet.
 - Die Demo nutzt dieselben Editoren, Importe, Abrechnungsregeln und
   Berechnungen; neue Abrechnungen sind ausschließlich lokal und als Vorschau
-  verfügbar. Die zentralen Admin-Regeln bleiben wirksam. Unabhängig von
-  Freigaben sind direkter PDF-Download, Druck, Versand, Versandmarkierungen und
-  Importprotokoll-Download im Demo-Modus für alle Rollen gesperrt. Excel-/ZIP-
-  Datenexport aus den Einstellungen und die eigene E-Mail-Konfiguration sind
-  nur für den angemeldeten Administrator im Demo-Modus verfügbar (lokaler
-  Excel-/ZIP-Export auch im eigenen Test-Modus, keine echte E-Mail-Konfiguration
-  aus dem eigenen Testbestand), soweit die
-  zentralen Freigaben es erlauben. Der Export enthält ausschließlich lokale
-  Demodaten, keine persönlichen Abrechnungsdaten; E-Mail-Konfiguration erlaubt
-  bestätigte eigene Adresse und OAuth, keinen Abrechnungs- oder Testversand.
-  Gäste und normale angemeldete Demo-Nutzer bleiben dort gesperrt. Statische Importvorlagen
-  sind weiterhin abrufbar, da sie keine erfassten Nutzerdaten enthalten.
+  verfügbar. Für Gäste sind Druck, PDF-Download, Versand, Versandmarkierung
+  sowie die Einstellungen Datenexport und E-Mail-Konfiguration gesperrt.
+  Nach Anmeldung gelten auch in der Demo die gespeicherten Nutzerzugangsregeln.
+  Im eigenen isolierten Admin-Demo-/Testmodus sind alle App-Funktionen unabhängig
+  von den veröffentlichten Freigaben testbar. PDF- und Excel-/ZIP-Ausgaben
+  enthalten nur lokale Demo-/Testdaten; PDF-Ausgaben tragen das Demo-Wasserzeichen.
+  Abrechnungs- und Test-E-Mail-Versand werden in der Demo lokal simuliert,
+  klar als Test benannt und übertragen keine Abrechnung an reale Empfänger.
+  Die persönliche Daten- und Versand-API bleibt für Demo-Abrechnungen gesperrt.
+  Statische Importvorlagen sind weiterhin abrufbar.
   Die Demo berührt keine persönlichen Daten.
 - Unter Benutzerverwaltung steht zuletzt die eigenständige Kachel
   „Demodaten“ mit „Aktuellen Stand als Demo speichern“ im grünen gemeinsamen Administrator-Buttonstandard; 16 px Abstand zum Status darunter. Nur der isolierte
@@ -1127,3 +1125,10 @@ Der allgemeine Bereich und die App sind getrennte Berechtigungen. Der gesamte Be
 - Admin: Berechtigungsmatrix „Anzeigen / Nur Nutzer“ sowie Layout „Mobil / Desktop / Rest“ mit konsistenten, klar zugeordneten Spalten. Auf Desktop/Tablet kein Umbruch der Spaltentitel; auf Mobil keine Überlappungen oder horizontales Überlaufen. Siehe [Admin-Formularstandards](ADMIN-FORMULARSTANDARDS.md).
 - V8.446: Der komplette HTML-Text im Cookie-Dialog stammt ausschließlich aus „Admin → Rechtliches → Cookie-Hinweis“. Die ursprüngliche Budget-Statistik-Erläuterung wird einmalig als editierbarer Bestandteil alter Cookie- und Datenschutz-Texte übernommen. Keine zusätzliche hartcodierte Fassung nach Bearbeitung. Einwilligungs-/Ablehnungs- und Erfassungslogik unverändert. Rechtliche Prüfung bleibt erforderlich.
 - Eigennutzung hat fünf sachlich passende Inhaltsboxen. „Szenario – Was wäre wenn?“ gehört ausschließlich zu Fix & Flip; gemeinsamer Dokument-DOM bedeutet nicht doppelte fachliche Funktion. Keine Eigennutzung-Berechtigung, kein Szenario-Ergebnis im Eigennutzung-PDF, keine Überschreibung der Flip-Stresswerte bei Eigennutzung-Reset.
+
+- V8.447 (nach Freeze, separater Nutzerauftrag): In allen Rechtstext-Editoren entfällt die Aktion „Rechtstext-Entwurf in den Editor übernehmen“ einschließlich ihres Überschreibungs-Handlers. Bestehende veröffentlichte Texte bleiben erhalten. HTML wird direkt bearbeitet; die Vorschau ist nicht veröffentlicht. Ausschließlich der normale Speichervorgang („Global speichern“ produktiv, „Lokal speichern“ in der isolierten Testvorschau) übernimmt Änderungen.
+
+- V8.447: Unter „Nutzereinstellungen → Prüfen und Senden“ erhält „Einstellungen“ eine eigene Anzeigen-/Nur-Nutzer-Zeile. Die Zahnradaktion der gesamten Nebenkostenabrechnungs-App nutzt diese Regel; deaktiviert bzw. bei nicht angemeldeten Besuchern gesperrt bleibt das Zahnrad sichtbar und nicht bedienbar. Änderungen wirken sofort, ein geöffnetes Einstellungsfenster wird bei Sperrung geschlossen. Modul/App haben Vorrang, Review-/Sende-/Druck-/Download-Regeln bleiben unabhängig. Bereits gespeicherte Einstellungen bleiben erhalten; die API übernimmt und prüft die neue Regel.
+
+### Kalkulator-PDF-Zugriff
+Herunterladen und Teilen werden je Kalkulator separat unter Inhalte und Nutzerzugang gesteuert. Die bisherigen beiden globalen PDF-Regeln werden bei fehlender Einzelregel übernommen; explizite Einzelregeln haben Vorrang. Der allgemeine Kalkulatorzugang bleibt übergeordnet. Die Nebenkostenabrechnung behält ihre eigenständigen Regeln.

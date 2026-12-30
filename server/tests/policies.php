@@ -70,6 +70,24 @@ if($mode==='normal'){
 
  $s=nic_clean_settings(['version'=>1,'secret'=>'must disappear','access'=>['pdfDownload'=>false,'pdfShare'=>true]]);
  check(!isset($s['secret']),'unknown top-level settings retained');check($s['access']['calculators']===true,'missing defaults');check($s['access']['pdfDownload']===false,'false lost');
+ foreach(['budget','own','rent','flip','finance'] as $calculator){
+    check(nic_calculator_report_mode($s,'pdfDownload',$calculator)==='users','legacy PDF login rule migrated '.$calculator);
+    check(nic_calculator_report_mode($s,'pdfShare',$calculator)==='all','legacy share rule migrated '.$calculator);
+ }
+ $reports=nic_clean_settings(['version'=>1,'access'=>['calculators'=>true,'pdfDownload'=>false],'contentSections'=>[
+    'budget.pdf-download'=>['visible'=>true,'guestAllowed'=>true],
+    'own.pdf-download'=>['visible'=>false,'guestAllowed'=>false],
+    'rent.pdf-share'=>['visible'=>true,'guestAllowed'=>false]]]);
+ check(nic_calculator_report_mode($reports,'pdfDownload','budget')==='all','individual rule overrides legacy global PDF switch');
+ check(nic_calculator_report_mode($reports,'pdfDownload','own')==='hidden','hidden download protected');
+ check(nic_calculator_report_mode($reports,'pdfShare','own')==='all','independent share rule');
+ check(nic_calculator_report_mode($reports,'pdfShare','rent')==='users','share login rule');
+ check(nic_calculator_report_mode($reports,'pdfDownload',null)==='hidden','legacy caller cannot bypass narrower calculator rule');
+ $paid=nic_clean_settings(['version'=>1,'access'=>['paidFeatures'=>['budget.pdf-download'=>true,'settlement.settings'=>true,'settlement.share'=>false]]]);
+ check($paid['access']['paidFeatures']===['budget.pdf-download'=>true,'settlement.settings'=>true],'payment planning flags saved without false entries');
+ check(nic_calculator_report_mode($paid,'pdfDownload','budget')==='all'&&nic_settlement_access($paid,'settings',false),'payment metadata is not an active paywall');
+ $reports['access']['calculators']=false;check(nic_calculator_report_mode($reports,'pdfDownload','budget')==='users','calculator master login remains');
+
  foreach (['module','contacts','objects','units','billing','import','manual','reports','download','share'] as $key) check($s['access']['settlement'][$key]==='all','settlement default '.$key);
  $rules=nic_clean_settings(['version'=>1,'access'=>['settlement'=>['module'=>'users','share'=>'hidden']]]);
  check($rules['access']['settlement']['module']==='users','settlement module rule');check($rules['access']['settlement']['share']==='hidden','settlement share rule');
@@ -86,7 +104,7 @@ if($mode==='normal'){
  check(!nic_settlement_access($rules,'unitHeating',true),'unit heating hidden');
  check(!nic_settlement_access($rules,'objectMeters',true),'object meters hidden');
  check(nic_settlement_access($rules,'unitMeters',false),'unit meters enabled separately');
- $newRules=['app','properties','sending','statistics','step1','step2','step3','step4','step5','view','edit','print','markSent','objectWg','unitWg','objectFinancing','unitFinancing','subtenants','subtenantConditions'];
+ $newRules=['app','properties','sending','statistics','step1','step2','step3','step4','step5','view','edit','print','markSent','settings','objectWg','unitWg','objectFinancing','unitFinancing','subtenants','subtenantConditions'];
  foreach($newRules as $rule)foreach(['all','users','hidden'] as $mode){
     $matrix=nic_clean_settings(['version'=>1,'access'=>['settlement'=>[$rule=>$mode]]]);
     check($matrix['access']['settlement'][$rule]===$mode,'new rule saved '.$rule);
@@ -95,6 +113,13 @@ if($mode==='normal'){
  }
  $locked=nic_clean_settings(['version'=>1,'access'=>['settlement'=>['app'=>'hidden']]]);
  check(nic_settlement_access($locked,'module',false),'public content stays available');
+ check(nic_settlement_access(['access'=>['settlement'=>['sending'=>'hidden']]],'settings',true),'settings independent of sending');
+ check(nic_settlement_access(['access'=>['settlement'=>['settings'=>'hidden']]],'share',true),'disabling settings does not disable sending');
+ $oldPrefs=['values'=>['nic-settlement-letter-format-v1'=>'old','nic-settlement-default-cc-v1'=>'true']];
+ check(nic_settlement_changed_rules($oldPrefs,$oldPrefs)===[],'unchanged settings remain intact');
+ $newPrefs=$oldPrefs;$newPrefs['values']['nic-settlement-default-cc-v1']='false';
+ check(in_array('settings',nic_settlement_changed_rules($newPrefs,$oldPrefs),true),'direct settings mutation protected');
+
  foreach(array_diff($newRules,['app']) as $rule)check(!nic_settlement_access($locked,$rule,true),'app gate '.$rule);
  foreach([['properties','objectWg'],['units','unitFinancing'],['subtenants','subtenantConditions'],['step1','import'],['step2','manual'],['reports','view']] as [$parent,$child])
     check(!nic_settlement_access(['access'=>['settlement'=>[$parent=>'hidden',$child=>'all']]],$child,true),'parent rule '.$child);

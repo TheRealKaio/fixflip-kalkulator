@@ -10,6 +10,11 @@ const assert=require('node:assert/strict');
   if(!fs.existsSync(file))return route.fulfill({status:404,body:''});
   await route.fulfill({body:fs.readFileSync(file),contentType:({'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml'})[ext]||'application/octet-stream'});
  });
+ // Freeze the external reference-rate response for this navigation contract.
+ // Actual live rate integration and manual-override protection are exercised
+ // independently in verify_unified_navigation.cjs.
+ await page.route('https://api.statistiken.bundesbank.de/**',route=>route.fulfill({contentType:'text/csv',body:'2026-09;4,09',headers:{'Access-Control-Allow-Origin':'*'}}));
+ await page.addInitScript(()=>{try{localStorage.removeItem('ff_reference_interest_source');localStorage.removeItem('ff_reference_interest_updated');}catch(_){}});
  await page.route('**/backend-config.json',route=>route.fulfill({json:{enabled:true,apiUrl:'https://neustart-immocheck.de/api/index.php'}}));
  await page.route('https://neustart-immocheck.de/api/**',route=>route.fulfill({json:{user:null,csrf:'ui-test',settings:require('../assets/site-settings.json'),revision:1}}));
  const geometry=new Map();
@@ -19,6 +24,7 @@ const assert=require('node:assert/strict');
    const errors=[];const listener=e=>errors.push(e.message);page.on('pageerror',listener);
    const response=await page.goto('http://127.0.0.1:8766/'+slug+'/',{waitUntil:'domcontentloaded'});
    assert.equal(response.status(),200);await page.waitForTimeout(800);
+   if(slug!=='finanzierungsrechner')await page.waitForFunction(()=>localStorage.getItem('ff_reference_interest_source')==='Bundesbank');
    assert.doesNotMatch(await page.locator('meta[name="viewport"]').getAttribute("content"),/user-scalable\s*=\s*(?:no|0)|maximum-scale\s*=\s*1(?:\D|$)/i,"Native pinch zoom must remain available");
    // Verify the final CSS cascade, including any JavaScript-applied styling.
    const actionStyle=await page.locator('.bottom-actions').evaluate(bar=>{
@@ -43,6 +49,23 @@ const assert=require('node:assert/strict');
    assert.equal(actionStyle.pdf.bg,'rgb(15, 23, 42)','PDF share retains navy');
    assert.equal(actionStyle.download.bg,'rgb(15, 23, 42)','PDF download retains navy');
    assert(actionStyle.primary.width>0&&actionStyle.pdf.width>0&&actionStyle.download.width>0);
+   const calculator=({budget:'budget',eigennutzung:'own',vermietung:'rent','fix-flip':'flip',finanzierungsrechner:'finance'})[slug];
+   const permissions=await page.evaluate(calc=>{
+     const original=JSON.parse(JSON.stringify(NICSettings.current));
+     const changed=JSON.parse(JSON.stringify(original));
+     const visible=selector=>getComputedStyle(document.querySelector(selector)).display!=='none';
+     changed.contentSections[calc+'.pdf-download']={visible:false,guestAllowed:false};
+     changed.contentSections[calc+'.pdf-share']={visible:true,guestAllowed:false};
+     NICSettings.apply(changed,calc);
+     const first=[visible('.bottom-save'),visible('.bottom-pdf')];
+     changed.contentSections[calc+'.pdf-download']={visible:true,guestAllowed:true};
+     changed.contentSections[calc+'.pdf-share']={visible:false,guestAllowed:false};
+     NICSettings.apply(changed,calc);
+     const second=[visible('.bottom-save'),visible('.bottom-pdf')];
+     NICSettings.apply(original,calc);
+     return {first,second};
+   },calculator);
+   assert.deepEqual(permissions,{first:[false,true],second:[true,false]},'Independent report button visibility for '+slug);
    // The shared stylesheet must win over legacy CSS and JS-applied visuals.
    const expandControls=await page.evaluate(()=>{
     const selectors=['.plus-btn','.market-check-toggle','.own-finance-card details.advanced>summary','.flip-section-card details.advanced>summary'];
