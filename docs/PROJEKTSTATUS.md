@@ -142,15 +142,15 @@ Die Eigennutzungsrechnung verwendet gemeinsame Erwerbs-, Sanierungs- und Finanzi
 
 | Feld / Kennzahl | Erklärung | Formel / Rechenlogik |
 |---|---|---|
-| Marktwert nach Sanierung | Angenommener oder aus Vergleichen abgeleiteter Wert | Direkte recherchierte Eingabe mit Vorrang, sonst Durchschnitt unabhängiger Vergleichseingaben. Ohne valide Marktwertannahme keine Kaufpreisgrenze; keine Ableitung aus dem Kaufpreis. |
+| Marktwert nach Sanierung | Angenommener oder aus Vergleichen abgeleiteter Wert | Gültige Vergleichseingaben haben Vorrang. Ohne Vergleiche wird der kalkulatorisch erforderliche Marktwert bei jeder Aktualisierung als Anfangsinvestition / 0,90 (10 % Wertpuffer) gesetzt. |
 | Vergleich 1–3: Preis und Wohnfläche | Manuelle Vergleichsobjekte | Vergleichspreis je m² = Vergleichspreis / Vergleichsfläche; nur Paare mit Preis > 0 und Fläche > 0 zählen. |
 | Geschätzter Marktwert heute | Hochrechnung aus Vergleichsobjekten | Arithmetischer Mittelwert der gültigen Vergleichspreise je m² \(\times\) Wohnfläche des Zielobjekts. |
 | Orientierungsspanne | Unsicherheitsband um den geschätzten Marktwert | 1 Vergleich: ±10 %; 2 Vergleiche: ±7,5 %; 3 Vergleiche: ±5 %. |
 | Abweichung Kaufpreis | Differenz zum geschätzten heutigen Marktwert | Euro = Kaufpreis − Marktwert; Prozent = Euro-Differenz / Marktwert. Unter −5 %: unter Vergleichsniveau; bis +5 %: im Bereich der eingegebenen Vergleichsangebote; bis +10 %: leicht erhöht; über +10 %: deutlich erhöht. |
-| Energieeffizienzklasse | Kann die rechnerische Kaufpreisgrenze beeinflussen | Energieabschlag: Marktwert \(\times Klassenabschlag\). A+ bis D: 0 %; E: 3 %; F: 5,5 %; G: 8,5 %; H: 12,5 %. Energiebedarf in kWh/(m²·a) ist ein Informationswert und wirkt nicht direkt auf die Kostenrechnung. |
+| Energieeffizienzklasse | Kann den maximal vertretbaren Kaufpreis beeinflussen | Energieabschlag: Marktwert \(\times Klassenabschlag\). A+ bis D: 0 %; E: 3 %; F: 5,5 %; G: 8,5 %; H: 12,5 %. Energiebedarf in kWh/(m²·a) ist ein Informationswert und wirkt nicht direkt auf die Kostenrechnung. |
 | Anrechenbare energetische Sanierung | Verhindert einen doppelten Abzug energetischer Gewerke | Summe Dach, Fassade, Wärmeerzeuger, Heizung und Fenster \(\times (1 + Puffer\% / 100)\). |
 | Verbleibender Energieabschlag | Nur noch nicht durch energetische Gewerke abgedeckter Anteil | \(\max(0,\ Bruttoenergieabschlag - anrechenbare\ energetische\ Sanierung)\). |
-| Rechnerische Kaufpreisgrenze | Bedingte Grenze aus unabhängig recherchiertem Marktwert, Sanierung, Erwerbskosten und Energierisiko. Ohne Marktwert keine Angabe; keine Budget- oder Verkehrswertermittlung. | \(\max(0,\ (Marktwert - Sanierung\ inkl.\ Puffer - verbleibender\ Energieabschlag) / (1 + Erwerbsnebenkostenquote))\). |
+| Maximal vertretbarer Kaufpreis | Kaufpreisgrenze nach Marktwert, Sanierung, Erwerbskosten und Energierisiko; bisherige Logik bis zur abgestimmten Lösung. | \(\max(0,\ (Marktwert - Sanierung\ inkl.\ Puffer - verbleibender\ Energieabschlag) / (1 + Erwerbsnebenkostenquote))\). |
 | Differenz zum Marktwert nach Sanierung | Rechnerischer Wertpuffer bei einem späteren Verkauf | Marktwert − Kaufpreis − Kaufnebenkosten − Sanierung inkl. Puffer − Verkaufsmakler − weitere Verkaufskosten. Zinsen und laufende Kosten sind in dieser Kennzahl nicht abgezogen. |
 | Monatliche Kreditrate | Anfangszins plus Anfangstilgung | Darlehen \(\times (Zins\% + Tilgung\%) / 1.200\). |
 | Monatliche Gesamtbelastung | Kreditrate plus eingegebene laufende Kosten | Monatszins + Monatstilgung + laufende Kosten pro Monat. |
@@ -305,3 +305,7 @@ Der neue Cleaner entfernt leere Regeln, vollständig wiederholte Angaben und üb
 ### Aktualisierung der Finanzierungseinbindung
 
 Auf Wunsch ist die gesonderte JavaScript-Ausgabedatei `calculator-finance.js` zurückgenommen. Die Finanzierungsfunktion liegt wieder im gemeinsamen Rechnercontroller mit zentraler Registrierung und Navigation. Der zusätzliche globale Einstiegspunkt entfällt. Die Finanzierungsformeln und der bisherige isolierte Formularcontainer bleiben bestehen. Eine weitere Zusammenführung historischer Speicher- und PDF-Implementierungen ist damit noch nicht abgeschlossen.
+
+### Offene Aufgabe: Eigenheim – Marktwert und maximal vertretbarer Kaufpreis
+
+[Issue #252](https://github.com/TheRealKaio/fixflip-kalkulator/issues/252). Die bestehende Berichtsfunktion bleibt auf ausdrücklichen Wunsch erhalten. Ohne gültige Vergleiche leitet V8.321 den Marktwert aus Kaufpreis, Nebenkosten und Modernisierung / 0,90 ab; wird die daraus berechnete Kaufpreisgrenze wieder als Kaufpreis eingegeben, ändert sich deshalb erneut der Marktwert und die Grenze. Die unabhängige Marktwertbasis, mögliche Bewertungs-/Marktdaten-APIs und eine mathematisch stabile Herleitung sind vor einer Änderung zu prüfen und abzustimmen. Dieser Punkt ist ungelöst; keine Marktwert- oder Kaufpreisempfehlung ableitbar.

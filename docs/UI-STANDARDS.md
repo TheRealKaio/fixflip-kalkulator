@@ -411,7 +411,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   ausbalanciert und bleiben bei höchstens vier Boxen pro Desktop-Zeile: Fix & Flip
   zeigt acht Standard-KPIs als 4 + 4; mit aktiver Marktdifferenz als 3 + 3 + 3.
   Eigenheim zeigt nur seine acht Kauf- und Monatskosten-KPIs als 4 + 4; die
-  projektbezogenen KPIs „Dein Geld im Projekt“ und „Rechnerische Kaufpreisgrenze“
+  projektbezogenen KPIs „Dein Geld im Projekt“ und „Maximal vertretbarer Kaufpreis“
   bleiben dort ausgeblendet. Der Eigenheim-Budgetübertragungsbereich erscheint
   nicht im Fix-&-Flip-Modus. Sechs Budget-Kacheln stehen als 3 + 3;
   sieben Vermietungsergebnisse als 4 + 3. Bei neun Boxen gilt 3 + 3 + 3.
@@ -541,7 +541,7 @@ Weiterführende Architektur- und PDF-Beschreibung: [SHARED_LAYOUT.md](SHARED_LAY
   konkrete Immobilie. Der Einführungstext ist auf der direkten Route im HTML
   vorhanden und bei internen Wechseln nur im Modus Eigennutzung sichtbar.
 
-- Die Eigennutzung verwendet im Kaufpreis-Check ausschließlich einen unabhängig recherchierten Wert nach Sanierung oder den Durchschnitt gültiger Vergleichspreise pro m², hochgerechnet auf die Objektfläche. Eine manuelle Eingabe bleibt beim Ändern von Kaufpreis, Nebenkosten, Sanierung und nach Neuladen erhalten; durch Löschen der Eingabe greifen die Vergleichswerte wieder. Ohne eine unabhängige Annahme wird keine Kaufpreisgrenze ausgewiesen. Die rechnerische Kaufpreisgrenze ist ausdrücklich keine Marktpreis-, Budget- oder Finanzierungsempfehlung. Die monatliche Belastung und Budgetprüfung bleiben separat. Die Ergebnis- und Berichtswerte unterscheiden eingegebenes Eigenkapital vom tatsächlichen Bedarf laut Finanzierungsquote und weisen Abweichungen aus.
+- Die bisherige Logik der Eigennutzung für Marktwert und maximal vertretbaren Kaufpreis bleibt bis zur abgestimmten Lösung unverändert ([Issue #252](https://github.com/TheRealKaio/fixflip-kalkulator/issues/252)). Die Ergebnis- und Berichtswerte unterscheiden eingegebenes Eigenkapital vom tatsächlichen Bedarf laut Finanzierungsquote und weisen Abweichungen aus.
 
 ## Finanzierung: Prozent-Schieberegler und automatisches Eigenkapital (Development)
 
@@ -1150,5 +1150,5 @@ Herunterladen und Teilen werden je Kalkulator separat unter Inhalte und Nutzerzu
 
 ## Rechnerberichte – Entscheidungsnutzen (V8.449)
 
-- Berichte bleiben transparente Modellanalysen, keine automatisierte Marktwertermittlung oder individuelle Kaufempfehlung. Fix & Flip bewertet erst bei vollständiger Basis und eigener Verkaufspreisannahme; Eigennutzung trennt Marktannahme, Erwerbsgrenze und Finanzierung. Vermietung führt Einnahmen, Kosten, Schuldendienst und Cashflow monatlich und jährlich nachweisbar zusammen. Budget zeigt nachvollziehbare Belastungsbeispiele, Finanzierung vergleicht Sondertilgungen. Rechnerannahmen werden dabei nicht verändert.
+- Berichte bleiben transparente Modellanalysen, keine automatisierte Marktwertermittlung oder individuelle Kaufempfehlung. Fix & Flip bewertet erst bei vollständiger Basis und eigener Verkaufspreisannahme; Eigennutzung behält die bisherige Marktwert- und Kaufpreisgrenzenlogik; die Finanzierung weist den tatsächlichen Kapitalbedarf aus. Vermietung führt Einnahmen, Kosten, Schuldendienst und Cashflow monatlich und jährlich nachweisbar zusammen. Budget zeigt nachvollziehbare Belastungsbeispiele, Finanzierung vergleicht Sondertilgungen. Rechnerannahmen werden dabei nicht verändert.
 - Alle fünf Berichte erhalten eine lokal erzeugte, je Export eindeutige Referenz in der Fußzeile (keine Konto-, Objekt-, Zahlungs- oder Datenbank-ID, keine zusätzliche Speicherung). Deutsche Fachbegriffe werden mit Umlauten geschrieben. PDF-Dateinamen und Preis-/Nutzerfreigaben bleiben unverändert.

@@ -1639,7 +1639,7 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
           <div class="input-wrap"><input id="sale" inputmode="decimal"><span class="unit">€</span></div>
           <div class="hint field-hint-below" id="saleHint">editierbar</div>
           <div class="equity-capital-note show" id="ownMarketValueNote">
-            <strong>Hinweis:</strong> Trage deinen recherchierten Marktwert nach Sanierung ein oder nutze vergleichbare Angebote im erwarteten sanierten Zustand. Der Rechner bildet aus deren Preisen je m² einen Durchschnitt und rechnet ihn auf deine Wohnfläche hoch. Ein manuell eingetragener Wert hat Vorrang; lösche ihn, um wieder die Vergleichswerte zu verwenden. Ohne Marktwert gibt es keine rechnerische Kaufpreisgrenze.
+            <strong>Hinweis:</strong> Der kalkulatorisch erforderliche Marktwert basiert auf Kaufpreis, Kaufnebenkosten und Modernisierung mit 10 % Wertpuffer. Sobald gültige Vergleichswerte aus Vergleich 1 bis 3 vorliegen, wird dieses Feld mit dem daraus ermittelten Durchschnittswert überschrieben. Der Wert bleibt editierbar. Ohne Vergleichswerte ist dies ein kalkulatorischer Platzhalter, kein unabhängig ermittelter Marktwert.
           </div>
         </div>
 
@@ -3148,7 +3148,7 @@ function updateDealTypeUI(){
   if($("monthsLabel")) $("monthsLabel").textContent = own ? "Laufzeit Finanzierung" : "Sanierungsdauer";
 
   const maxName = $("kpiMaxBuy") ? $("kpiMaxBuy").querySelector(".name") : null;
-  if(maxName) maxName.textContent = own ? "Rechnerische Kaufpreisgrenze" : "Maximal sinnvoller Kaufpreis";
+  if(maxName) maxName.textContent = own ? "Maximal vertretbarer Kaufpreis" : "Maximal sinnvoller Kaufpreis";
 }
 
 function setDealType(type, preserveCurrentFlip=true){
@@ -3275,8 +3275,8 @@ roi:{
  know:"Ein hoher ROI kann auch durch viel Fremdfinanzierung entstehen. Deshalb ROI nie allein betrachten – immer zusammen mit Gewinn, Marge und Risiko."
 },
 maxbuy:{
- title:"Wie entsteht die rechnerische Kaufpreisgrenze bei Eigennutzung?",
- body:"Ausgangspunkt ist dein unabhängig recherchierter Marktwert nach Sanierung. Die Grenze ist keine Verkehrswertermittlung oder Budgetempfehlung. Ohne Marktwert wird keine Grenze berechnet. Davon werden zuerst die gesamten Sanierungskosten inklusive Puffer abgezogen. Danach werden die Kaufnebenkosten berücksichtigt. Zusätzlich kann – abhängig von der Energieeffizienzklasse – ein Energieabschlag hinzukommen.",
+ title:"Wie entsteht der maximal vertretbare Kaufpreis bei Eigennutzung?",
+ body:"Ausgangspunkt ist der von dir eingegebene Marktwert nach Sanierung. Davon werden zuerst die gesamten Sanierungskosten inklusive Puffer abgezogen. Danach werden die Kaufnebenkosten berücksichtigt. Zusätzlich kann – abhängig von der Energieeffizienzklasse – ein Energieabschlag hinzukommen.",
  plain:"Wichtig: Energetische Maßnahmen werden nicht doppelt abgezogen. Wenn du z. B. Kosten für Dach, Fassade, Heizung, Wärmeerzeuger oder Fenster bereits in der Sanierung erfasst hast, werden diese auf den Energieabschlag angerechnet. Nur ein danach noch verbleibender Energieabschlag reduziert den sinnvollen Kaufpreis zusätzlich.",
  know:"Beispiel: Marktwert nach Sanierung 500.000 EUR, Sanierung 80.000 EUR. Ergibt die Energieklasse rechnerisch 40.000 EUR Abschlag, du hast davon aber bereits 30.000 EUR energetische Maßnahmen in der Sanierung erfasst, bleiben nur 10.000 EUR zusätzlicher Energieabschlag. Die Kaufnebenkosten werden anschließend kaufpreisabhängig berücksichtigt."
 },
@@ -3404,30 +3404,24 @@ function applyEnergyDemandOrientation(force=false){
 
 let comp1ManualOverride = false;
 const COMP1_OVERRIDE_KEY = "ff_comp1_manual_override";
-const OWN_MARKET_MANUAL_KEY = "ff_own_market_value_manual_v1";
 const PROPERTY_TYPE_SET_KEY = "ff_market_property_type_user_set";
 
-function independentOwnUseMarketValue(){
-  const manual=Math.max(0,Number(localStorage.getItem(OWN_MARKET_MANUAL_KEY))||0);
-  if(manual>0)return {value:manual,source:"manual"};
-  const subjectArea=Math.max(0,val("area"));
-  const sqmValues=[1,2,3].map(i=>{
-    const price=Math.max(0,val("comp"+i+"Price"));
-    const area=Math.max(0,val("comp"+i+"Area"));
-    return price>0&&area>0?price/area:0;
-  }).filter(v=>v>0);
-  if(subjectArea<=0||!sqmValues.length)return {value:0,source:"missing"};
-  return {value:Math.round(sqmValues.reduce((sum,v)=>sum+v,0)/sqmValues.length*subjectArea),source:"comparables"};
-}
-
 function updateOwnUseMarketValueFromComparables(){
-  if(currentDealType()!=="own"||!$("sale"))return false;
-  const market=independentOwnUseMarketValue();
-  if(document.activeElement!==$("sale"))$("sale").value=market.value>0?String(market.value):"";
-  if($("saleHint"))$("saleHint").textContent=market.source==="manual"
-    ?"Dein recherchierter Marktwert"
-    :market.source==="comparables"?"Kalkulatorischer Wert (Vergleichseingaben)":"Bitte recherchierten Marktwert eingeben";
-  return market.source==="comparables";
+  if(currentDealType()!=="own" || !$("sale")) return false;
+
+  const subjectArea = Math.max(0, val("area"));
+  const sqmValues = [1,2,3].map(i=>{
+    const price = Math.max(0, val("comp"+i+"Price"));
+    const area = Math.max(0, val("comp"+i+"Area"));
+    return price > 0 && area > 0 ? price/area : 0;
+  }).filter(v=>v>0);
+
+  if(subjectArea <= 0 || sqmValues.length === 0) return false;
+
+  const averageSqm = sqmValues.reduce((sum,v)=>sum+v,0) / sqmValues.length;
+  const comparisonValue = averageSqm * subjectArea;
+  $("sale").value = String(Math.round(comparisonValue));
+  return true;
 }
 
 function updateMarketValueAfterRenoFromComparisonOne(){
@@ -3490,10 +3484,19 @@ function getCurrentMarketValuation(){
 }
 
 function updateOwnUseSaleDefault(){
-  // No asking-price based fallback: both manual research and comparable
-  // inputs are independent of the asking price. Legacy auto-filled values
-  // cannot be treated as researched market values.
-  return updateOwnUseMarketValueFromComparables();
+  if(currentDealType()!=="own" || !$("sale")) return;
+
+  // Vergleichswerte haben Vorrang.
+  if(updateOwnUseMarketValueFromComparables()) return;
+
+  // Wenn keine Vergleichswerte vorliegen und das Feld leer ist,
+  // den kalkulatorisch erforderlichen Marktwert als editierbare Vorbelegung setzen.
+  if(String($("sale").value || "").trim()===""){
+    const m = model({sale:0});
+    const ownUseValueBuffer = 0.10;
+    const requiredMarketValue = m.initialOwnUseCosts / (1 - ownUseValueBuffer);
+    $("sale").value = requiredMarketValue > 0 ? String(Math.round(requiredMarketValue)) : "";
+  }
 }
 
 function renderCurrentMarketValuation(){
@@ -3695,8 +3698,7 @@ function calculateFlipTargetSale(){
 
 function model(overrides={}){
   const p = overrides.purchase ?? val("purchase");
-  const ownMarket = currentDealType()==="own" ? independentOwnUseMarketValue() : {value:0,source:"missing"};
-  const ownUseSale = ownMarket.value;
+  const ownUseSale = Math.max(0, val("sale"));
   const enteredFlipSale = $("flipSaleTarget") ? Math.max(0, val("flipSaleTarget")) : 0;
   const effectiveSale = currentDealType()==="flip"
     ? (enteredFlipSale > 0 ? enteredFlipSale : calculateFlipTargetSale())
@@ -3787,8 +3789,6 @@ function model(overrides={}){
     financingRatioActual:isFlipFinancing ? financePlan.financingRatioActual : (p>0 ? debt/p : 0),
     profit,personalTaxRate,taxOnProfit,profitAfterTax,initialOwnUseCosts,equity,roi,margin,breakEven,safety,maxBuy,
     saleForTargetProfit,saleForTargetMargin,goalSale,
-    ownUseHasMarketValue:s>0 && ownMarket.source!=="missing",
-    ownUseMarketSource:ownMarket.source,
     ownUseEnergyClass:ownUse.energyClass,
     ownUseEnergyPct:ownUse.classPct,
     ownUseGrossEnergyDiscount:ownUse.grossEnergyDiscount,
@@ -3926,7 +3926,6 @@ function render(){
     return;
   }
   syncRenoTotal();
-  if(currentDealType()==="own")updateOwnUseSaleDefault();
 
   if(currentDealType()==="flip" && $("flipSaleTarget")){
     updateFlipSalePlaceholder();
@@ -3983,9 +3982,9 @@ function render(){
       : (m.fullFinanceMode ? "vollständig fremdfinanziert" : eur(m.equity)+" Eigenkapital eingesetzt");
   }
 
-  $("maxBuy").textContent=(currentDealType()==="own"?m.ownUseHasMarketValue:flipReady)?eur(m.maxBuy):"–";
+  $("maxBuy").textContent=flipReady?eur(m.maxBuy):"–";
   if(currentDealType()==="own"){
-    $("maxBuyNote").textContent=m.ownUseHasMarketValue?"Auf Basis deines Marktwerts, keine Budget- oder Marktpreisempfehlung":"Marktwert eingeben oder Vergleichsangebote erfassen";
+    $("maxBuyNote").textContent="Marktwert abzgl. Kaufnebenkosten, Sanierung & Energierisiko";
   } else {
     const maxBuyTolerance=1;
     const maxBuyPosition=m.p < m.maxBuy-maxBuyTolerance
@@ -4007,17 +4006,21 @@ function render(){
   if($("ownKpiMonthlyTotal")) $("ownKpiMonthlyTotal").textContent = eur(m.monthlyPayment + m.monthlyRepayment + val("holding"));
   renderOwnHouseholdBudget(m);
 
+  if(currentDealType()==="own"){
+    updateOwnUseSaleDefault();
+  }
+
   renderCurrentMarketValuation();
 
   if($("marketDiff")){
-    $("marketDiff").textContent = currentDealType()==="own"&&(!m.ownUseHasMarketValue||!(m.p>0))?"–":eur(m.ownUseMarketDiff);
+    $("marketDiff").textContent = currentDealType()==="own"&&!(m.p>0)?"–":eur(m.ownUseMarketDiff);
   }
   if($("kpiMarketDiff")){
     $("kpiMarketDiff").classList.toggle("positive", m.p>0&&m.ownUseMarketDiff > 0);
     $("kpiMarketDiff").classList.toggle("negative", m.p>0&&m.ownUseMarketDiff < 0);
   }
   if($("marketDiffNote")){
-    $("marketDiffNote").textContent = currentDealType()==="own"&&!(m.p>0)?"Kaufpreis fehlt":currentDealType()==="own"&&!m.ownUseHasMarketValue?"Marktwert fehlt":m.ownUseMarketDiff >= 0
+    $("marketDiffNote").textContent = currentDealType()==="own"&&!(m.p>0)?"Kaufpreis fehlt":m.ownUseMarketDiff >= 0
       ? "Positiver Wertpuffer nach Kauf, Nebenkosten, Sanierung und Verkaufsmakler"
       : "Kauf, Nebenkosten, Sanierung und Verkaufsmakler liegen über dem angenommenen Marktwert";
   }
@@ -4194,12 +4197,6 @@ document.querySelectorAll('input:not(.trade-amount):not([name="dealType"]):not(#
   }
   if(el.id==="energyClass") applyEnergyDemandOrientation(true);
 
-  if(el.id==="sale" && currentDealType()==="own"){
-    const value=Math.max(0,val("sale"));
-    if(value>0)localStorage.setItem(OWN_MARKET_MANUAL_KEY,String(value));
-    else localStorage.removeItem(OWN_MARKET_MANUAL_KEY);
-  }
-
   if(el.id==="area" && comp1ManualOverride){
     updateMarketValueAfterRenoFromComparisonOne();
   }
@@ -4234,8 +4231,6 @@ document.querySelectorAll('input:not(.trade-amount):not([name="dealType"]):not(#
   if(el.id==="area") syncAutoTrades();
   render();
 }));
-
-if($("sale"))$("sale").addEventListener("blur",()=>{if(currentDealType()==="own")render();});
 
 if($("marketCheckToggle") && $("ownMarketCheckSection")){
   $("marketCheckToggle").addEventListener("click",()=>{
@@ -4944,12 +4939,17 @@ function buildPdf(){
   const makeRecommendation = () => {
     if(isOwnUse){
       const fundingHint=Math.abs(m.ownEquityInput-m.equity)>1?" Dein eingegebenes Eigenkapital weicht vom Bedarf laut Finanzierungsquote ab. Prüfe die Finanzierung.":"";
-      if(!m.ownUseHasMarketValue)return ("Ohne recherchierten Marktwert oder gültige Vergleichsangebote lässt sich keine rechnerische Kaufpreisgrenze ableiten. Die Kosten- und Finanzierungsberechnung bleibt davon unabhängig."+fundingHint).slice(0,500);
-      const gap=m.maxBuy-m.p;
-      const comparison=!(m.p>0)?"Der konkrete Kaufpreis fehlt noch; ein Preisvergleich ist daher nicht möglich.":Math.abs(gap)<1
-        ?"Der eingegebene Kaufpreis liegt an der rechnerischen Kaufpreisgrenze."
-        :"Der eingegebene Kaufpreis liegt "+pdfMoney(Math.abs(gap))+(gap>0?" unter":" über")+" der rechnerischen Kaufpreisgrenze.";
-      return ("Auf Basis deines Marktwerts, der Sanierung, der Erwerbsnebenkosten und des pauschalen Energieabschlags ergibt sich eine Grenze von "+pdfMoney(m.maxBuy)+". "+comparison+" Sie ist keine Marktpreis- oder Budgetempfehlung. Prüfe Marktwert und Finanzierung unabhängig."+fundingHint).slice(0,500);
+      const diff = m.ownUseMarketDiff;
+      const priceGap = m.maxBuy - m.p;
+      const topHint = topTradeNames.length ? " Größte Kostentreiber: " + topTradeNames.join(" und ") + "." : "";
+      const marketHint=getCurrentMarketValuation().count>0?" Vergleichswerte sind deine Eingaben, keine unabhängige Bewertung.":" Der Marktwert ist ohne Vergleiche ein kalkulatorischer Platzhalter, keine unabhängige Bewertung.";
+      if(diff >= 25000 && priceGap >= 0){
+        return ("Die Kalkulation wirkt solide. Der Kaufpreis liegt innerhalb des rechnerisch vertretbaren Rahmens und es verbleibt gegenüber dem Marktwert (von dir angenommener Verkaufspreis) ein rechnerischer Wertpuffer von " + pdfMoney(diff) + ". Sichere vor dem Kauf Sanierungsbudget und Finanzierung verbindlich ab." + marketHint + fundingHint + topHint).slice(0,500);
+      }
+      if(diff >= 0){
+        return ("Die Eigennutzung erscheint grundsätzlich plausibel. Der rechnerische Puffer zum Marktwert (von dir angenommener Verkaufspreis) ist mit " + pdfMoney(diff) + " jedoch begrenzt. Prüfe Sanierungskosten, Energiezustand und Kaufpreis besonders sorgfältig." + marketHint + fundingHint + topHint).slice(0,500);
+      }
+      return ("Die Kalkulation wirkt kritisch. Kaufpreis, Kaufnebenkosten, Sanierung und Verkaufsmakler liegen voraussichtlich um " + pdfMoney(Math.abs(diff)) + " über dem Marktwert (von dir angenommener Verkaufspreis) nach Sanierung. Sinnvoll wären ein Preisnachlass, geringere Sanierungskosten oder eine Überprüfung deiner Annahmen." + marketHint + fundingHint + topHint).slice(0,500);
     }
     // Identical data sufficiency, goal and scenario assessment as the calculator.
     // In particular, an auto-derived sale target must never be sold as a market
@@ -5313,11 +5313,11 @@ function buildPdf(){
 
   if(isOwnUse){
     const purchaseAncillaryOverview = m.tax + m.notary + m.buyBroker;
-    const purchasePriceTone = !m.ownUseHasMarketValue||!(m.p>0)?"neutral":m.maxBuy >= m.p ? "priceGood" : "priceBad";
+    const purchasePriceTone = !(m.p>0)?"neutral":m.maxBuy >= m.p ? "priceGood" : "priceBad";
     drawOwnUseOverview([
-      {title:"Kaufpreis", value:m.p>0?pdfMoney(m.p):"–", note:!(m.p>0)?"Kaufpreis fehlt":!m.ownUseHasMarketValue?"Marktwert fehlt":Math.abs(m.maxBuy-m.p)<1?"an der rechnerischen Grenze":m.maxBuy >= m.p ? "unter der rechnerischen Grenze" : "über der rechnerischen Grenze", tone:purchasePriceTone},
+      {title:"Kaufpreis", value:m.p>0?pdfMoney(m.p):"–", note:!(m.p>0)?"Kaufpreis fehlt":m.maxBuy >= m.p ? "unter maximal vertretbarem Kaufpreis" : "über maximal vertretbarem Kaufpreis", tone:purchasePriceTone},
       {title:"Kaufnebenkosten gesamt", value:pdfMoney(purchaseAncillaryOverview), note:"Grunderwerbsteuer, Notar und Makler", tone:"neutral"},
-      {title:"Rechnerische Kaufpreisgrenze", value:m.ownUseHasMarketValue?pdfMoney(m.maxBuy):"–", note:m.ownUseHasMarketValue?"auf Basis deines Marktwerts":"Marktwert fehlt", tone:"neutral"},
+      {title:"Maximal vertretbarer Kaufpreis", value:pdfMoney(m.maxBuy), note:"auf Basis deiner Annahmen", tone:"neutral"},
       {title:"Modernisierung", value:pdfMoney(m.reno), note:"geplanter Sanierungsbedarf", tone:"neutral"},
       {title:"Eigenkapitalbedarf", value:pdfMoney(m.equity), note:Math.abs(m.ownEquityInput-m.equity)>1?"Eingegeben: "+pdfMoney(m.ownEquityInput):"laut Finanzierungsquote", tone:"neutral"},
       {title:"Kreditsumme", value:pdfMoney(m.debt), note:"laut Finanzierungsquote", tone:"neutral"},
@@ -5364,10 +5364,9 @@ function buildPdf(){
   doc.text(marketValueLabel, left, y);
   const marketValueLabelWidth = doc.getTextWidth(marketValueLabel);
   doc.setFontSize(7.2);
-  const hasMarketAssumption=isOwnUse?m.ownUseHasMarketValue:!!flipAssessment?.ownSaleEstimate;
-  doc.text(isOwnUse?(hasMarketAssumption?(m.ownUseMarketSource==="comparables"?" (Vergleichseingaben)":" (Deine Annahme)"):" (nicht eingegeben)"):(hasMarketAssumption?" (Deine Annahme)":" (eigene Annahme fehlt)"), left + marketValueLabelWidth, y);
+  doc.text(isOwnUse||flipAssessment?.ownSaleEstimate ? " (Deine Annahme)" : " (eigene Annahme fehlt)", left + marketValueLabelWidth, y);
   doc.setFontSize(9.2);
-  doc.text(pdfSafeText(hasMarketAssumption?pdfMoney(m.s):"–"), right, y, {align:"right"});
+  doc.text(pdfSafeText(isOwnUse||flipAssessment?.ownSaleEstimate?pdfMoney(m.s):"-"), right, y, {align:"right"});
   y += 5.1;
   compactLine("Bundesland", stateEl.value);
 
@@ -5454,14 +5453,14 @@ function buildPdf(){
     doc.setFont("helvetica","bold");
     doc.setFontSize(9);
     doc.setTextColor(23,32,51);
-    doc.text("Herleitung der rechnerischen Kaufpreisgrenze", left, y);
+    doc.text("Herleitung des sinnvollen Kaufpreises", left, y);
     y += 6;
 
-    line("Marktwert nach Sanierung", m.ownUseHasMarketValue?pdfMoney(m.s):"–", true);
+    line("Marktwert nach Sanierung", pdfMoney(m.s), true);
     line("- Modernisierung", pdfMoney(m.reno));
-    line("- Verbleibender Energieabschlag", m.ownUseHasMarketValue?pdfMoney(m.ownUseResidualEnergyDiscount):"–");
-    line("- Kaufnebenkosten auf Kaufpreisgrenze", m.ownUseHasMarketValue?pdfMoney(m.ownUseAcquisitionCostsAtMaxBuy):"–");
-    greenHighlightedLine("= Rechnerische Kaufpreisgrenze", m.ownUseHasMarketValue?pdfMoney(m.maxBuy):"Marktwert fehlt", true);
+    line("- Verbleibender Energieabschlag", pdfMoney(m.ownUseResidualEnergyDiscount));
+    line("- Kaufnebenkosten auf sinnvollen Kaufpreis", pdfMoney(m.ownUseAcquisitionCostsAtMaxBuy));
+    greenHighlightedLine("= Maximal vertretbarer Kaufpreis", pdfMoney(m.maxBuy), true);
 
     ensureSpace(36);
     y += 2;
@@ -5471,11 +5470,11 @@ function buildPdf(){
     y += 6;
 
     line("Energieklasse", m.ownUseEnergyClass || "-");
-    line("Pauschaler Abschlag laut Energieklasse", pdfPercent(m.ownUseEnergyPct*100));
-    line("Energieabschlag vor Anrechnung", m.ownUseHasMarketValue?pdfMoney(m.ownUseGrossEnergyDiscount):"–");
+    line("Abschlag laut Energieklasse", pdfPercent(m.ownUseEnergyPct*100));
+    line("Energieabschlag vor Anrechnung", pdfMoney(m.ownUseGrossEnergyDiscount));
     line("Bereits erfasste energetische Sanierung", pdfMoney(m.ownUseEnergyReno));
-    line("Davon auf Energieabschlag angerechnet", m.ownUseHasMarketValue?pdfMoney(Math.min(m.ownUseGrossEnergyDiscount,m.ownUseEnergyReno)):"–");
-    line("Verbleibender Energieabschlag", m.ownUseHasMarketValue?pdfMoney(m.ownUseResidualEnergyDiscount):"–", true);
+    line("Davon auf Energieabschlag angerechnet", pdfMoney(Math.min(m.ownUseGrossEnergyDiscount,m.ownUseEnergyReno)));
+    line("Verbleibender Energieabschlag", pdfMoney(m.ownUseResidualEnergyDiscount), true);
   } else {
     line("Kaufpreisgrenze für Ziel-Gewinn", flipDecisionMoney(Math.floor(m.maxBuy)), true);
     line("Nullpunkt Verkauf", flipDecisionMoney(Math.ceil(m.breakEven)));
@@ -6018,7 +6017,6 @@ function resetDealCalculatorToDefaults(){
   ].forEach(key=>localStorage.removeItem(key));
 
   if(mode==="own"){
-    localStorage.removeItem(OWN_MARKET_MANUAL_KEY);
     localStorage.removeItem("ff_own_months");
     localStorage.removeItem("ff_own_equity_input");
     localStorage.removeItem("ff_own_budget_income");
@@ -7314,6 +7312,151 @@ if ("serviceWorker" in navigator) {
 
 
 
+
+
+<script>
+// V8.321 Marktwert nach Sanierung immer aus der aktuellen Formel aktualisieren
+(function(){
+  function recalcOwnMarketValueAfterReno(){
+    if(currentDealType()!=="own" || !$("sale")) return false;
+
+    // Gueltige Vergleichswerte 1-3 haben wie bisher Vorrang.
+    if(updateOwnUseMarketValueFromComparables()){
+      return true;
+    }
+
+    // Ohne Vergleichswerte immer den aktuellen kalkulatorischen Marktwert setzen:
+    // Kaufpreis + Kaufnebenkosten + Modernisierung, anschließend 10 % Wertpuffer.
+    const purchase=Math.max(0,val("purchase"));
+    const renoBase=Math.max(0,calculatedRenoBase());
+    const renoWithBuffer=renoBase*(1+pct("buffer"));
+    const acquisitionCosts=
+      purchase*(states[stateEl.value]/100)
+      + purchase*pct("notary")
+      + purchase*pct("buyBroker");
+    const initialOwnUseCosts=purchase+acquisitionCosts+renoWithBuffer;
+    const ownUseValueBuffer=0.10;
+    const requiredMarketValue=initialOwnUseCosts/(1-ownUseValueBuffer);
+    $("sale").value=requiredMarketValue>0 ? String(Math.round(requiredMarketValue)) : "";
+    return true;
+  }
+
+  // Bestehenden Helfer auf die neue, immer aktuelle Logik umstellen.
+  updateOwnUseSaleDefault=recalcOwnMarketValueAfterReno;
+
+  const formulaIds=new Set([
+    "purchase","area","notary","buyBroker","buffer",
+    "comp1Price","comp1Area","comp2Price","comp2Area","comp3Price","comp3Area"
+  ]);
+
+  function refreshIfFormulaChanged(target){
+    if(currentDealType()!=="own" || !target) return;
+    const isTradeAmount=target.classList && target.classList.contains("trade-amount");
+    const isTradeArea=target.classList && target.classList.contains("trade-area");
+    const isFormulaField=formulaIds.has(target.id);
+    const isState=target.id==="state";
+    if(!isTradeAmount && !isTradeArea && !isFormulaField && !isState) return;
+
+    // Nach den bestehenden Feld-Handlern rechnen, damit tradeValues usw. bereits aktuell sind.
+    setTimeout(function(){
+      if(currentDealType()!=="own") return;
+      const before=String($("sale").value||"");
+      recalcOwnMarketValueAfterReno();
+      const after=String($("sale").value||"");
+      if(before!==after){
+        try{ render(); }catch(_err){}
+      }
+    },0);
+  }
+
+  document.addEventListener("input",function(event){
+    refreshIfFormulaChanged(event.target);
+  });
+  document.addEventListener("change",function(event){
+    refreshIfFormulaChanged(event.target);
+  });
+
+  // Auch programmatische Änderungen der Sanierungsvorschläge berücksichtigen.
+  const applyReno=document.getElementById("applyTradeSuggestions");
+  if(applyReno){
+    applyReno.addEventListener("click",function(){
+      setTimeout(function(){
+        if(currentDealType()!=="own") return;
+        recalcOwnMarketValueAfterReno();
+        try{ render(); }catch(_err){}
+      },0);
+    });
+  }
+
+  // Initial ebenfalls auf Basis der aktuellen Formel synchronisieren.
+  if(currentDealType()==="own"){
+    recalcOwnMarketValueAfterReno();
+  }
+})();
+</script>
+
+
+<script>
+// V8.321 Dynamische Herkunftsanzeige für Marktwert nach Sanierung
+(function(){
+  function hasValidMarketComparables(){
+    if(currentDealType()!=="own") return false;
+    const subjectArea=Math.max(0,val("area"));
+    if(subjectArea<=0) return false;
+
+    return [1,2,3].some(function(i){
+      const price=Math.max(0,val("comp"+i+"Price"));
+      const area=Math.max(0,val("comp"+i+"Area"));
+      return price>0 && area>0;
+    });
+  }
+
+  function updateMarketValueSourceHint(){
+    if(!$("saleHint")) return;
+    if(currentDealType()!=="own") return;
+
+    $("saleHint").textContent=hasValidMarketComparables()
+      ? "Kalkulatorischer Wert (Vergleichseingaben)"
+      : "Kalkulatorischer Wert (Kaufpreis, NK, Sanierung)";
+  }
+
+  const sourceFields=new Set([
+    "purchase","area","notary","buyBroker","buffer",
+    "comp1Price","comp1Area","comp2Price","comp2Area","comp3Price","comp3Area"
+  ]);
+
+  document.addEventListener("input",function(event){
+    const target=event.target;
+    if(!target) return;
+    const tradeChange=target.classList && (
+      target.classList.contains("trade-amount") ||
+      target.classList.contains("trade-area")
+    );
+    if(sourceFields.has(target.id) || tradeChange){
+      setTimeout(updateMarketValueSourceHint,0);
+    }
+  });
+
+  document.addEventListener("change",function(event){
+    const target=event.target;
+    if(!target) return;
+    if(target.name==="dealType" || target.id==="state" || sourceFields.has(target.id)){
+      setTimeout(updateMarketValueSourceHint,0);
+    }
+  });
+
+  const applyReno=document.getElementById("applyTradeSuggestions");
+  if(applyReno){
+    applyReno.addEventListener("click",function(){
+      setTimeout(updateMarketValueSourceHint,0);
+    });
+  }
+
+  // setDealType setzt den bisherigen statischen Text; nach dem Moduswechsel
+  // wird deshalb die tatsächlich aktive Berechnungsquelle erneut ausgewiesen.
+  setTimeout(updateMarketValueSourceHint,0);
+})();
+</script>
 
 
 <script>
