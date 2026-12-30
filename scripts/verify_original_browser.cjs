@@ -291,7 +291,7 @@ const assert=require('node:assert/strict');
     await scenario.locator('summary').click();
     await scenario.locator('#stressSalePct').fill('7');
     assert.match(await scenario.locator('#stressSaleLabel').textContent(),/7 %/,'Scenario responds to changed sale assumption');
-    assert.match(await scenario.locator('#stressSale').textContent(),/€/,'Scenario produces a calculated gain');
+    assert.equal(await scenario.locator('#stressSale').textContent(),'–','An incomplete project must not show a calculated stress gain');
     await scenario.locator('#stressSalePct').fill('5');
     await scenario.locator('summary').click();
     await page.evaluate(()=>NICContentSections.apply(NICSettings.current));

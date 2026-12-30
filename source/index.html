@@ -1630,7 +1630,7 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
 
       <div class="market-check-note">
         <strong>Aktuell ohne externe API:</strong> Trage bis zu drei vergleichbare Angebote aus derselben Lage und mit möglichst ähnlichem Zustand ein.
-        Der Rechner verwendet den Median der Vergleichspreise pro m². Eine spätere Bewertungs-API (z. B. Somantic) kann dieselbe Ergebnislogik automatisch befüllen.
+        Der Rechner verwendet den Durchschnitt deiner Vergleichspreise pro m². Achte auf vergleichbare Lage, Größe und Zustand; der Wert ist keine automatische Marktdatenermittlung.
       </div>
 
       <div class="comparable-list">
@@ -1639,7 +1639,7 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
           <div class="input-wrap"><input id="sale" inputmode="decimal"><span class="unit">€</span></div>
           <div class="hint field-hint-below" id="saleHint">editierbar</div>
           <div class="equity-capital-note show" id="ownMarketValueNote">
-            <strong>Hinweis:</strong> Der kalkulatorisch erforderliche Marktwert basiert auf Kaufpreis, Kaufnebenkosten und Modernisierung mit 10 % Wertpuffer. Sobald gültige Vergleichswerte aus Vergleich 1 bis 3 vorliegen, wird dieses Feld mit dem daraus ermittelten Durchschnittswert überschrieben. Der Wert bleibt editierbar.
+            <strong>Hinweis:</strong> Der kalkulatorisch erforderliche Marktwert basiert auf Kaufpreis, Kaufnebenkosten und Modernisierung mit 10 % Wertpuffer. Sobald gültige Vergleichswerte aus Vergleich 1 bis 3 vorliegen, wird dieses Feld mit dem daraus ermittelten Durchschnittswert überschrieben. Der Wert bleibt editierbar. Ohne Vergleichswerte ist dies ein kalkulatorischer Platzhalter, kein unabhängig ermittelter Marktwert.
           </div>
         </div>
 
@@ -1744,14 +1744,14 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
           <div class="note">geplanter Sanierungsbedarf</div>
         </div>
         <div class="kpi">
-          <div class="name">Eigenkapital eingesetzt</div>
+          <div class="name">Eigenkapitalbedarf</div>
           <div class="value" id="ownKpiEquityInput">–</div>
-          <div class="note">von dir in die Finanzierung eingebracht</div>
+          <div class="note" id="ownKpiEquityNote">laut gewählter Finanzierungsquote</div>
         </div>
         <div class="kpi">
           <div class="name">Kreditsumme</div>
           <div class="value" id="ownKpiDebt">–</div>
-          <div class="note">nach eingesetztem Eigenkapital</div>
+          <div class="note">laut gewählter Finanzierungsquote</div>
         </div>
         <div class="kpi">
           <div class="name">Monatliche Kreditrate (Zins + Tilgung)</div>
@@ -3122,7 +3122,7 @@ function updateDealTypeUI(){
   if($("projectGoalsSection")) $("projectGoalsSection").classList.toggle("mode-hidden", own);
   if($("ownEquityField")) $("ownEquityField").classList.remove("mode-hidden");
   if($("equityInputLabel")) $("equityInputLabel").textContent = own ? "Eigenkapital" : "Eigenkapital eingesetzt";
-  if($("equityInputHint")) $("equityInputHint").textContent = own ? "Eigennutzung" : "reduziert die Kreditsumme";
+  if($("equityInputHint")) $("equityInputHint").textContent = own ? "Eingabe bestimmt Finanzierung · Regler berechnet Bedarf" : "reduziert die Kreditsumme";
   if($("result")) $("result").classList.toggle("own-use", own);
   if($("standardKpis")) $("standardKpis").classList.toggle("mode-hidden", own);
   if($("ownUseKpis")) $("ownUseKpis").classList.toggle("mode-hidden", !own);
@@ -3503,7 +3503,7 @@ function renderCurrentMarketValuation(){
   if(!$("marketCheckStatus")) return;
   const v = getCurrentMarketValuation();
   const purchase = Math.max(0, val("purchase"));
-  $("marketPurchaseValue").textContent = eur(purchase);
+  $("marketPurchaseValue").textContent = purchase>0?eur(purchase):"–";
   $("marketCheckCount").textContent = v.count + (v.count === 1 ? " Vergleich" : " Vergleiche");
 
   const statusEl = $("marketCheckStatus");
@@ -3524,6 +3524,7 @@ function renderCurrentMarketValuation(){
   $("marketTodayRange").textContent = eur(v.low) + " – " + eur(v.high);
   $("marketMedianSqm").textContent = eur(v.medianSqm) + " / m²";
 
+  if(!(purchase>0)){statusEl.textContent="Kaufpreis eingeben";diffEl.textContent="–";return;}
   const sign = v.deviation >= 0 ? "+" : "";
   diffEl.textContent = sign + eur(v.deviation) + " / " + sign +
     new Intl.NumberFormat("de-DE",{style:"percent",maximumFractionDigits:1}).format(v.deviationPct);
@@ -3533,7 +3534,7 @@ function renderCurrentMarketValuation(){
     statusEl.classList.add("good");
     diffEl.classList.add("good");
   } else if(v.status === "fair"){
-    statusEl.textContent = "Kaufpreis liegt im marktüblichen Bereich.";
+    statusEl.textContent = "Kaufpreis liegt im Bereich deiner Vergleichsangebote.";
     statusEl.classList.add("good");
     diffEl.classList.add("good");
   } else if(v.status === "elevated"){
@@ -3575,6 +3576,7 @@ function ownUsePurchaseLogic(marketValue, acquisitionPct, renoWithBuffer){
 
 let flipSaleManualOverride = false;
 const FLIP_SALE_OVERRIDE_KEY = "ff_flip_sale_manual_override";
+const FLIP_SALE_SOURCE_KEY = "ff_flip_sale_after_reno_source";
 
 function setSaleRecalculatedState(active){
   if(!$("flipSaleTarget")) return;
@@ -3800,6 +3802,95 @@ function model(overrides={}){
 }
 
 
+// A cost-derived VK is a calculation target, not an independently entered
+// expectation of market proceeds. Both the on-screen lamp and the PDF must
+// use the same readiness and decision rules.
+function flipReportAssessment(m){
+  const missing=[];
+  const saleSource=localStorage.getItem(FLIP_SALE_SOURCE_KEY);
+  const ownSaleEstimate=flipSaleManualOverride && !["project","breakeven","postreno"].includes(saleSource)
+    && val("flipSaleTarget")>0;
+  if(!(m.p>0)) missing.push("Kaufpreis");
+  if(!(val("area")>0)) missing.push("Wohnfläche");
+  if(!(m.months>0)) missing.push("geplante Dauer");
+  if(!ownSaleEstimate) missing.push("eigene Verkaufspreis-Annahme");
+  const invalid=[];
+  if(m.debt>0 && String($("interest").value).trim()==="" && localStorage.getItem("ff_interest_manual")!=="1") missing.push("Finanzierungszins");
+  for(const [id,label,upper] of [
+    ["holding","laufende Kosten"],["ownEquityInput","Eigenkapital"],
+    ["interest","Zins"],["repayment","Tilgung"],
+    ["notary","Notar/Grundbuch"],["buyBroker","Kaufmakler"],
+    ["sellBroker","Verkaufsmakler",100],["otherSaleCosts","Verkaufskosten"],["buffer","Sanierungspuffer"],
+    ["targetProfit","Ziel-Gewinn"],["targetMargin","Ziel-Marge",100],["targetRoi","Mindest-Rendite"],["personalTax","Steuersatz",100],
+    ["stressSalePct","Verkaufs-Stress",100],["stressRenoPct","Sanierungs-Stress"]
+  ]){
+    const value=val(id);
+    if(!Number.isFinite(value)||value<0||(upper!==undefined&&value>upper)) invalid.push(label);
+  }
+  if(pct("sellBroker")>=1||pct("sellBroker")+pct("targetMargin")>=1) invalid.push("Ziel-Marge und Verkaufsmakler zusammen");
+  if(!Number.isFinite(m.renoBase)||m.renoBase<0||![m.total,m.profit,m.breakEven,m.goalSale,m.maxBuy].every(Number.isFinite)) invalid.push("Projektkosten");
+  if(missing.length||invalid.length){
+    const details=[];
+    if(missing.length) details.push("Ergänze: "+missing.join(", ")+".");
+    if(invalid.length) details.push("Prüfe: "+invalid.join(", ")+".");
+    if(!ownSaleEstimate) details.push("Ein aus Kosten oder Projektzielen abgeleiteter Verkaufspreis ist keine Marktannahme.");
+    return {ready:false,ownSaleEstimate,cls:"check",emoji:"🟡",title:"Angaben fehlen oder sind ungültig",
+      text:details.join(" "),advice:"Eine wirtschaftliche Einschätzung ist erst mit vollständiger Berechnungsbasis möglich.",misses:{}};
+  }
+  const targetProfit=val("targetProfit"),targetMargin=pct("targetMargin"),targetRoi=pct("targetRoi");
+  const moneyTolerance=1,rateTolerance=0.00005;
+  const misses={
+    profit:m.profit+moneyTolerance<targetProfit,
+    margin:m.margin+rateTolerance<targetMargin,
+    roi:m.equity>moneyTolerance && m.roi+rateTolerance<targetRoi,
+    equity:m.equityShortfall>moneyTolerance,
+    maxBuy:m.p>m.maxBuy+moneyTolerance
+  };
+  const salePct=val("stressSalePct"),renoPct=val("stressRenoPct");
+  const sale=m.s*(1-salePct/100),reno=m.renoBase*(1+renoPct/100);
+  const stressSaleModel=model({sale}),stressRenoModel=model({reno}),combinedModel=model({sale,reno});
+  const delayedModel=model({months:m.months+1});
+  const stress={salePct,renoPct,saleProfit:stressSaleModel.profit,renoProfit:stressRenoModel.profit,
+    saleFundingGap:stressSaleModel.equityShortfall,renoFundingGap:stressRenoModel.equityShortfall,
+    combinedProfit:combinedModel.profit,combinedFundingGap:combinedModel.equityShortfall,
+    extraMonthCosts:m.profit-delayedModel.profit,delayedFundingGap:delayedModel.equityShortfall,
+    configured:salePct>0 || (renoPct>0&&m.renoBase>0)};
+  const goalGap=Math.max(0,m.goalSale-m.s);
+  const threshold=m.goalSale>0
+    ? "Für Ziel-Gewinn und Ziel-Marge zusammen ist rechnerisch ein Verkaufspreis von "+eur(Math.ceil(m.goalSale))+" erforderlich."
+    : "";
+  let cls="go",emoji="🟢",title="Rechnerische Ziele erreicht",
+    text="Die eingegebenen Annahmen erreichen deine rechnerischen Zielwerte. Dies ist keine Kaufempfehlung.",
+    advice=threshold;
+  if(m.profit<0||m.safety<0){
+    cls="stop";emoji="🔴";title="Rechnerischer Verlust";
+    text="Mit diesen Annahmen entsteht bereits im Basisszenario ein Verlust von "+eur(Math.abs(m.profit))+".";
+    advice="Kaufpreis, Kosten und Verkaufspreis unabhängig prüfen. "+threshold;
+  }else if(misses.equity){
+    cls="stop";emoji="🔴";title="Finanzierung reicht nicht aus";
+    text="Der errechnete Fehlbetrag beträgt "+eur(m.equityShortfall)+".";
+    advice="Passe Finanzierung, Projektkosten oder Kapitalrahmen an.";
+  }else if(misses.profit||misses.margin||misses.roi||misses.maxBuy){
+    cls="check";emoji="🟡";title="Noch verhandeln oder prüfen";
+    const details=[];
+    if(misses.profit) details.push("Ziel-Gewinn um "+eur(Math.max(0,targetProfit-m.profit))+" unterschritten");
+    if(misses.margin) details.push("Ziel-Marge um "+new Intl.NumberFormat("de-DE",{maximumFractionDigits:1}).format(Math.max(0,(targetMargin-m.margin)*100))+" Prozentpunkte unterschritten");
+    if(misses.roi) details.push("Mindest-Rendite um "+new Intl.NumberFormat("de-DE",{maximumFractionDigits:1}).format(Math.max(0,(targetRoi-m.roi)*100))+" Prozentpunkte unterschritten");
+    if(misses.maxBuy) details.push("Kaufpreis liegt "+eur(Math.max(0,m.p-m.maxBuy))+" über der Gewinn-Zielgrenze");
+    text=details.join(". ")+".";
+    advice=threshold+(goalGap>0?" Deine Verkaufspreis-Annahme liegt um "+eur(Math.ceil(goalGap))+" darunter.":"");
+  }else if(m.profit<=moneyTolerance||m.safety<=0||!stress.configured||stress.combinedProfit<=moneyTolerance||stress.combinedFundingGap>moneyTolerance){
+    cls="check";emoji="🟡";title="Risiko und Reserve prüfen";
+    text=m.profit<=moneyTolerance||m.safety<=0?"Der Basisgewinn bietet keinen nennenswerten Puffer."
+      :!stress.configured?"Es ist kein wirksamer Stressfall eingestellt."
+      :stress.combinedFundingGap>moneyTolerance?"Im kombinierten Stressfall entsteht eine Finanzierungslücke."
+      :"Im kombinierten Stressfall verbleiben "+eur(stress.combinedProfit)+" Gewinn vor Steuer.";
+    advice="Verkaufsannahme, Sanierungsangebote und ausreichende Reserve vor einem Kauf prüfen.";
+  }
+  return {ready:true,ownSaleEstimate,cls,emoji,title,text,advice,misses,stress};
+}
+
+
 let equityCapitalSyncing=false;
 function syncEquityAllocationToAvailable(sourceId){
   if(equityCapitalSyncing || currentDealType()!=="flip" || !$("ownEquityInput") || !$("maxEquity")) return false;
@@ -3841,6 +3932,8 @@ function render(){
   }
 
   const m=model();
+  const flipAssessment=currentDealType()==="flip"?flipReportAssessment(m):null;
+  const flipReady=!flipAssessment||flipAssessment.ready;
   const area = val("area");
   $("purchaseSqm").textContent = area > 0 ? eur(m.p/area) + " / m²" : "–";
   if($("flipSaleBenchmarks")){
@@ -3851,15 +3944,15 @@ function render(){
   }
   $("financedAmount").textContent = eur(m.debt);
   $("acquisitionCostsTotal").textContent = eur(m.tax + m.notary + m.buyBroker);
-  $("profit").textContent=eur(m.profit);
-  $("profitAfterTax").textContent=eur(m.profitAfterTax);
+  $("profit").textContent=flipReady?eur(m.profit):"–";
+  $("profitAfterTax").textContent=flipReady?eur(m.profitAfterTax):"–";
   if($("kpiProfitAfterTax")){
-    $("kpiProfitAfterTax").classList.toggle("negative", m.profitAfterTax < 0);
+    $("kpiProfitAfterTax").classList.toggle("negative", flipReady && m.profitAfterTax < 0);
   }
   $("taxNote").textContent = `bei ${new Intl.NumberFormat("de-DE",{maximumFractionDigits:1}).format(val("personalTax"))} % persönlichem Steuersatz`;
-  $("margin").textContent=per(m.margin);
-  $("equity").textContent=eur(m.equity);
-  $("roi").textContent=per(m.roi);
+  $("margin").textContent=flipReady?per(m.margin):"–";
+  $("equity").textContent=flipReady?eur(m.equity):"–";
+  $("roi").textContent=flipReady&&(!flipAssessment||m.equity>0)?per(m.roi):"–";
 
   if($("equityCapitalNote")){
     const isFlip = currentDealType()==="flip";
@@ -3889,7 +3982,7 @@ function render(){
       : (m.fullFinanceMode ? "vollständig fremdfinanziert" : eur(m.equity)+" Eigenkapital eingesetzt");
   }
 
-  $("maxBuy").textContent=eur(m.maxBuy);
+  $("maxBuy").textContent=flipReady?eur(m.maxBuy):"–";
   if(currentDealType()==="own"){
     $("maxBuyNote").textContent="Marktwert abzgl. Kaufnebenkosten, Sanierung & Energierisiko";
   } else {
@@ -3897,15 +3990,16 @@ function render(){
     const maxBuyPosition=m.p < m.maxBuy-maxBuyTolerance
       ? "Du liegst drunter"
       : (m.p > m.maxBuy+maxBuyTolerance ? "Du liegst drüber" : "Du liegst genau drauf");
-    $("maxBuyNote").textContent=`bei ${eur(val("targetProfit"))} Ziel-Gewinn · ${maxBuyPosition}`;
+    $("maxBuyNote").textContent=flipReady?`bei ${eur(val("targetProfit"))} Ziel-Gewinn · ${maxBuyPosition}`:"erst bei vollständigen Angaben";
   }
-  $("breakEven").textContent=eur(m.breakEven);
-  $("safety").textContent=per(m.safety);
+  $("breakEven").textContent=flipReady?eur(m.breakEven):"–";
+  $("safety").textContent=flipReady?per(m.safety):"–";
 
   if($("ownKpiPurchase")) $("ownKpiPurchase").textContent = eur(m.p);
   if($("ownKpiAcquisition")) $("ownKpiAcquisition").textContent = eur(m.tax + m.notary + m.buyBroker);
   if($("ownKpiReno")) $("ownKpiReno").textContent = eur(m.reno);
-  if($("ownKpiEquityInput")) $("ownKpiEquityInput").textContent = eur(m.ownEquityInput);
+  if($("ownKpiEquityInput")) $("ownKpiEquityInput").textContent = eur(m.equity);
+  if($("ownKpiEquityNote")) $("ownKpiEquityNote").textContent=Math.abs(m.ownEquityInput-m.equity)>1?"Eingegeben: "+eur(m.ownEquityInput)+" · "+eur(Math.abs(m.ownEquityInput-m.equity))+(m.ownEquityInput>m.equity?" über Bedarf":" fehlen"):"laut gewählter Finanzierungsquote";
   if($("ownKpiDebt")) $("ownKpiDebt").textContent = eur(m.debt);
   if($("ownKpiMonthlyCredit")) $("ownKpiMonthlyCredit").textContent = eur(m.monthlyPayment + m.monthlyRepayment);
   if($("ownKpiHolding")) $("ownKpiHolding").textContent = eur(val("holding"));
@@ -3919,76 +4013,30 @@ function render(){
   renderCurrentMarketValuation();
 
   if($("marketDiff")){
-    $("marketDiff").textContent = eur(m.ownUseMarketDiff);
+    $("marketDiff").textContent = currentDealType()==="own"&&!(m.p>0)?"–":eur(m.ownUseMarketDiff);
   }
   if($("kpiMarketDiff")){
-    $("kpiMarketDiff").classList.toggle("positive", m.ownUseMarketDiff > 0);
-    $("kpiMarketDiff").classList.toggle("negative", m.ownUseMarketDiff < 0);
+    $("kpiMarketDiff").classList.toggle("positive", m.p>0&&m.ownUseMarketDiff > 0);
+    $("kpiMarketDiff").classList.toggle("negative", m.p>0&&m.ownUseMarketDiff < 0);
   }
   if($("marketDiffNote")){
-    $("marketDiffNote").textContent = m.ownUseMarketDiff >= 0
+    $("marketDiffNote").textContent = currentDealType()==="own"&&!(m.p>0)?"Kaufpreis fehlt":m.ownUseMarketDiff >= 0
       ? "Positiver Wertpuffer nach Kauf, Nebenkosten, Sanierung und Verkaufsmakler"
       : "Kauf, Nebenkosten, Sanierung und Verkaufsmakler liegen über dem angenommenen Marktwert";
   }
 
-  const targetProfit=val("targetProfit");
-  const targetMargin=Math.max(0,pct("targetMargin"));
-  const targetRoi=pct("targetRoi");
-  const maxEquity=val("maxEquity");
   const result=$("result");
-
+  const isOwnUse=currentDealType()==="own";
   ["kpiProfit","kpiMargin","kpiEquity","kpiRoi","kpiMaxBuy"].forEach(id=>{
     const el=$(id);
     if(el) el.classList.remove("goal-miss","goal-stop");
   });
-
-  const isOwnUse = currentDealType()==="own";
-  const moneyTolerance = 1;
-  const rateTolerance = 0.00005;
-  const missProfit = !isOwnUse && m.profit + moneyTolerance < targetProfit;
-  const missMargin = !isOwnUse && m.margin + rateTolerance < targetMargin;
-  // ROI auf eigenes Geld ist nur bewertbar, wenn tatsächlich eigenes Geld
-  // im Projekt gebunden ist. Bei 0 EUR Eigenkapitalbedarf löst die ROI-Ampel
-  // deshalb kein Ziel-Miss aus.
-  const hasOwnMoneyInProject = !isOwnUse && m.equity > moneyTolerance;
-  const missRoi = hasOwnMoneyInProject && m.roi + rateTolerance < targetRoi;
-  const missEquity = !isOwnUse && !m.fullFinanceMode && m.equityShortfall > moneyTolerance;
-  const missMaxBuy = !isOwnUse && m.p > m.maxBuy + moneyTolerance;
-
-  if(missProfit && $("kpiProfit")) $("kpiProfit").classList.add("goal-miss");
-  if(missMargin && $("kpiMargin")) $("kpiMargin").classList.add("goal-miss");
-  if(missRoi && $("kpiRoi")) $("kpiRoi").classList.add("goal-miss");
-  if(missEquity && $("kpiEquity")) $("kpiEquity").classList.add("goal-stop");
-  if(missMaxBuy && $("kpiMaxBuy")) $("kpiMaxBuy").classList.add("goal-miss");
-
-  let goalAdvice="";
-  let cls="go",emoji="🟢",title="Sieht belastbar aus",text="Deine aktuellen Annahmen lassen ausreichend Abstand zu den Zielwerten.";
-  if(m.profit<0 || m.safety<0){cls="stop";emoji="🔴";title="So nicht kaufen";text="Mit diesen Annahmen macht der Deal rechnerisch Verlust."}
-  else if(missEquity){cls="stop";emoji="🔴";title="Eigenkapital reicht nicht aus";text="Der errechnete Eigenkapitalbedarf übersteigt dein verfügbares Eigenkapital. Passe Finanzierung, Projektkosten oder Kapitalrahmen an."}
-  else if(missProfit || missMargin || missRoi || missMaxBuy){
-    cls="check";emoji="🟡";title="Noch verhandeln oder prüfen";
-    const misses=[];
-    if(missProfit) misses.push("Der Gewinn liegt um "+eur(Math.max(0,targetProfit-m.profit))+" unter dem Zielgewinn");
-    if(missMargin){
-      const marginGap=Math.max(0,(targetMargin-m.margin)*100);
-      misses.push("Die Marge liegt um "+new Intl.NumberFormat("de-DE",{maximumFractionDigits:1}).format(marginGap)+" Prozentpunkte unter der Zielmarge");
-    }
-    if(missRoi){
-      const roiGap=Math.max(0,(targetRoi-m.roi)*100);
-      misses.push("Die Rendite liegt um "+new Intl.NumberFormat("de-DE",{maximumFractionDigits:1}).format(roiGap)+" Prozentpunkte unter der Mindestrendite");
-    }
-    if(missMaxBuy) misses.push("Kaufpreis liegt "+eur(Math.max(0,m.p-m.maxBuy))+" über dem maximal sinnvollen Kaufpreis");
-    if((missProfit || missMargin) && m.goalSale>0){
-      const saleGap=Math.max(0,m.goalSale-m.s);
-      goalAdvice =
-        "Für Gewinn und Marge wäre ein Verkaufspreis von mindestens "
-        +eur(Math.ceil(m.goalSale))
-        +" erforderlich. Alternativ müssen die Projektkosten um mindestens "
-        +eur(Math.ceil(saleGap))
-        +" reduziert werden.";
-    }
-    text=misses.join(". ")+".";
+  const missed=flipAssessment?.misses||{};
+  for(const [key,id] of [["profit","kpiProfit"],["margin","kpiMargin"],["roi","kpiRoi"],["maxBuy","kpiMaxBuy"]]){
+    if(missed[key]) $(id)?.classList.add("goal-miss");
   }
+  if(missed.equity) $("kpiEquity")?.classList.add("goal-stop");
+  let cls=flipAssessment?.cls||"check",emoji=flipAssessment?.emoji||"🟡",title=flipAssessment?.title||"",text=flipAssessment?.text||"",goalAdvice=flipAssessment?.advice||"";
   if(isOwnUse){
     cls="go";
     emoji="🏠";
@@ -3996,7 +4044,7 @@ function render(){
     text="Kauf- und Sanierungskosten werden ohne Projektziele, Steuer-Zielwerte und Stress-Szenarien dargestellt.";
   }
   result.className=`card result-card ${cls}${isOwnUse ? " own-use" : ""}`;
-  $("light").textContent=emoji;$("decisionTitle").textContent=title;$("decisionText").textContent=text;
+  $("light").textContent=emoji;$("decisionTitle").textContent=title;$("decisionText").textContent=flipAssessment?title+". "+text:text;
   $("decisionAdvice").textContent=isOwnUse ? "" : goalAdvice;
   $("decisionAdvice").hidden=isOwnUse || !goalAdvice;
 
@@ -4020,8 +4068,8 @@ function render(){
   if(currentDealType()==="flip" && $("scenarioSection")){
     const stressSalePct = Math.max(0, val("stressSalePct"));
     const stressRenoPct = Math.max(0, val("stressRenoPct"));
-    $("stressSale").textContent = eur(model({sale:m.s*(1-stressSalePct/100)}).profit);
-    $("stressReno").textContent = eur(model({reno:m.renoBase*(1+stressRenoPct/100)}).profit);
+    $("stressSale").textContent = flipReady&&flipAssessment.stress.saleFundingGap<=0?eur(flipAssessment.stress.saleProfit):"–";
+    $("stressReno").textContent = flipReady&&flipAssessment.stress.renoFundingGap<=0?eur(flipAssessment.stress.renoProfit):"–";
     $("stressSaleLabel").textContent = "Verkauf −" + stressSalePct.toLocaleString("de-DE",{maximumFractionDigits:1}) + " %";
     $("stressRenoLabel").textContent = "Sanierung +" + stressRenoPct.toLocaleString("de-DE",{maximumFractionDigits:1}) + " %";
     for(const id of ["stressSalePct","stressRenoPct"])localStorage.setItem("ff_"+id,$(id).value);
@@ -4168,6 +4216,7 @@ document.querySelectorAll('input:not(.trade-amount):not([name="dealType"]):not(#
   }
 
   if(el.id==="flipSaleTarget" && currentDealType()==="flip"){
+    localStorage.removeItem(FLIP_SALE_SOURCE_KEY);
     setSaleRecalculatedState(false);
     if(String(el.value || "").trim()===""){
       flipSaleManualOverride = false;
@@ -4330,6 +4379,16 @@ if($("budgetExtraCostsPct")){
     });
   }
 });
+
+// Deterministic stress examples for the report; the calculator inputs and rate are unchanged.
+function budgetReportStress(m){
+  return [
+    ["Ausgangssituation",1,1],
+    ["Haushaltsnetto −10 %",.9,1],
+    ["Feste Ausgaben +10 %",1,1.1],
+    ["Beide Veränderungen",.9,1.1]
+  ].map(([label,incomeFactor,expenseFactor])=>({label,surplus:m.net*incomeFactor+m.childBenefit-m.expenses*expenseFactor-m.loanMonthlyRate-m.minimumReserve}));
+}
 
 function pdfSafeText(s){
   return String(s ?? "").replace(/€/g,"EUR").replace(/–/g,"-").replace(/−/g,"-");
@@ -4538,7 +4597,7 @@ function buildBudgetPdf(){
     doc.text(valueLines.slice(0,2),x+4,yy+13);
   };
 
-  const recommendation = "Kaufe nicht die Immobilie, die dir die Bank maximal finanziert, sondern die Immobilie, die du dir langfristig und entspannt leisten kannst. Eine Immobilienfinanzierung ist häufig eine Verpflichtung über 20 bis 35 Jahre. Deshalb sollte man nicht nur auf den Zinssatz schauen, sondern auf die gesamte finanzielle Situation. Berücksichtige zur Überbrückung von Notar, Grundbuch etc. das notwendige Eigenkapital, da häufig schon Rechnungen fällig werden, bevor die Bank eine Auszahlung getätigt hat.";
+  const recommendation = m.net<=0 ? "Es fehlt ein positives Haushaltsnettoeinkommen. Ergänze deine Haushaltsdaten, bevor du die ausgewiesenen Finanzierungswerte als Orientierung verwendest." : "Kaufe nicht die Immobilie, die dir die Bank maximal finanziert, sondern die Immobilie, die du dir langfristig und entspannt leisten kannst. Eine Immobilienfinanzierung ist häufig eine Verpflichtung über 20 bis 35 Jahre. Deshalb sollte man nicht nur auf den Zinssatz schauen, sondern auf die gesamte finanzielle Situation. Berücksichtige zur Überbrückung von Notar, Grundbuch etc. das notwendige Eigenkapital, da häufig schon Rechnungen fällig werden, bevor die Bank eine Auszahlung getätigt hat.";
   const recommendationPadding=10;
   const recommendationFontSize=9;
   const recommendationLineHeightFactor=1.18;
@@ -4605,7 +4664,7 @@ function buildBudgetPdf(){
   line("  Gehalt / Lohn netto",pdfMoney(Math.max(0,budgetVal("budgetIncomeEmployment"))));
   line("  Rente / Pension",pdfMoney(Math.max(0,budgetVal("budgetIncomePension"))));
   line("  Unterhalt",pdfMoney(Math.max(0,budgetVal("budgetIncomeSupport"))));
-  line("  Nebentaetigkeit",pdfMoney(Math.max(0,budgetVal("budgetIncomeSide"))));
+  line("  Nebentätigkeit",pdfMoney(Math.max(0,budgetVal("budgetIncomeSide"))));
   line("  Mieteinnahmen",pdfMoney(Math.max(0,budgetVal("budgetIncomeRent"))));
   line("  Sonstige Einnahmen",pdfMoney(Math.max(0,budgetVal("budgetIncomeOther"))));
   y+=1.6;
@@ -4615,8 +4674,8 @@ function buildBudgetPdf(){
   line("Feste Ausgaben",pdfMoney(m.expenses));
   line("Finanzierungsreserve",pdfMoney(m.minimumReserve));
   y+=1.6;
-  line("Frei verfuegbares Monatsbudget",pdfMoney(m.available),true);
-  line("Verbleibender Monatsueberschuss",pdfMoney(m.additionalBuffer));
+  line("Frei verfügbares Monatsbudget",pdfMoney(m.available),true);
+  line("Verbleibender Monatsüberschuss",pdfMoney(m.additionalBuffer));
   line("Maximal tragbare Kreditrate",pdfMoney(m.monthlyRate),true);
 
   // V8.321: Neuer Seitenumbruch direkt vor der Einzelaufstellung der festen Ausgaben.
@@ -4631,7 +4690,7 @@ function buildBudgetPdf(){
 
   section("Übersicht der Festen Ausgaben als Einzelposition");
   line("Lebensmittel / Haushalt",pdfMoney(Math.max(0,budgetVal("budgetFood"))));
-  line("Mobilitaet",pdfMoney(Math.max(0,budgetVal("budgetMobility"))));
+  line("Mobilität",pdfMoney(Math.max(0,budgetVal("budgetMobility"))));
   line("Versicherungen",pdfMoney(Math.max(0,budgetVal("budgetInsurance"))));
   line("Telekommunikation",pdfMoney(Math.max(0,budgetVal("budgetTelecom"))));
   line("Freizeit, Kultur, Kleidung",pdfMoney(Math.max(0,budgetVal("budgetLeisure"))));
@@ -4669,8 +4728,47 @@ function buildBudgetPdf(){
 
   y+=4;
   doc.setFont("helvetica","italic"); doc.setFontSize(7.5); doc.setTextColor(100,110,125);
-  const note="Hinweis: Die Berechnung nutzt editierbare Orientierungswerte. Die Restschuld wird als Annuitaetendarlehen mit konstantem Zinssatz und konstanter Monatsrate modelliert. Banken koennen Einkommen, Lebenshaltungskosten, Beleihung, Zinsbindung und Kreditwuerdigkeit abweichend bewerten.";
+  const note="Hinweis: Die Berechnung nutzt editierbare Orientierungswerte. Die Restschuld wird als Annuitätendarlehen mit konstantem Zinssatz und konstanter Monatsrate modelliert. Banken können Einkommen, Lebenshaltungskosten, Beleihung, Zinsbindung und Kreditwürdigkeit abweichend bewerten.";
   doc.text(doc.splitTextToSize(note,178),left,y);
+
+  // Personalized affordability stress test using existing household assumptions.
+  // No changes to the calculator model or selected rate; no interest forecast.
+  doc.addPage();
+  drawPdfBrandHeader(doc,"Budget - Immobilien-Report","Tragbarkeit deiner Finanzierung",new Date().toLocaleDateString("de-DE"));
+  y=43;
+  section("Belastungstest für dein Haushaltsbudget");
+  const budgetStressText=(text)=>{
+    doc.setFont("helvetica","normal");doc.setFontSize(8.5);doc.setTextColor(45,55,72);
+    const lines=window.NICPDF.wrapParagraph(doc,text,contentW);
+    y=window.NICPDF.drawParagraph(doc,lines,left,y,contentW,{lineHeightFactor:1.28})+5;
+  };
+  if(m.net<=0){
+    budgetStressText("Für eine aussagekräftige Tragbarkeitseinschätzung fehlen Einkommensangaben. Bitte trage zunächst dein Haushaltsnettoeinkommen, die tatsächlichen Ausgaben, Eigenkapital und Finanzierungskonditionen ein.");
+  }else{
+    budgetStressText("Diese Modellbeispiele halten die aktuell gewählte Kreditrate und die im Rechner ausgewiesene Finanzierungsreserve konstant. Sie zeigen, wie veränderte Einnahmen oder Ausgaben deinen monatlichen Spielraum beeinflussen. Sie sind keine Prognose.");
+    line("Haushaltsnettoeinkommen (ohne Kindergeld)",pdfMoney(m.net));
+    line("Gewählte Kreditrate pro Monat",pdfMoney(m.loanMonthlyRate),true);
+    line("Angestrebte Finanzierungsreserve pro Monat",pdfMoney(m.minimumReserve));
+    y+=2;
+    section("Monatlicher Überschuss nach Rate und Reserve");
+    const scenarios=budgetReportStress(m);
+    scenarios.forEach(row=>line(row.label,pdfMoney(row.surplus),true));
+    const combined=scenarios[3];
+    y+=2;
+    if(combined.surplus<0){
+      budgetStressText("Im kombinierten Belastungsfall fehlen monatlich "+pdfMoney(-combined.surplus)+", um nach der Kreditrate die derzeitige Finanzierungsreserve zu halten. Prüfe, welche Ausgaben senkbar sind, ob zusätzliches Einkommen realistisch ist oder eine geringere Rate dauerhaft tragbar wäre.");
+    }else{
+      budgetStressText("Im kombinierten Belastungsfall bleiben nach Kreditrate und derselben Reserve rechnerisch "+pdfMoney(combined.surplus)+" pro Monat. Prüfe dennoch, ob deine Eingaben auch künftige Objektkosten abdecken.");
+    }
+    if(m.loan>0){
+      section("Zinsanstieg vor dem Darlehensabschluss (Beispiel)");
+      line("Illustrativer Sollzins (+2 Prozentpunkte)",pdfPercent((m.interestPct+.02)*100));
+      line("Rate bei gleicher Darlehenssumme und Anfangstilgung",pdfMoney(m.loanMonthlyRate+m.loan*.02/12),true);
+      line("Zusätzliche Belastung pro Monat",pdfMoney(m.loan*.02/12));
+      budgetStressText("Bei fest vereinbartem Sollzins bleibt die vertragliche Rate während der Zinsbindung unverändert. Dieses Beispiel betrifft ein noch nicht abgeschlossenes Darlehen; eine Anschlussfinanzierung hängt von der späteren Restschuld ab.");
+    }
+    budgetStressText("Vor einer Kaufentscheidung: künftige Betriebskosten, Instandhaltung, Rücklagen und einmalige Ausgaben gesondert überprüfen. Nicht eingetragene Kosten werden hier nicht geschätzt.");
+  }
 
   // Abschlussseite: Unser wichtigster Tipp.
   doc.addPage();
@@ -4783,6 +4881,10 @@ function buildPdf(){
 
   const m = model();
   const isOwnUse = currentDealType()==="own";
+  const flipAssessment=isOwnUse?null:flipReportAssessment(m);
+  const flipReady=!flipAssessment||flipAssessment.ready;
+  const flipDecisionMoney=value=>flipReady?pdfMoney(value):"-";
+  const flipDecisionPercent=value=>flipReady?pdfPercent(value):"-";
 
   // PDF rechnet die weitere Finanzierung explizit ein. So ist der Bericht
   // unabhängig davon, ob model() zur Laufzeit bereits erweitert wurde.
@@ -4819,45 +4921,47 @@ function buildPdf(){
   const area = val("area");
   const pdfDurationSuffix = val("months").toLocaleString("de-DE") + " Monate";
   const pdfDurationLabel = isOwnUse ? "Laufzeit Finanzierung" : "Sanierungsdauer";
-  const pdfFinancingRatioSuffix = pdfPercent(currentDealType()==="flip" ? m.financingRatioActual*100 : val("ltv"));
+  const pdfFinancingRatioSuffix = pdfPercent(currentDealType()==="flip" ? m.financingRatioActual*100 : isOwnUse ? (m.initialOwnUseCosts>0?m.debt/m.initialOwnUseCosts*100:0) : val("ltv"));
   const energyClass = $("energyClass").value || "-";
   const energyDemand = val("energyDemand");
   const enteredTradeValues = trades.map(t=>({name:t.name, amount:Number(tradeValues[t.key])||0})).filter(t=>t.amount>0).sort((a,b)=>b.amount-a.amount);
   const topTradeNames = enteredTradeValues.slice(0,2).map(t=>t.name);
   const selfWorkCandidates = [];
-  if((Number(tradeValues.demolition)||0) > 0) selfWorkCandidates.push("Rueckbau");
+  if((Number(tradeValues.demolition)||0) > 0) selfWorkCandidates.push("Rückbau");
   if((Number(tradeValues.painting)||0) > 0) selfWorkCandidates.push("Malerarbeiten");
   if((Number(tradeValues.flooring)||0) > 0) selfWorkCandidates.push("Bodenarbeiten");
-  if((Number(tradeValues.outdoor)||0) > 0) selfWorkCandidates.push("einfache Aussenarbeiten");
+  if((Number(tradeValues.outdoor)||0) > 0) selfWorkCandidates.push("einfache Außenarbeiten");
   const proWorkCandidates = [];
   if((Number(tradeValues.electrical)||0) > 0) proWorkCandidates.push("Elektro");
-  if((Number(tradeValues.sanitary)||0) > 0 || (Number(tradeValues.heating)||0) > 0 || (Number(tradeValues.heatGenerator)||0) > 0) proWorkCandidates.push("Heizung / Sanitaer");
+  if((Number(tradeValues.sanitary)||0) > 0 || (Number(tradeValues.heating)||0) > 0 || (Number(tradeValues.heatGenerator)||0) > 0) proWorkCandidates.push("Heizung / Sanitär");
   if((Number(tradeValues.roof)||0) > 0) proWorkCandidates.push("Dach");
   if((Number(tradeValues.facade)||0) > 0) proWorkCandidates.push("Fassade");
   const makeRecommendation = () => {
     if(isOwnUse){
+      const fundingHint=Math.abs(m.ownEquityInput-m.equity)>1?" Dein eingegebenes Eigenkapital weicht vom Bedarf laut Finanzierungsquote ab. Prüfe die Finanzierung.":"";
       const diff = m.ownUseMarketDiff;
       const priceGap = m.maxBuy - m.p;
-      const topHint = topTradeNames.length ? " Groesste Kostentreiber: " + topTradeNames.join(" und ") + "." : "";
+      const topHint = topTradeNames.length ? " Größte Kostentreiber: " + topTradeNames.join(" und ") + "." : "";
+      const marketHint=getCurrentMarketValuation().count>0?" Vergleichswerte sind deine Eingaben, keine unabhängige Bewertung.":" Der Marktwert ist ohne Vergleiche ein kalkulatorischer Platzhalter, keine unabhängige Bewertung.";
       if(diff >= 25000 && priceGap >= 0){
-        return ("Die Kalkulation wirkt solide. Der Kaufpreis liegt innerhalb des rechnerisch vertretbaren Rahmens und es verbleibt gegenueber dem Marktwert (von dir angenommener Verkaufspreis) ein rechnerischer Wertpuffer von " + pdfMoney(diff) + ". Sichere vor dem Kauf Sanierungsbudget und Finanzierung verbindlich ab." + topHint).slice(0,500);
+        return ("Die Kalkulation wirkt solide. Der Kaufpreis liegt innerhalb des rechnerisch vertretbaren Rahmens und es verbleibt gegenüber dem Marktwert (von dir angenommener Verkaufspreis) ein rechnerischer Wertpuffer von " + pdfMoney(diff) + ". Sichere vor dem Kauf Sanierungsbudget und Finanzierung verbindlich ab." + marketHint + fundingHint + topHint).slice(0,500);
       }
       if(diff >= 0){
-        return ("Die Eigennutzung erscheint grundsaetzlich plausibel. Der rechnerische Puffer zum Marktwert (von dir angenommener Verkaufspreis) ist mit " + pdfMoney(diff) + " jedoch begrenzt. Pruefe Sanierungskosten, Energiezustand und Kaufpreis besonders sorgfaeltig." + topHint).slice(0,500);
+        return ("Die Eigennutzung erscheint grundsätzlich plausibel. Der rechnerische Puffer zum Marktwert (von dir angenommener Verkaufspreis) ist mit " + pdfMoney(diff) + " jedoch begrenzt. Prüfe Sanierungskosten, Energiezustand und Kaufpreis besonders sorgfältig." + marketHint + fundingHint + topHint).slice(0,500);
       }
-      return ("Die Kalkulation wirkt kritisch. Kaufpreis, Kaufnebenkosten, Sanierung und Verkaufsmakler liegen voraussichtlich um " + pdfMoney(Math.abs(diff)) + " ueber dem Marktwert (von dir angenommener Verkaufspreis) nach Sanierung. Sinnvoll waeren ein Preisnachlass, geringere Sanierungskosten oder eine Ueberpruefung deiner Annahmen." + topHint).slice(0,500);
+      return ("Die Kalkulation wirkt kritisch. Kaufpreis, Kaufnebenkosten, Sanierung und Verkaufsmakler liegen voraussichtlich um " + pdfMoney(Math.abs(diff)) + " über dem Marktwert (von dir angenommener Verkaufspreis) nach Sanierung. Sinnvoll wären ein Preisnachlass, geringere Sanierungskosten oder eine Überprüfung deiner Annahmen." + marketHint + fundingHint + topHint).slice(0,500);
     }
-    const pAfter = profitAfterTax;
-    const topHint = topTradeNames.length ? " Groesste Kostentreiber: " + topTradeNames.join(" und ") + "." : "";
-    if(pAfter > 30000 && m.roi >= 0.2) return ("Der Deal wirkt attraktiv. Gewinn nach Steuer und Rendite liegen auf einem guten Niveau. Achte trotzdem auf belastbare Sanierungsangebote und pruefe, ob der Verkaufspreis realistisch erzielbar ist." + topHint).slice(0,500);
-    if(pAfter >= 0) return ("Der Deal kann funktionieren, ist aber eher knapp kalkuliert. Behalte Sanierungskosten, Haltezeit und Verkaufspreis im Blick und plane ausreichend Reserve ein." + topHint).slice(0,500);
-    return ("Der Deal wirkt aktuell nicht attraktiv. Nach Steuern ist voraussichtlich kein ausreichender Gewinn vorhanden. Pruefe Kaufpreis, Sanierungsumfang und geplanten Verkaufspreis erneut." + topHint).slice(0,500);
+    // Identical data sufficiency, goal and scenario assessment as the calculator.
+    // In particular, an auto-derived sale target must never be sold as a market
+    // estimate, and a partial report must not imply a purchase recommendation.
+    const topHint = topTradeNames.length ? " Größte Kostentreiber: " + topTradeNames.join(" und ") + "." : "";
+    return flipAssessment.title+". "+flipAssessment.text+" "+flipAssessment.advice+(flipReady?topHint:"");
   };
   const recommendationText = makeRecommendation();
   const optimizationText = (() => {
-    const selfHint = selfWorkCandidates.length ? ("Einfache Arbeiten wie " + selfWorkCandidates.slice(0,3).join(", ") + " koennen teilweise in Eigenleistung moeglich sein. ") : "Eigenleistung lohnt sich meist nur bei einfachen Arbeiten wie Rueckbau, Maler- oder Bodenarbeiten. ";
-    const proHint = proWorkCandidates.length ? ("Fuer " + proWorkCandidates.slice(0,3).join(", ") + " solltest du Fachangebote vergleichen. ") : "Komplexe Gewerke sollten fachlich angeboten und kalkuliert werden. ";
-    const energyHint = ["E","F","G","H"].includes(energyClass) ? "Pruefe energetische Verbesserungen an Heizung, Gebaeudehuelle und Fenstern. Dafuer koennen Foerderprogramme von KfW, BAFA oder Landesinstituten in Frage kommen." : "Pruefe dennoch, ob energetische Massnahmen langfristig Kosten senken und foerderfaehig sind.";
+    const selfHint = selfWorkCandidates.length ? ("Einfache Arbeiten wie " + selfWorkCandidates.slice(0,3).join(", ") + " können teilweise in Eigenleistung möglich sein. ") : "Eigenleistung lohnt sich meist nur bei einfachen Arbeiten wie Rückbau, Maler- oder Bodenarbeiten. ";
+    const proHint = proWorkCandidates.length ? ("Für " + proWorkCandidates.slice(0,3).join(", ") + " solltest du Fachangebote vergleichen. ") : "Komplexe Gewerke sollten fachlich angeboten und kalkuliert werden. ";
+    const energyHint = ["E","F","G","H"].includes(energyClass) ? "Prüfe energetische Verbesserungen an Heizung, Gebäudehülle und Fenstern. Dafür können Förderprogramme von KfW, BAFA oder Landesinstituten in Frage kommen." : "Prüfe dennoch, ob energetische Maßnahmen langfristig Kosten senken und förderfähig sind.";
     return (selfHint + proHint + energyHint).slice(0,500);
   })();
 
@@ -5209,38 +5313,49 @@ function buildPdf(){
 
   if(isOwnUse){
     const purchaseAncillaryOverview = m.tax + m.notary + m.buyBroker;
-    const purchasePriceTone = m.maxBuy >= m.p ? "priceGood" : "priceBad";
+    const purchasePriceTone = !(m.p>0)?"neutral":m.maxBuy >= m.p ? "priceGood" : "priceBad";
     drawOwnUseOverview([
-      {title:"Kaufpreis", value:pdfMoney(m.p), note:m.maxBuy >= m.p ? "unter maximal vertretbarem Kaufpreis" : "ueber maximal vertretbarem Kaufpreis", tone:purchasePriceTone},
+      {title:"Kaufpreis", value:m.p>0?pdfMoney(m.p):"–", note:!(m.p>0)?"Kaufpreis fehlt":m.maxBuy >= m.p ? "unter maximal vertretbarem Kaufpreis" : "über maximal vertretbarem Kaufpreis", tone:purchasePriceTone},
       {title:"Kaufnebenkosten gesamt", value:pdfMoney(purchaseAncillaryOverview), note:"Grunderwerbsteuer, Notar und Makler", tone:"neutral"},
       {title:"Maximal vertretbarer Kaufpreis", value:pdfMoney(m.maxBuy), note:"auf Basis deiner Annahmen", tone:"neutral"},
       {title:"Modernisierung", value:pdfMoney(m.reno), note:"geplanter Sanierungsbedarf", tone:"neutral"},
-      {title:"Eigenkapital", value:pdfMoney(m.ownEquityInput), note:"von dir eingesetzt", tone:"neutral"},
-      {title:"Kreditsumme", value:pdfMoney(m.debt), note:"nach Eigenkapital", tone:"neutral"},
+      {title:"Eigenkapitalbedarf", value:pdfMoney(m.equity), note:Math.abs(m.ownEquityInput-m.equity)>1?"Eingegeben: "+pdfMoney(m.ownEquityInput):"laut Finanzierungsquote", tone:"neutral"},
+      {title:"Kreditsumme", value:pdfMoney(m.debt), note:"laut Finanzierungsquote", tone:"neutral"},
       {title:"Monatliche Kreditrate (Zins + Tilgung)", value:pdfMoney(pdfMonthlyCreditTotal), note:"inkl. weiterer Finanzierung", tone:"neutral"},
       {title:"Laufende Kosten", value:pdfMoney(val("holding")) + " / Monat", note:"monatlich hinterlegter Wert (WEG, Energie, Versicherung etc.)", tone:"neutral"}
     ]);
   } else {
     drawKpiGrid([
-      {title:"Kaufpreis", value:pdfMoney(m.p), note:"dein verhandelter Ankaufspreis", tone:"blue"},
-      {title:"Gewinn nach Steuer", value:pdfMoney(profitAfterTax), note:"voraussichtliches Ergebnis", tone:profitAfterTax >= 0 ? "green" : "red"},
-      {title:"Eigenes Geld im Projekt", value:pdfMoney(m.equity), note:"voraussichtlicher Kapitalbedarf", tone:"neutral"},
-      {title:"Rendite auf eigenes Geld", value:pdfPercent(m.roi*100), note:"ROI auf dein Eigenkapital", tone:m.roi >= 0.15 ? "green" : "yellow"}
+      {title:"Kaufpreis", value:m.p>0?pdfMoney(m.p):"-", note:"deine Kaufpreisannahme", tone:"neutral"},
+      {title:"Gewinn nach Steuer", value:flipDecisionMoney(profitAfterTax), note:flipReady?"Modellrechnung":"Berechnungsbasis unvollständig", tone:"neutral"},
+      {title:"Eigenes Geld im Projekt", value:flipDecisionMoney(m.equity), note:flipReady?"voraussichtlicher Kapitalbedarf":"Berechnungsbasis unvollständig", tone:"neutral"},
+      {title:"Rendite auf eigenes Geld", value:flipReady&&m.equity>0?pdfPercent(m.roi*100):"-", note:flipReady?(m.equity>0?"ROI vor Steuer auf Eigenkapital":"nicht definiert ohne Eigenkapital"):"Berechnungsbasis unvollständig", tone:"neutral"}
     ]);
   }
 
+  if(!isOwnUse && flipReady){
+    section("Entscheidungsgrenzen", 40);
+    compactLine("Verkauf zum Nullpunkt", pdfMoney(Math.ceil(m.breakEven)),true);
+    compactLine("Abstand zum Nullpunkt (Verkaufspreis)",pdfMoney(m.s-m.breakEven));
+    compactLine("Verkaufspreis für Ziel-Gewinn und Ziel-Marge",pdfMoney(Math.ceil(m.goalSale)));
+    compactLine("Kaufpreisgrenze für Ziel-Gewinn",pdfMoney(Math.floor(m.maxBuy)),true);
+    compactLine("Abstand zur Kaufpreisgrenze",pdfMoney(m.maxBuy-m.p));
+    drawInfoBox("Wie du die Grenzen liest",
+      "Die Grenzen gelten nur mit den angegebenen Kosten, der Finanzierung und deiner eigenen Verkaufspreis-Annahme. Die Kaufpreisgrenze bezieht sich auf den Ziel-Gewinn vor Steuer, die Verkaufsgrenze auf Gewinn und Marge. Sie sind keine Marktwertermittlung. Prüfe erzielbare Verkaufspreise mit vergleichbaren Verkäufen, Kosten mit Angeboten und die Finanzierung mit einer Bank.",
+      {bodySize:8.2,padding:4,tight:true,justify:true});
+  }
   drawInfoBox("Optimierungspotenzial", optimizationText, {fill:[248,250,252], stroke:[226,232,240], bodySize:8.0, titleSize:9.5, minHeight:16});
 
   addPage(null, "Übersicht der Einzelpositionen");
   section("Objekt & Ankauf", 74);
   compactLine("Berechnung", isOwnUse ? "Eigennutzung" : "Fix und Flip", true);
   compactLine("Kaufpreis", pdfMoney(m.p), true);
-  compactLine("Wohnflaeche", area ? area.toLocaleString("de-DE",{maximumFractionDigits:1})+" m2" : "-");
-  compactLine("Kaufpreis pro m2", area ? pdfMoney(m.p/area)+" / m2" : "-");
+  compactLine("Wohnfläche", area ? area.toLocaleString("de-DE",{maximumFractionDigits:1})+" m²" : "-");
+  compactLine("Kaufpreis pro m²", area ? pdfMoney(m.p/area)+" / m²" : "-");
   compactLine("Baujahr", $("buildYear").value && $("buildYear").value.length===4 ? $("buildYear").value : "-");
-  compactLine("Grundstuecksgroesse", val("plotArea") > 0 ? val("plotArea").toLocaleString("de-DE",{maximumFractionDigits:1})+" m2" : "-");
+  compactLine("Grundstücksgröße", val("plotArea") > 0 ? val("plotArea").toLocaleString("de-DE",{maximumFractionDigits:1})+" m²" : "-");
   compactLine("Energieeffizienzklasse", $("energyClass").value || "-");
-  compactLine("Energiebedarf", val("energyDemand") > 0 ? val("energyDemand").toLocaleString("de-DE",{maximumFractionDigits:1})+" kWh/(m2*a)" : "-");
+  compactLine("Energiebedarf", val("energyDemand") > 0 ? val("energyDemand").toLocaleString("de-DE",{maximumFractionDigits:1})+" kWh/(m²*a)" : "-");
   ensureSpace(5.8);
   doc.setTextColor(23,32,51);
   doc.setFont("helvetica","normal");
@@ -5249,9 +5364,9 @@ function buildPdf(){
   doc.text(marketValueLabel, left, y);
   const marketValueLabelWidth = doc.getTextWidth(marketValueLabel);
   doc.setFontSize(7.2);
-  doc.text(isOwnUse ? " (Deine Annahme)" : " (kalkulatorisch vorbelegt / editierbar)", left + marketValueLabelWidth, y);
+  doc.text(isOwnUse||flipAssessment?.ownSaleEstimate ? " (Deine Annahme)" : " (eigene Annahme fehlt)", left + marketValueLabelWidth, y);
   doc.setFontSize(9.2);
-  doc.text(pdfSafeText(pdfMoney(m.s)), right, y, {align:"right"});
+  doc.text(pdfSafeText(isOwnUse||flipAssessment?.ownSaleEstimate?pdfMoney(m.s):"-"), right, y, {align:"right"});
   y += 5.1;
   compactLine("Bundesland", stateEl.value);
 
@@ -5300,7 +5415,11 @@ function buildPdf(){
     page2Line("Tilgung", pdfMoney(m.repayment));
     lineWithSuffix("Monatlich laufende Kosten", "WEG, Energie, Versicherung etc.", pdfMoney(val("holding")), false, true, true);
   } else {
-    line("Eigenkapital", pdfMoney(m.ownEquityInput), true);
+    line("Eigenkapitalbedarf", pdfMoney(m.equity), true);
+    if(Math.abs(m.ownEquityInput-m.equity)>1){
+      line("Eigenkapital eingegeben",pdfMoney(m.ownEquityInput));
+      line(m.ownEquityInput>m.equity?"Über Bedarf laut Quote":"Fehlbetrag laut Quote",pdfMoney(Math.abs(m.ownEquityInput-m.equity)));
+    }
     lineWithSuffix("Kreditsumme", pdfFinancingRatioSuffix, pdfMoney(m.debt), true);
     line("Monatliche Zinsbelastung", pdfMoney(pdfMainMonthlyInterest));
     line("Monatliche Tilgung", pdfMoney(pdfMainMonthlyRepayment));
@@ -5317,16 +5436,16 @@ function buildPdf(){
 
   if(!isOwnUse) page2Section("Kalkulatorische Zusatzinfo", 51); else section("Kalkulatorische Zusatzinfo", 150);
   if(!isOwnUse){
-    page2Line("Gewinn vor Steuer", pdfMoney(m.profit), true);
-    page2Line("Persoenlicher Steuersatz", pdfPercent(val("personalTax")));
-    page2Line("Gewinn nach Steuer", pdfMoney(profitAfterTax), true);
-    page2Line("Marge", pdfPercent(m.margin*100));
+    page2Line("Gewinn vor Steuer", flipDecisionMoney(m.profit), true);
+    page2Line("Persönlicher Steuersatz", pdfPercent(val("personalTax")));
+    page2Line("Gewinn nach Steuer", flipDecisionMoney(profitAfterTax), true);
+    page2Line("Marge", flipDecisionPercent(m.margin*100));
   }
   if(!isOwnUse){
-    page2Line("Eigenes Geld im Projekt", pdfMoney(m.equity), true);
+    page2Line("Eigenes Geld im Projekt", flipDecisionMoney(m.equity), true);
   }
   if(!isOwnUse){
-    page2Line("Rendite auf eigenes Geld", pdfPercent(m.roi*100));
+    page2Line("Rendite auf eigenes Geld", flipReady&&m.equity>0?pdfPercent(m.roi*100):"-");
   }
   if(isOwnUse){
     ensureSpace(48);
@@ -5357,9 +5476,9 @@ function buildPdf(){
     line("Davon auf Energieabschlag angerechnet", pdfMoney(Math.min(m.ownUseGrossEnergyDiscount,m.ownUseEnergyReno)));
     line("Verbleibender Energieabschlag", pdfMoney(m.ownUseResidualEnergyDiscount), true);
   } else {
-    line("Max. sinnvoller Kaufpreis", pdfMoney(m.maxBuy), true);
-    line("Nullpunkt Verkauf", pdfMoney(m.breakEven));
-    line("Sicherheitspuffer", pdfPercent(m.safety*100));
+    line("Kaufpreisgrenze für Ziel-Gewinn", flipDecisionMoney(Math.floor(m.maxBuy)), true);
+    line("Nullpunkt Verkauf", flipDecisionMoney(Math.ceil(m.breakEven)));
+    line("Sicherheitspuffer", flipDecisionPercent(m.safety*100));
   }
 
   if(!isOwnUse){
@@ -5369,18 +5488,28 @@ function buildPdf(){
     page2Line("Verfügbares Eigenkapital", pdfMoney(val("maxEquity")));
     page2Line("Eigenkapital im Projekt", pdfMoney(m.ownEquityInput));
     page2Line("Mindest-Rendite", pdfPercent(val("targetRoi")));
-    page2Line("Persoenlicher Steuersatz", pdfPercent(val("personalTax")));
+    page2Line("Persönlicher Steuersatz", pdfPercent(val("personalTax")));
 
     if($("scenarioSection")){
-      const stressSalePct = Math.max(0,val("stressSalePct"));
-      const stressRenoPct = Math.max(0,val("stressRenoPct"));
-      const stressSaleProfit = model({sale:m.s*(1-stressSalePct/100)}).profit;
-      const stressRenoProfit = model({reno:m.renoBase*(1+stressRenoPct/100)}).profit;
-      page2Section("Szenario - Was waere wenn?", 29);
-      page2Line("Verkaufspreis niedriger", pdfPercent(stressSalePct));
-      page2Line("Gewinn bei Verkaufs-Stress", pdfMoney(stressSaleProfit), true);
-      page2Line("Sanierung teurer", pdfPercent(stressRenoPct));
-      page2Line("Gewinn bei Sanierungs-Stress", pdfMoney(stressRenoProfit), true);
+      const stress=flipAssessment.stress;
+      page2Section("Szenario - Was wäre wenn?", 45);
+      if(flipReady){
+        page2Line("Verkaufspreis niedriger", pdfPercent(stress.salePct));
+        page2Line("Gewinn bei Verkaufs-Stress (vor Steuer)",stress.saleFundingGap>0?"-":pdfMoney(stress.saleProfit),true);
+        if(stress.saleFundingGap>0) page2Line("Finanzierungslücke bei Verkaufs-Stress",pdfMoney(stress.saleFundingGap),true);
+        page2Line("Sanierung teurer (auf Sanierung netto)",pdfPercent(stress.renoPct));
+        page2Line("Gewinn bei Sanierungs-Stress (vor Steuer)",stress.renoFundingGap>0?"-":pdfMoney(stress.renoProfit),true);
+        if(stress.renoFundingGap>0) page2Line("Finanzierungslücke bei Sanierungs-Stress",pdfMoney(stress.renoFundingGap),true);
+        page2Line("Gewinn bei beiden Stressfällen (vor Steuer)",stress.combinedFundingGap>0?"-":pdfMoney(stress.combinedProfit),true);
+        if(stress.combinedFundingGap>0) page2Line("Finanzierungslücke bei beiden Stressfällen",pdfMoney(stress.combinedFundingGap),true);
+        page2Line("Ein Monat länger: zusätzliche Zins-/Haltekosten",stress.delayedFundingGap>0?"-":pdfMoney(stress.extraMonthCosts),true);
+        if(stress.delayedFundingGap>0) page2Line("Finanzierungslücke bei einem weiteren Monat",pdfMoney(stress.delayedFundingGap),true);
+        drawInfoBox("Annahmen der Stress-Rechnung",
+          "Die beiden Prozentwerte stammen aus deinem Rechner. Im kombinierten Test sinkt der Verkaufspreis und steigt das Netto-Sanierungsbudget gleichzeitig, einschließlich des gewählten Puffers. Die Haltezeit bleibt dabei unverändert. Der separate zusätzliche Monat verändert nur die Projektdauer; Zinsen und laufende Kosten werden neu gerechnet. Keine Prognose oder gesicherte Marktpreise.",
+          {bodySize:8.2,tight:true,justify:true});
+      }else{
+        drawInfoBox("Keine Stress-Auswertung","Erst nach Eingabe der fehlenden Projektdaten lassen sich Gewinn, Sicherheitspuffer und Stress-Szenarien sinnvoll berechnen.",{bodySize:8.2,tight:true});
+      }
     }
   }
 
@@ -5400,7 +5529,7 @@ function buildPdf(){
   ];
   if(!isOwnUse) costRows.push(["Verkaufskosten", sellingCosts]);
   const costTotal = costRows.reduce((sum,row)=>{
-    if(isOwnUse && row[0]==="Tilgung") return sum;
+    if(row[0]==="Tilgung") return sum;
     return sum + row[1];
   },0);
 
@@ -5417,7 +5546,7 @@ function buildPdf(){
   doc.setFont("helvetica","normal");
   doc.setFontSize(8);
   doc.setTextColor(100,110,125);
-  const costPeriodNote = "Hinweis: Die laufzeitabhaengigen Werte in dieser Uebersicht beziehen sich auf den Betrachtungszeitraum "
+  const costPeriodNote = "Hinweis: Die laufzeitabhängigen Werte in dieser Übersicht beziehen sich auf den Betrachtungszeitraum "
     + costPeriodLabel + " (" + costPeriodMonths + ").";
   const costPeriodLines = doc.splitTextToSize(pdfSafeText(costPeriodNote), 178);
   doc.text(costPeriodLines, left, y);
@@ -5429,11 +5558,13 @@ function buildPdf(){
       lineWithSuffix("Laufende Kosten", "WEG, Energie, Versicherung etc.", pdfMoney(value), false, false, true);
     } else if(isOwnUse && label==="Verkaufskosten"){
       lineWithSuffix("Verkaufskosten", "nur bei Verkauf", pdfMoney(value), false, false, true);
+    } else if(!isOwnUse && label==="Tilgung"){
+      lineWithSuffix("Tilgung", "reduziert Restschuld, nicht Projektaufwand", pdfMoney(value), false, false, true);
     } else {
       line(label,pdfMoney(value));
     }
   });
-  line("Gesamt", pdfMoney(costTotal), true);
+  line(isOwnUse?"Gesamt":"Projektaufwand ohne Tilgung", pdfMoney(costTotal), true);
 
   // Danach ALLE erfassten Sanierungswerte, jeweils klar mit Betrag und Richtwert.
   const sqmTrades = trades.filter(t=>t.mode==="sqm").sort((a,b)=>a.name.localeCompare(b.name,"de"));
@@ -5444,15 +5575,15 @@ function buildPdf(){
   doc.setFont("helvetica","bold");
   doc.setFontSize(9);
   doc.setTextColor(23,32,51);
-  doc.text("Nach Wohnflaeche vorbelegt", left, y);
+  doc.text("Nach Wohnfläche vorbelegt", left, y);
   y += 6;
 
   sqmTrades.forEach(t=>{
     const amount = Number.isFinite(Number(tradeValues[t.key])) ? Number(tradeValues[t.key]) : 0;
     const usedArea = area || 0;
-    let detail = "Richtwert " + Number(t.rate).toLocaleString("de-DE",{maximumFractionDigits:0}) + " EUR/m2";
+    let detail = "Richtwert " + Number(t.rate).toLocaleString("de-DE",{maximumFractionDigits:0}) + " EUR/m²";
     if(usedArea > 0){
-      detail += " | " + usedArea.toLocaleString("de-DE",{maximumFractionDigits:1}) + " m2";
+      detail += " | " + usedArea.toLocaleString("de-DE",{maximumFractionDigits:1}) + " m²";
     }
     if(t.defaultOff){
       detail += " | optional";
@@ -5467,7 +5598,7 @@ function buildPdf(){
   doc.setFont("helvetica","bold");
   doc.setFontSize(9);
   doc.setTextColor(23,32,51);
-  doc.text("Pauschal / Stueck", left, y);
+  doc.text("Pauschal / Stück", left, y);
   y += 6;
 
   otherTrades.forEach(t=>{
@@ -5477,14 +5608,14 @@ function buildPdf(){
 
     if(hint && hint.areaKey && hint.rate){
       const enteredArea = getTradeAreaValue(hint);
-      detail = "Richtwert " + Number(hint.rate).toLocaleString("de-DE",{maximumFractionDigits:0}) + " EUR/m2";
+      detail = "Richtwert " + Number(hint.rate).toLocaleString("de-DE",{maximumFractionDigits:0}) + " EUR/m²";
       if(enteredArea > 0){
-        detail += " | " + enteredArea.toLocaleString("de-DE",{maximumFractionDigits:1}) + " m2";
+        detail += " | " + enteredArea.toLocaleString("de-DE",{maximumFractionDigits:1}) + " m²";
       }
     } else if(t.name==="Neuer Wärmeerzeuger"){
       detail = "Richtwert ca. 15.000 EUR pauschal";
     } else if(t.unit==="Stk."){
-      detail = "Stueckposition | individuell erfasster Betrag";
+      detail = "Stückposition | individuell erfasster Betrag";
     } else {
       detail = "Pauschalposition | individuell erfasster Betrag";
     }
@@ -5508,16 +5639,16 @@ function buildPdf(){
 
   // Abschlussseite: Checkliste zu den wichtigsten Kostentreibern.
   // Eigene Ueberschrift, aber dieselbe Marken-Kopfzeile mit Logo wie auf allen anderen Seiten.
-  addPage("Checkliste vor dem Immobilienkauf", "Wichtige Kostentreiber vor Kauf und Sanierung pruefen");
+  addPage("Checkliste vor dem Immobilienkauf", "Wichtige Kostentreiber vor Kauf und Sanierung prüfen");
 
   drawInfoBox(
-    "Wofuer ist diese Checkliste?",
-    "Diese Checkliste hilft dir, vor dem Kauf die groessten moeglichen Kostentreiber systematisch zu pruefen und offene Punkte fuer Besichtigung, Fachfirmen, Finanzierung oder Kaufentscheidung festzuhalten. Sie ist eine Orientierungshilfe und hat keinen Anspruch auf Vollstaendigkeit. Bei Unsicherheiten sollten geeignete Fachleute hinzugezogen werden.",
+    "Wofür ist diese Checkliste?",
+    "Diese Checkliste hilft dir, vor dem Kauf die größten möglichen Kostentreiber systematisch zu prüfen und offene Punkte für Besichtigung, Fachfirmen, Finanzierung oder Kaufentscheidung festzuhalten. Sie ist eine Orientierungshilfe und hat keinen Anspruch auf Vollständigkeit. Bei Unsicherheiten sollten geeignete Fachleute hinzugezogen werden.",
     {fill:[248,250,252], stroke:[226,232,240], bodySize:8.7, titleSize:10, minHeight:24}
   );
   y += 6;
 
-  const checklistPage=()=>addPage("Checkliste vor dem Immobilienkauf", "Wichtige Kostentreiber vor Kauf und Sanierung pruefen – Fortsetzung");
+  const checklistPage=()=>addPage("Checkliste vor dem Immobilienkauf", "Wichtige Kostentreiber vor Kauf und Sanierung prüfen – Fortsetzung");
   const checklistItem = (title, text) => {
     doc.setFont("helvetica","normal");doc.setFontSize(8.2);
     const lines=window.NICPDF.wrapParagraph(doc,text,171),step=window.NICPDF.lineHeight(doc,1.30);
@@ -5534,67 +5665,67 @@ function buildPdf(){
 
   doc.setFont("helvetica","bold");
   doc.setFontSize(12);
-  doc.text("Die groessten Kostentreiber pruefen", left, y);
+  doc.text("Die größten Kostentreiber prüfen", left, y);
   y += 8;
 
   checklistItem(
     "Kaufpreis & Marktwert",
-    "Ist der Kaufpreis im Vergleich zu Lage, Zustand, Wohnflaeche und vergleichbaren Objekten plausibel? Marktwert-Annahme und moeglichen Verhandlungsspielraum kritisch pruefen."
+    "Ist der Kaufpreis im Vergleich zu Lage, Zustand, Wohnfläche und vergleichbaren Objekten plausibel? Marktwert-Annahme und möglichen Verhandlungsspielraum kritisch prüfen."
   );
   checklistItem(
     "Kaufnebenkosten",
-    "Grunderwerbsteuer, Notar, Grundbuch, Makler und moegliche Finanzierungskosten vollstaendig beruecksichtigen. Pruefen, welche Kosten mit Eigenkapital bezahlt werden muessen."
+    "Grunderwerbsteuer, Notar, Grundbuch, Makler und mögliche Finanzierungskosten vollständig berücksichtigen. Prüfen, welche Kosten mit Eigenkapital bezahlt werden müssen."
   );
   checklistItem(
-    "Dach & Gebaeudehuelle",
-    "Alter, Undichtigkeiten, Daemmung, Dachstuhl, Fassade und moegliche Feuchte- oder Putzschaeden pruefen. Groessere Arbeiten an Dach und Fassade koennen schnell hohe Zusatzkosten verursachen."
+    "Dach & Gebäudehülle",
+    "Alter, Undichtigkeiten, Dämmung, Dachstuhl, Fassade und mögliche Feuchte- oder Putzschäden prüfen. Größere Arbeiten an Dach und Fassade können schnell hohe Zusatzkosten verursachen."
   );
   checklistItem(
     "Heizung & Energie",
-    "Alter und Zustand von Heizung, Warmwasserbereitung und Heizkoerpern pruefen. Energieausweis, Energiebedarf und moegliche energetische Sanierungen fuer Fenster, Dach, Fassade oder Heizung beachten."
+    "Alter und Zustand von Heizung, Warmwasserbereitung und Heizkörpern prüfen. Energieausweis, Energiebedarf und mögliche energetische Sanierungen für Fenster, Dach, Fassade oder Heizung beachten."
   );
   checklistItem(
-    "Fenster & Tueren",
-    "Alter, Verglasung, Dichtheit und Anzahl der Fenster sowie Zustand der Innen- und Aussentueren erfassen. Austauschbedarf moeglichst vorab kalkulieren."
+    "Fenster & Türen",
+    "Alter, Verglasung, Dichtheit und Anzahl der Fenster sowie Zustand der Innen- und Außentüren erfassen. Austauschbedarf möglichst vorab kalkulieren."
   );
   checklistItem(
     "Elektroinstallation",
-    "Sicherungskasten, Leitungen, Steckdosen, Schutzschalter und sichtbare Altinstallationen pruefen. Bei aelteren Anlagen Fachbetrieb zur Einschaetzung hinzuziehen."
+    "Sicherungskasten, Leitungen, Steckdosen, Schutzschalter und sichtbare Altinstallationen prüfen. Bei älteren Anlagen Fachbetrieb zur Einschätzung hinzuziehen."
   );
   checklistItem(
-    "Sanitaer, Leitungen & Baeder",
-    "Wasser- und Abwasserleitungen, Leitungsalter, Wasserdruck, sichtbare Feuchteschaeden und Zustand der Baeder pruefen. Verdeckte Leitungsschaeden koennen teuer werden."
+    "Sanitär, Leitungen & Bäder",
+    "Wasser- und Abwasserleitungen, Leitungsalter, Wasserdruck, sichtbare Feuchteschäden und Zustand der Bäder prüfen. Verdeckte Leitungsschäden können teuer werden."
   );
   checklistItem(
     "Feuchtigkeit, Keller & Schimmel",
-    "Keller, Sockel, Aussenwaende, Fensterlaibungen und Baeder auf Feuchtigkeit, Geruch, Verfaerbungen oder Schimmelspuren pruefen. Ursache vor einer Kalkulation klaeren."
+    "Keller, Sockel, Außenwände, Fensterlaibungen und Bäder auf Feuchtigkeit, Geruch, Verfärbungen oder Schimmelspuren prüfen. Ursache vor einer Kalkulation klären."
   );
   checklistItem(
     "Innenausbau",
-    "Boeden, Waende, Decken, Trockenbau, Malerarbeiten, Kueche und sonstige Ausbauarbeiten erfassen. Eigenleistung nur dort einplanen, wo Zeit, Koennen und Gewaehrleistungsrisiko realistisch sind."
+    "Böden, Wände, Decken, Trockenbau, Malerarbeiten, Küche und sonstige Ausbauarbeiten erfassen. Eigenleistung nur dort einplanen, wo Zeit, Können und Gewährleistungsrisiko realistisch sind."
   );
   checklistItem(
     "Tragwerk & Grundriss",
-    "Auffaellige Risse, Durchbiegungen, geplante Wanddurchbrueche und Grundrissaenderungen vorab pruefen. Bei Eingriffen in tragende Bauteile Statik und Genehmigungen beruecksichtigen."
+    "Auffällige Risse, Durchbiegungen, geplante Wanddurchbrüche und Grundrissänderungen vorab prüfen. Bei Eingriffen in tragende Bauteile Statik und Genehmigungen berücksichtigen."
   );
   checklistItem(
     "Aussenanlagen & Entsorgung",
-    "Zufahrt, Terrasse, Garten, Zaun, Entwaesserung sowie Rueckbau- und Entsorgungskosten nicht vergessen. Bei Altbauten koennen schadstoffhaltige Baustoffe zusaetzliche Kosten ausloesen."
+    "Zufahrt, Terrasse, Garten, Zaun, Entwässerung sowie Rückbau- und Entsorgungskosten nicht vergessen. Bei Altbauten können schadstoffhaltige Baustoffe zusätzliche Kosten auslösen."
   );
   checklistItem(
     "Reserve & Angebote",
-    "Fuer wesentliche Gewerke moeglichst konkrete Angebote einholen und einen realistischen Sanierungspuffer einplanen. Besonders teure oder unklare Positionen vor Kauf priorisieren."
+    "Für wesentliche Gewerke möglichst konkrete Angebote einholen und einen realistischen Sanierungspuffer einplanen. Besonders teure oder unklare Positionen vor Kauf priorisieren."
   );
   checklistItem(
-    "Foerderung & Finanzierung",
-    "Vor Beauftragung energetischer Massnahmen pruefen, ob KfW-, BAFA- oder regionale Foerderprogramme in Frage kommen. Foerderbedingungen und Fristen koennen sich aendern."
+    "Förderung & Finanzierung",
+    "Vor Beauftragung energetischer Maßnahmen prüfen, ob KfW-, BAFA- oder regionale Förderprogramme in Frage kommen. Förderbedingungen und Fristen können sich ändern."
   );
 
   y += 3;
   doc.setFont("helvetica","italic");
   doc.setFontSize(7.8);
   doc.setTextColor(100,110,125);
-  const checklistNote = "Hinweis: Diese Checkliste ersetzt keine technische Gebaeudepruefung, Energieberatung, Rechtsberatung oder fachliche Begutachtung. Je nach Objekt koennen weitere Kosten- und Risikofaktoren relevant sein.";
+  const checklistNote = "Hinweis: Diese Checkliste ersetzt keine technische Gebäudeprüfung, Energieberatung, Rechtsberatung oder fachliche Begutachtung. Je nach Objekt können weitere Kosten- und Risikofaktoren relevant sein.";
   const checklistNoteLines=window.NICPDF.wrapParagraph(doc,checklistNote,178);
   if(y+checklistNoteLines.length*window.NICPDF.lineHeight(doc,1.30)>276){checklistPage();doc.setFont("helvetica","italic");doc.setFontSize(7.8);doc.setTextColor(100,110,125);}
   window.NICPDF.drawParagraph(doc,checklistNoteLines,left,y,178,{align:"left",lineHeightFactor:1.30});
@@ -5667,9 +5798,9 @@ function nicPdfReportName(mode,now=new Date()){
 async function savePdf(){
   render();
   const btn = $("savePdf");
-  const oldText = btn.textContent;
+  // The download button contains an SVG, not a text label. Keep it intact.
   btn.disabled = true;
-  btn.textContent = "…";
+  btn.setAttribute("aria-busy", "true");
 
   try{
     await preparePdfBrandLogo();
@@ -5684,7 +5815,7 @@ async function savePdf(){
     alert("Das PDF konnte nicht erstellt oder gespeichert werden. Bitte versuche es erneut.");
   }finally{
     btn.disabled = false;
-    btn.textContent = oldText;
+    btn.removeAttribute("aria-busy");
   }
 }
 
@@ -7180,6 +7311,9 @@ if ("serviceWorker" in navigator) {
 </script>
 
 
+
+
+
 <script>
 // V8.321 Marktwert nach Sanierung immer aus der aktuellen Formel aktualisieren
 (function(){
@@ -7916,6 +8050,7 @@ if ("serviceWorker" in navigator) {
     el.placeholder="";
     flipSaleManualOverride=false;
     localStorage.setItem(FLIP_SALE_OVERRIDE_KEY,"0");
+    localStorage.removeItem(FLIP_SALE_SOURCE_KEY);
     saveValue();
     try{ setSaleRecalculatedState(true); }catch(_err){}
     return true;
@@ -7936,16 +8071,20 @@ if ("serviceWorker" in navigator) {
 
     // Direkte Nutzereingaben ebenfalls sofort im eigenen Speicher sichern.
     el.addEventListener("input",function(){
-      flipSaleManualOverride=true;
-      localStorage.setItem(FLIP_SALE_OVERRIDE_KEY,"1");
+      flipSaleManualOverride=val(FIELD_ID)>0;
+      localStorage.setItem(FLIP_SALE_OVERRIDE_KEY,flipSaleManualOverride?"1":"0");
+      localStorage.removeItem(FLIP_SALE_SOURCE_KEY);
       setSaleRecalculatedState(false);
       saveValue();
+      try{ render(); }catch(_err){}
     });
     el.addEventListener("change",function(){
-      flipSaleManualOverride=true;
-      localStorage.setItem(FLIP_SALE_OVERRIDE_KEY,"1");
+      flipSaleManualOverride=val(FIELD_ID)>0;
+      localStorage.setItem(FLIP_SALE_OVERRIDE_KEY,flipSaleManualOverride?"1":"0");
+      localStorage.removeItem(FLIP_SALE_SOURCE_KEY);
       setSaleRecalculatedState(false);
       saveValue();
+      try{ render(); }catch(_err){}
     });
   }
 
@@ -8624,6 +8763,9 @@ if ("serviceWorker" in navigator) {
     const {jsPDF}=window.jspdf;
     const doc=new jsPDF({unit:'mm',format:'a4',orientation:'portrait'});
     const m=rentalModel();
+    const complete=m.purchase>0&&m.coldRent>0&&m.totalInvestment>0;
+    const euroCents=new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
+    const exactMoney=n=>n==null||!Number.isFinite(n)?'–':euroCents.format(Math.abs(n)<0.005?0:n)+' EUR';
     const L=16,R=194,W=178,pageBottom=278;
     let y=43;
 
@@ -8785,6 +8927,8 @@ if ("serviceWorker" in navigator) {
     });
     y+=7;
 
+    // Keep the overview title, explanatory line and all six cards together.
+    if(y+95>pageBottom) addPage('Wichtigste Kennzahlen');
     doc.setFont('helvetica','bold');
     doc.setFontSize(12);
     doc.setTextColor(23,32,51);
@@ -8805,11 +8949,12 @@ if ("serviceWorker" in navigator) {
     y+=Math.max(7,overviewLines.length*4+2);
 
     drawKpiGrid([
-      {title:'Bruttomietrendite',value:pct(m.grossYield),note:'Jahresnettokaltmiete ÷ Kaufpreis'},
-      {title:'Nettomietrendite',value:pct(m.netYield),note:'Nettoertrag vor Finanzierung ÷ Gesamtinvestition'},
-      {title:'Rendite auf dein Eigenkapital',value:pct(m.cashOnCash),note:'jährlicher Cashflow ÷ eingesetztes Eigenkapital'},
-      {title:'Kaufpreisfaktor',value:m.factor==null?'–':m.factor.toFixed(1).replace('.',',')+' ×',note:'Kaufpreis ÷ Jahresnettokaltmiete'},
-      {title:'Break-even-Nettokaltmiete',value:m.breakEven==null?'–':money(m.breakEven)+' / Monat',note:'notwendige Monatsmiete für Cashflow 0 €'}
+      {title:'Monatlicher Cashflow',value:complete?exactMoney(m.cashflow):'–',note:'vor persönlicher Einkommensteuer'},
+      {title:'Bruttomietrendite',value:complete?pct(m.grossYield):'–',note:'Jahresnettokaltmiete ÷ Kaufpreis'},
+      {title:'Nettomietrendite',value:complete?pct(m.netYield):'–',note:'Nettoertrag vor Finanzierung ÷ Gesamtinvestition'},
+      {title:'Rendite auf dein Eigenkapital',value:complete?pct(m.cashOnCash):'–',note:'jährlicher Cashflow ÷ eingesetztes Eigenkapital'},
+      {title:'Kaufpreisfaktor',value:!complete||m.factor==null?'–':m.factor.toFixed(1).replace('.',',')+' ×',note:'Kaufpreis ÷ Jahresnettokaltmiete'},
+      {title:'Break-even-Nettokaltmiete',value:!complete||m.breakEven==null?'–':money(m.breakEven)+' / Monat',note:'notwendige Monatsmiete für Cashflow 0 €'}
     ]);
 
     addPage('Übersicht der Einzelpositionen');
@@ -8854,6 +8999,65 @@ if ("serviceWorker" in navigator) {
       'Der ausgewiesene Cashflow ist eine Orientierungsrechnung vor persönlicher Einkommensteuer. Eine mögliche AfA kann den steuerpflichtigen Überschuss reduzieren, ist aber kein eigener Geldzufluss. Mietsteigerungen und Wertentwicklung sind nicht garantiert und in der laufenden Cashflowrechnung nicht enthalten.',
       {fill:[248,250,252],stroke:[226,232,240],bodySize:7.8,titleSize:9.2,minHeight:20}
     );
+
+    // A reproducible cashflow bridge: identical values and cost treatment as
+    // the calculator, not a second financial model or after-tax projection.
+    addPage('Cashflow, Liquidität und Entscheidungshilfe');
+    section('So entsteht dein Cashflow',23);
+    if(!complete){
+      drawInfoBox('Auswertung noch nicht belastbar','Kaufpreis oder Nettokaltmiete fehlen. Die Liquiditätsrechnung und die Risikoszenarien werden erst mit diesen Pflichtangaben berechnet. Auch die Eigentümerkosten, Finanzierung und verfügbaren Rücklagen müssen vor einer Entscheidung vollständig geprüft werden.',{bodySize:8.7,padding:5});
+    }else{
+      const monthlyNet=m.effective-m.owner;
+      const cashRow=(label,monthly,annual,bold=false)=>{
+        doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(8.7);doc.setTextColor(23,32,51);
+        const lines=window.NICPDF.wrapParagraph(doc,label,96);
+        const lineH=window.NICPDF.lineHeight(doc,1.15),step=Math.max(5.5,lines.length*lineH+1.5);
+        ensureSpace(step+2);
+        doc.text(lines,L,y,{lineHeightFactor:1.15});
+        doc.text(exactMoney(monthly),145,y,{align:'right'});
+        doc.text(exactMoney(annual),R,y,{align:'right'});
+        y+=step;
+      };
+      doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(71,85,105);
+      doc.text('Position',L,y);doc.text('Pro Monat',145,y,{align:'right'});doc.text('Pro Jahr',R,y,{align:'right'});y+=6;
+      cashRow('Vertragliche Nettokaltmiete',m.coldRent,m.annualGrossRent);
+      cashRow('− Mietausfall / Leerstand ('+pct(m.vacancy)+')',m.effective-m.coldRent,(m.effective-m.coldRent)*12);
+      cashRow('= Erwartete Mieteinnahmen',m.effective,m.effective*12,true);
+      cashRow('− Nicht umlagefähiges Hausgeld',-m.nonAlloc,-m.nonAlloc*12);
+      cashRow('− Verwaltung',-m.management,-m.management*12);
+      cashRow('− Zusätzliche Instandhaltung',-m.maintenance,-m.maintenance*12);
+      cashRow('− Sonstige Vermieterkosten',-m.other,-m.other*12);
+      cashRow('Zwischensumme Eigentümeraufwand',-m.owner,-m.owner*12,true);
+      cashRow('= Nettoertrag vor Finanzierung',monthlyNet,m.noi,true);
+      cashRow('− Zinsbelastung (anfänglich)',-monthlyInterest,-monthlyInterest*12);
+      cashRow('− Tilgung (anfänglich)',-monthlyRepayment,-monthlyRepayment*12);
+      cashRow('= Cashflow vor Einkommensteuer',m.cashflow,m.cashflow*12,true);
+      drawInfoBox('Lesebeispiel zur Rechnung','Das gesamte Hausgeld ist nicht nochmals abgezogen: Nur der erfasste nicht umlagefähige Anteil belastet diese Rechnung. Die Jahreswerte sind zwölf Monatswerte; Zins und Tilgung sind die anfänglichen Beträge. Die Tilgung bindet Liquidität, baut aber rechnerisch Vermögen auf. Rundungsdifferenzen sind möglich.',{bodySize:7.8,padding:4,tight:true});
+
+      section('Entscheidung unter veränderten Annahmen',60);
+      const vacancyStress=Math.min(.95,m.vacancy+.05);
+      const stressVacancy=m.coldRent*(1-vacancyStress)-m.owner-m.debt;
+      const stressCosts=m.cashflow-100;
+      const interestIncrease=m.loan*.02/12;
+      const stressInterest=m.cashflow-interestIncrease;
+      const combined=stressVacancy-100-interestIncrease;
+      line('Notwendige Nettokaltmiete (Cashflow 0)',exactMoney(m.breakEven)+' / Monat',true);
+      line('Vertragliche Miete abzüglich dieser Grenze',exactMoney(m.coldRent-m.breakEven)+' / Monat');
+      line('Nettoertrag / Kreditrate',m.debt>0?new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(monthlyNet/m.debt)+' ×':'–');
+      line('Leerstandsszenario: '+pct(vacancyStress),exactMoney(stressVacancy)+' / Monat');
+      line('Eigentümerkosten + 100 EUR / Monat',exactMoney(stressCosts)+' / Monat');
+      if(m.loan>0) line('Sollzins + 2 Prozentpunkte auf heutiges Darlehen',exactMoney(stressInterest)+' / Monat');
+      line('Alle genannten Belastungen zusammen',exactMoney(combined)+' / Monat',true);
+      if(m.cashflow<0) line('Eigener Zuschuss bei Basisannahmen / Jahr',exactMoney(-m.cashflow*12),true);
+      const fundingSurplus=Math.max(0,m.loan+m.equityUsed-m.totalInvestment);
+      if(m.fundingGap>=.005) line('Noch ungedeckte Finanzierung',exactMoney(m.fundingGap),true);
+      else if(fundingSurplus>=.005) line('Darlehen und erfasste Eigenmittel über Investition',exactMoney(fundingSurplus),true);
+      drawInfoBox('Was bedeutet das für dich?',
+        (m.cashflow>=0?'Die erwarteten Mieteinnahmen decken rechnerisch die laufenden Ausgaben und die Kreditrate. ':'Der Basis-Cashflow erfordert einen regelmäßigen eigenen Zuschuss. ')+
+        (combined<0?'Im kombinierten Belastungsfall entsteht ein monatlicher Fehlbetrag von '+exactMoney(-combined)+'. ':'Im kombinierten Belastungsfall bleiben rechnerisch '+exactMoney(combined)+' monatlich übrig. ')+
+        'Die Szenarien zeigen den jeweiligen monatlichen Cashflow, sind frei gewählte Beispielbelastungen und keine Vorhersagen. Der Leerstand steigt dabei um bis zu fünf Prozentpunkte, höchstens auf 95 %. Der höhere Zins wird auf das heutige Darlehen bei gleichbleibender anfänglicher Tilgung angewandt; eine konkrete Anschlussfinanzierung kann davon abweichen. Persönliche Einkommensteuer, AfA, Preissteigerungen und Rücklagen außerhalb der erfassten Kosten bleiben unberücksichtigt.',
+        {bodySize:7.8,padding:4,tight:true});
+    }
 
     appendPdfDisclaimerPage(doc);
     const totalPages=doc.getNumberOfPages();

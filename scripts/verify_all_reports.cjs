@@ -35,10 +35,24 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
     window.__reportPDF=null;
    },{size,publicSettings});
    const reject=page.getByRole('button',{name:'Ablehnen',exact:true});if(await reject.isVisible())await reject.click();
+   if(slug==='budget'&&size!==16){
+    const budget=await page.evaluate(()=>{
+     for(const [id,value] of Object.entries({budgetIncomeEmployment:'4000',budgetFood:'800',budgetOther:'1000',budgetEquity:'50000',budgetInterest:'4',budgetRepayment:'2'})){
+      const e=document.getElementById(id);e.value=value;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));e.dispatchEvent(new Event('blur'));
+     }
+     render();const m=budgetModel();return {net:m.net,expenses:m.expenses,stress:budgetReportStress(m)};
+    });
+    assert.equal(budget.net,4000);assert.equal(budget.expenses,1800);
+    assert(Math.abs(budget.stress[3].surplus-(budget.stress[0].surplus-580))<.01);
+   }
    if(slug==='eigennutzung'&&size==='live')await page.evaluate(()=>{for(const [id,value] of Object.entries({purchase:'325000',area:'95',buildYear:'1998',plotArea:'420',energyClass:'D',energyDemand:'115',holding:'320',ownEquityInput:'85000',interest:'4,26',repayment:'1,50'})){const e=document.getElementById(id);if(e){e.value=value;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}}});
    const button=page.locator(slug==='finanzierungsrechner'?'#download':'#savePdf');
+   const arrow=button.locator('svg.save-arrow');assert.equal(await arrow.count(),1,slug+' icon before download');
+   await button.evaluate(el=>window.__downloadArrow=el.querySelector('svg.save-arrow'));
    await button.click({timeout:10000});
    await page.waitForFunction(()=>typeof window.__reportPDF==='string',null,{timeout:15000});
+   await page.waitForFunction(()=>window.__downloadArrow?.isConnected&&!window.__downloadArrow.parentElement.disabled&&!window.__downloadArrow.parentElement.hasAttribute('aria-busy'));
+   assert.equal(await arrow.count(),1,slug+' icon after download');
    const pdf=Buffer.from(await page.evaluate(()=>window.__reportPDF),'base64');
    assert(pdf.subarray(0,5).toString()==='%PDF-');
    const pages=(pdf.toString('latin1').match(/\/Type \/Page\b/g)||[]).length;assert(pages>=2);

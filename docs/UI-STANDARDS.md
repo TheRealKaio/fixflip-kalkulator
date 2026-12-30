@@ -448,8 +448,8 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   passende interne Links verwenden, keine unbelegten Leistungsversprechen.
 - Alle sechs Boxen sind unter Admin → Seiten & Metadaten bearbeitbar. `description` enthält den vollständigen Text als HTML; der erste Absatz bildet die mobile Einleitung. Bei Mieterabrechnung bleibt der Bildheader-Titel getrennt von `boxTitle`. Neue/angepasste Inhalte ersetzen die Anzeige und werden bei der Höhenmessung berücksichtigt.
 - Die bestehende Server-Schnittstelle speichert die normalisierten Contentdaten kompatibel unter `meta.content`; `content` und `meta.content` referenzieren im Frontend dieselben Daten. Beim Laden werden beide Formate unterstützt. Keine zweite redaktionelle Quelle und keine Änderung an Datenbank, Zugangsdaten oder Serverinstallation.
-- Schriftfamilie sowie Fließtext-, H2- und H3-Größen kommen unverändert aus
-  Admin → Layout. Farben und Radius bleiben an die gemeinsamen Variablen gebunden.
+- Schriftfamilie sowie Fließtext- und Überschriftengrößen (H1 bis H4) kommen jeweils aus
+  Admin → Layout. Redaktionsüberschriften verwenden ihre eigene Ebene statt der H2-Größe. Farben, Gewicht, Zeilenhöhe, Radius und zentrierte Ausrichtung bleiben unverändert; Rechtstexte bleiben linksbündig. Rechner-Steuerelemente und Mieter-App bleiben unverändert.
 - Auf Desktop und Tablet sind auf den Rechnerseiten zunächst die ersten beiden Absätze
   einschließlich der Überschrift des zweiten Abschnitts sichtbar. Rechts unten
   steht `weiterlesen`. Ein natives `details`/`summary` öffnet den
@@ -540,6 +540,8 @@ Weiterführende Architektur- und PDF-Beschreibung: [SHARED_LAYOUT.md](SHARED_LAY
 - Der Budgetrechner prüft den allgemeinen Spielraum, der Eigenheim-Rechner eine
   konkrete Immobilie. Der Einführungstext ist auf der direkten Route im HTML
   vorhanden und bei internen Wechseln nur im Modus Eigennutzung sichtbar.
+
+- Die bisherige Logik der Eigennutzung für Marktwert und maximal vertretbaren Kaufpreis bleibt bis zur abgestimmten Lösung unverändert ([Issue #252](https://github.com/TheRealKaio/fixflip-kalkulator/issues/252)). Die Ergebnis- und Berichtswerte unterscheiden eingegebenes Eigenkapital vom tatsächlichen Bedarf laut Finanzierungsquote und weisen Abweichungen aus.
 
 ## Finanzierung: Prozent-Schieberegler und automatisches Eigenkapital (Development)
 
@@ -1122,7 +1124,7 @@ Der allgemeine Bereich und die App sind getrennte Berechtigungen. Der gesamte Be
 ## Layout-Abnahme und Rechtstexte (30.12.2026, V8.445/446)
 
 - Alle Seiten der Rubrik Rechtliches (Impressum, AGBs, Datenschutz, Haftungsausschluss, Cookie-Hinweis sowie freigeschaltete AVV/Widerrufsseiten) verwenden linksbündige Titel und Abschnittsüberschriften direkt über ihrem Inhalt. Kein versehentlich zentrierter H2-/H3-Standard in rechtlichen Texten.
-- Die Box „App speichern“ nutzt die volle Breite der benachbarten Inhaltskarten. Buttons übernehmen zentrale Proportionen und responsive Größen. Rechner-Aktionsleiste „Neu berechnen“, „PDF teilen“ und Download: gemeinsame 50-CSS-px-Höhe, 9-px-Radius, Download quadratisch; keine Änderung von Farben oder Funktionen.
+- Die Box „App speichern“ nutzt die volle Breite der benachbarten Inhaltskarten. Buttons übernehmen zentrale Proportionen und responsive Größen. Rechner-Aktionsleiste „Neu berechnen“, „PDF teilen“ und Download: gemeinsame 50-CSS-px-Höhe, 9-px-Radius, Download quadratisch; keine Änderung von Farben oder Funktionen. Das Download-SVG bleibt während und nach der PDF-Erstellung unverändert im DOM; ein laufender Vorgang kann die Aktion sperren, ersetzt das Symbol aber nicht.
 - Admin: Berechtigungsmatrix „Anzeigen / Nur Nutzer“ sowie Layout „Mobil / Desktop / Rest“ mit konsistenten, klar zugeordneten Spalten. Auf Desktop/Tablet kein Umbruch der Spaltentitel; auf Mobil keine Überlappungen oder horizontales Überlaufen. Siehe [Admin-Formularstandards](ADMIN-FORMULARSTANDARDS.md).
 - V8.446: Der komplette HTML-Text im Cookie-Dialog stammt ausschließlich aus „Admin → Rechtliches → Cookie-Hinweis“. Die ursprüngliche Budget-Statistik-Erläuterung wird einmalig als editierbarer Bestandteil alter Cookie- und Datenschutz-Texte übernommen. Keine zusätzliche hartcodierte Fassung nach Bearbeitung. Einwilligungs-/Ablehnungs- und Erfassungslogik unverändert. Rechtliche Prüfung bleibt erforderlich.
 - Eigennutzung hat fünf sachlich passende Inhaltsboxen. „Szenario – Was wäre wenn?“ gehört ausschließlich zu Fix & Flip; gemeinsamer Dokument-DOM bedeutet nicht doppelte fachliche Funktion. Keine Eigennutzung-Berechtigung, kein Szenario-Ergebnis im Eigennutzung-PDF, keine Überschreibung der Flip-Stresswerte bei Eigennutzung-Reset.
@@ -1140,3 +1142,13 @@ Herunterladen und Teilen werden je Kalkulator separat unter Inhalte und Nutzerzu
 - Für Budget, Eigennutzung, Vermietung, Fix & Flip und Finanzierung ein gemeinsamer A4-Kopf: 10 mm Seitenrand, 12 mm Oberkante, 20 mm Kopfhöhe, zentrale grüne Aktionsfarbe, dezent abgerundete Ecken (1,7 mm). Logo in 36 × 12 mm weißem Feld, zentriert mit Titel/Untertitel; Datum rechts in eigener Spalte mit 4 mm Innenabstand. Kein Überdecken der ersten Inhaltszeile; Titel und Untertitel bei Bedarf umbrechen oder proportional verkleinern.
 - Abschnittsüberschriften linksbündig in der zentralen grünen Farbe mit feiner heller Trennlinie (0,25 mm) bis zur rechten Inhaltskante. Keine gefüllten blauen oder grünen Abschnittsbalken; Tabellenwerte weiterhin rechtsbündig. Solche Gestaltung gilt nur für Kalkulator-PDFs, nicht für die Nebenkostenabrechnung.
 - Deutsche Silbentrennung nach de-1996 mit lokal gebündelten, fest versionierten Mustern. Umbrüche mit der tatsächlichen PDF-Schrift vermessen; Blocksatz ohne übermäßige Wortabstände. Rechtstext vollständig aus dem Admin-Editor übernehmen, typografisch eine Stufe kleiner (H4-/Untertext-Standard), mit dynamischen Seitenumbrüchen und Abstand zur Kopf- und Fußzeile. Berechnungslogik, Rechtsinhalte, Benutzerzugang und PDF-Dateinamen bleiben unverändert.
+
+### Fix-&-Flip-Entscheidungsgrundlage
+
+- Ohne positiven Kaufpreis, Wohnfläche, Projektdauer und eigene positive Verkaufspreis-Annahme sowie bei ungültigen Rechenparametern zeigt die Ergebnisampel ausschließlich einen neutralen Hinweis auf die fehlenden Angaben. Ein automatisch errechneter Kosten-/Zielverkaufspreis oder eine aus einer Benchmark-Kachel übernommene Zahl gilt nicht als eigene Marktannahme. Ergebnis-KPIs und Stress-Gewinne bleiben offen; ein unvollständiger PDF-Bericht weist ausdrücklich auf die fehlende Berechnungsbasis hin.
+- Rechner und PDF nutzen dieselben Ziel- und Risiko-Prüfungen. Auch bei rechnerisch erfüllten Zielen keine Kaufempfehlung oder gesicherte Marktprognose. Null Eigenkapital ist ein zulässiges Szenario; eine Eigenkapitalrendite ist dann nicht definiert. Im PDF Verkaufsschwelle zum Nullpunkt, Ziel-Verkaufspreis für Gewinn und Marge und Kaufpreisgrenze für Ziel-Gewinn (vor Steuer) separat ausweisen. Stressbericht nutzt die vorhandenen Prozentsätze einzeln und kombiniert, zusätzlich einen ausdrücklich als Sensitivität gekennzeichneten Monat längere Projektdauer; keine neuen Markt-/Steuerannahmen. Tilgung verringert Restschuld, nicht Projektgewinn, und zählt im Kostenüberblick nicht zum Projektaufwand.
+
+## Rechnerberichte – Entscheidungsnutzen (V8.449)
+
+- Berichte bleiben transparente Modellanalysen, keine automatisierte Marktwertermittlung oder individuelle Kaufempfehlung. Fix & Flip bewertet erst bei vollständiger Basis und eigener Verkaufspreisannahme; Eigennutzung behält die bisherige Marktwert- und Kaufpreisgrenzenlogik; die Finanzierung weist den tatsächlichen Kapitalbedarf aus. Vermietung führt Einnahmen, Kosten, Schuldendienst und Cashflow monatlich und jährlich nachweisbar zusammen. Budget zeigt nachvollziehbare Belastungsbeispiele, Finanzierung vergleicht Sondertilgungen. Rechnerannahmen werden dabei nicht verändert.
+- Alle fünf Berichte erhalten eine lokal erzeugte, je Export eindeutige Referenz in der Fußzeile (keine Konto-, Objekt-, Zahlungs- oder Datenbank-ID, keine zusätzliche Speicherung). Deutsche Fachbegriffe werden mit Umlauten geschrieben. PDF-Dateinamen und Preis-/Nutzerfreigaben bleiben unverändert.

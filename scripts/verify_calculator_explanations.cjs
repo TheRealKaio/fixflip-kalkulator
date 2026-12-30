@@ -2,14 +2,15 @@ const {chromium}=require('playwright');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const routes={budget:'budget',own:'eigennutzung',rent:'vermietung',flip:'fix-flip',finance:'finanzierungsrechner',settlement:'nebenkostenabrechnung'};
 (async()=>{
- const browser=await chromium.launch({headless:true});
+ const browser=await chromium.launch({headless:true,executablePath:process.env.IMMO_CHROMIUM});
  try{
   for(const viewport of [{width:1440,height:900},{width:390,height:844},{width:844,height:390}]){
    const {width}=viewport,mobile=width<1000;
    const page=await browser.newPage({viewport,serviceWorkers:'block'}),errors=[];
    let admin=false,saves=0;
    let settings=JSON.parse(fs.readFileSync('assets/site-settings.json','utf8'));
-   Object.assign(settings.layout,{font:'verdana',bodySize:20,subtextSize:18,h2:24,h3:22});
+   Object.assign(settings.layout,{font:'verdana',bodySize:20,subtextSize:18,h1:32,h2:24,h3:22,h4:19});
+   settings.content.about.description+='<h1>Typografie H1</h1><h4>Typografie H4</h4>';
    settings.content.about.mobileReadMore=false;settings.content.why.mobileReadMore=true;
    page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/*',async route=>{
@@ -53,6 +54,15 @@ const routes={budget:'budget',own:'eigennutzung',rent:'vermietung',flip:'fix-fli
    if(await page.locator('#nicConsentDialog[open]').count())await page.getByRole('button',{name:'Ablehnen',exact:true}).click();
    const home=page.locator('#nic-home-intro .nic-home-copy');
    const titleStyle=el=>{const s=getComputedStyle(el);return {font:s.fontSize,color:s.color,weight:s.fontWeight,align:s.textAlign,line:s.lineHeight}};
+   const headingSizes={H1:"32px",H2:"24px",H3:"22px",H4:"19px"};
+   const expectEditorialHeading=async(heading,align="center")=>{
+    const tag=await heading.evaluate(el=>el.tagName);
+    const expected={...homeTitle,font:headingSizes[tag],line:String(Number.parseFloat(headingSizes[tag])*1.3)+"px",align};
+    const actual=await heading.evaluate(titleStyle);
+    assert(Math.abs(parseFloat(actual.line)-parseFloat(expected.line))<.05,"Heading line-height matches 1.3 for "+tag);
+    delete expected.line;delete actual.line;
+    assert.deepEqual(actual,expected,"Admin size for "+tag);
+   };
    const homeTitle=await home.locator('[data-home-title]').evaluate(titleStyle);
    assert.equal(homeTitle.align,'center','Admin-managed home title is centered');
    assert.equal(homeTitle.font,'24px','Home title uses the configured heading size');
@@ -87,7 +97,7 @@ const routes={budget:'budget',own:'eigennutzung',rent:'vermietung',flip:'fix-fli
     const card=page.locator('[data-nic-explanation]');
     assert.equal(await card.count(),1,'Only the current explanation exists');
     assert.deepEqual(await card.locator(':scope > h2').evaluate(titleStyle),homeTitle,'All admin-managed content titles use the same style');
-    for(const heading of await card.locator('h2,h3,h4').all())assert.deepEqual(await heading.evaluate(titleStyle),homeTitle,'Nested section titles also share the standard');
+    for(const heading of await card.locator('h1,h2,h3,h4').all())await expectEditorialHeading(heading);
 
     assert.equal(await page.locator('#heroTitle').evaluate(el=>getComputedStyle(el).textAlign),'left','Editable header title stays left aligned');
     assert.equal(await card.getAttribute('data-nic-explanation'),key);
@@ -96,7 +106,7 @@ const routes={budget:'budget',own:'eigennutzung',rent:'vermietung',flip:'fix-fli
     if(key==='settlement')assert(await page.locator('#nicContentView').isVisible(),'Settlement content panel visible');
     const geometry=await card.evaluate(e=>({height:e.getBoundingClientRect().height,font:getComputedStyle(e).fontFamily,body:getComputedStyle(e.querySelector('p')).fontSize,h2:getComputedStyle(e.querySelector('h2')).fontSize,h3:getComputedStyle(e.querySelector('h3')).fontSize}));
     if(key!=='settlement')heights.push(geometry.height);
-    assert(/verdana/i.test(geometry.font));assert.equal(geometry.body,'20px');assert.equal(geometry.h2,'24px');assert.equal(geometry.h3,'24px','All editorial section titles follow the shared H2 standard');
+    assert(/verdana/i.test(geometry.font));assert.equal(geometry.body,'20px');assert.equal(geometry.h2,'24px');assert.equal(geometry.h3,'22px','Editorial H3 follows its own Admin size');
     const title=await card.locator('h2').innerText(),intro=await card.locator('.nic-explanation-intro').innerText();
     assert.notEqual(title,await page.locator('#heroTitle').innerText(),'No duplicated hero title');
     assert.notEqual(intro,await page.locator('#heroText').innerText(),'No duplicated hero description');
@@ -179,7 +189,11 @@ const routes={budget:'budget',own:'eigennutzung',rent:'vermietung',flip:'fix-fli
     await page.waitForFunction(()=>document.documentElement.dataset.nicLayoutReady);
     assert.equal(await page.locator('#heroTitle').evaluate(el=>getComputedStyle(el).textAlign),'left','Public header title stays left aligned on '+slug);
     const headings=page.locator('.nic-content-card h1,.nic-content-card h2,.nic-content-card h3,.nic-content-card h4');
-    for(const heading of await headings.all())assert.deepEqual(await heading.evaluate(titleStyle),homeTitle,'Same section-heading typography on '+slug);
+    for(const heading of await headings.all())await expectEditorialHeading(heading);
+    if(slug==='ueber-uns'){
+     assert.equal(await page.getByRole('heading',{name:'Typografie H1',exact:true}).count(),1,'Rendered admin-authored H1');
+     assert.equal(await page.getByRole('heading',{name:'Typografie H4',exact:true}).count(),1,'Rendered admin-authored H4');
+    }
     if(slug==='immobilien-abc'){
      const row=page.locator('.nic-abc-heading-row');
      await row.waitFor({state:'visible'});
@@ -215,7 +229,7 @@ const routes={budget:'budget',own:'eigennutzung',rent:'vermietung',flip:'fix-fli
    await page.locator('.nic-legal-card').waitFor({state:'visible'});
    assert.equal(await page.locator('#heroTitle').evaluate(el=>getComputedStyle(el).textAlign),'left','Legal header stays left aligned');
    assert(await page.locator('.nic-legal-card h2').count()>0,'Legal sections present');
-   for(const heading of await page.locator('.nic-legal-card :is(h1,h2,h3,h4)').all())assert.deepEqual(await heading.evaluate(titleStyle),{...homeTitle,align:'left'},'Legal sections share the typography standard but are left aligned');
+   for(const heading of await page.locator('.nic-legal-card :is(h1,h2,h3,h4)').all())await expectEditorialHeading(heading,'left');
    await page.goto('http://localhost/#impressum',{waitUntil:'networkidle'});
    await page.locator('.nic-legal-card').waitFor({state:'visible'});
    const imprintSections=await page.locator('.nic-legal-card h2').evaluateAll(headings=>headings.map(h=>{
@@ -288,6 +302,6 @@ const routes={budget:'budget',own:'eigennutzung',rent:'vermietung',flip:'fix-fli
    }
    assert.deepEqual(errors,[]);await page.close();
   }
-  console.log('Six explanations passed: static HTML, equal sizes, admin typography, equal mobile previews on home and calculators, read-more/keyboard and route cleanup.');
+  console.log('Six explanations passed: static HTML, heading-level sizes, admin typography, equal mobile previews on home and calculators, read-more/keyboard and route cleanup.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});
