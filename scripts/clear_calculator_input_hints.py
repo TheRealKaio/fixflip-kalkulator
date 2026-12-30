@@ -14,7 +14,7 @@ SCRIPT = r'''<script id="nic-clear-calculator-input-hints">
     fields.forEach(field=>{
       if(field.closest('#ownBudgetTransferCard, #nicContentView .nic-abc'))return;
       // Explicitly approved grey rental suggestions and PLZ example only.
-      if(field.matches('#rentSection #rentPostalCode, #rentSection #rentColdRent'))return;
+      if(field.matches('[data-nic-location] input[autocomplete="postal-code"], #rentSection #rentColdRent'))return;
       if(field.matches('#abrechnung .billing-master-group :is(.billing-master-date, .billing-master-search)'))return;
       field.removeAttribute('placeholder');
     });

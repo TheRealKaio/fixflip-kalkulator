@@ -23,22 +23,47 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
    await page.goto(origin+'/budget/',{waitUntil:'domcontentloaded'});const deny=page.getByRole('button',{name:'Ablehnen',exact:true});await deny.waitFor({state:'visible',timeout:15000});await deny.click();
    await page.waitForFunction(()=>window.NICSettings?.ready&&window.NICCalculators?.active==='budget');
    assert.equal(requests.length,0,'No data request from another calculator');
-   await page.locator('#nicMobileCalculatorTrigger').click();await page.locator('#nicMobileCalculatorOptions [data-value="rent"]').click();
-   await page.waitForFunction(()=>window.NICCalculators?.active==='rent');
+   assert.equal(await page.locator('input[autocomplete="postal-code"]:visible').count(),0,'Budget has no postcode control');
+   async function navigate(key){
+    await page.locator('#nicMobileCalculatorTrigger').click();await page.locator('#nicMobileCalculatorOptions [data-value="'+key+'"]').click();
+    await page.waitForFunction(k=>window.NICCalculators?.active===k,key);
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+   }
+   const sharedPlz=page.locator('#dealPostalCode'),sharedState=page.locator('#state');
+   async function checkGroup(id,state,plz){
+    assert(await plz.isVisible());assert(await state.isVisible());
+    const group=page.locator('#'+id);const [g,s,p]=await Promise.all([group.boundingBox(),state.boundingBox(),plz.boundingBox()]);
+    assert(g.x>=0&&g.x+g.width<=width+1);assert(s.x+s.width<=p.x+3);assert(p.x+p.width<=g.x+g.width+1);
+    assert.equal(await group.evaluate(el=>getComputedStyle(el).overflow),'hidden');
+    assert((await page.evaluate(()=>document.documentElement.scrollWidth))<=width+2,'No horizontal overflow');
+   }
+   await navigate('own');await sharedState.selectOption('Sachsen');await checkGroup('dealLocationGroup',sharedState,sharedPlz);
+   assert.equal(await sharedPlz.getAttribute('placeholder'),'01067');assert.equal(await sharedPlz.inputValue(),'');
+   await sharedPlz.fill('01067');assert.equal(await sharedPlz.inputValue(),'01067');
+   await navigate('flip');await sharedState.selectOption('Hamburg');assert.equal(await sharedPlz.inputValue(),'');
+   await checkGroup('dealLocationGroup',sharedState,sharedPlz);await sharedPlz.fill('20095');
+   await navigate('own');assert.equal(await sharedState.inputValue(),'Sachsen');assert.equal(await sharedPlz.inputValue(),'01067');
+   await navigate('flip');assert.equal(await sharedState.inputValue(),'Hamburg');assert.equal(await sharedPlz.inputValue(),'20095');
+   await page.locator('#dealPlzRemove').click();assert.equal(await sharedPlz.inputValue(),'');assert(await sharedPlz.isVisible());
+   assert.equal(requests.length,0,'Eigenheim/Fix & Flip never load rental references');
+   await navigate('rent');
    const state=page.locator('#rentState'),plz=page.locator('#rentPostalCode'),rent=page.locator('#rentColdRent'),area=page.locator('#rentArea'),ref=page.locator('#rentMarketReference');
    await state.selectOption('Schleswig-Holstein');await area.fill('70');
    await page.waitForFunction(()=>document.getElementById('rentMarketReference').textContent.includes('10,86'),null,{timeout:15000});
    assert.match(await ref.innerText(),/9,14–12,43/);assert.match(await ref.innerText(),/Kreismittel/);assert.match(await ref.innerText(),/2025/);
-   assert(!(await plz.isVisible()));assert.equal(await plz.inputValue(),'');assert.equal(await plz.getAttribute('placeholder'),'24103');
+   assert(await plz.isVisible());assert.equal(await plz.inputValue(),'');assert.equal(await plz.getAttribute('placeholder'),'24103');
    assert(!requests.some(r=>r.path.includes('.postal.')),'No postal data fetched until full PLZ');
    assert.equal(await rent.getAttribute('placeholder'),'760');assert.equal(await page.evaluate(()=>window.rentalCalculation().coldRent),0,'Grey proposal must not enter calculation');
-   await page.locator('#rentPlzToggle').click();await plz.fill('22846');await page.waitForFunction(()=>document.getElementById('rentMarketReference').textContent.includes('Segeberg: 12,12'));
-   assert.equal(await rent.getAttribute('placeholder'),'848');assert.match(await ref.innerText(),/Kreis Segeberg/);assert.notEqual(await rent.inputValue(),'848');assert.equal(await page.evaluate(()=>window.rentalCalculation().coldRent),0);
+   await plz.fill('22846');await page.waitForFunction(()=>document.getElementById('rentMarketReference').textContent.includes('Segeberg: 12,12'));
+   assert.equal(await rent.getAttribute('placeholder'),'848');assert.match(await ref.innerText(),/Kreis Segeberg/);
+   assert.match(await ref.innerText(),/Quelle: Deutschlandatlas \/ BBSR/);
+   const disclosure=ref.locator('details.rent-price-provenance');assert.equal(await disclosure.getAttribute('open'),null);
+   await disclosure.locator('summary').click();assert.match(await disclosure.innerText(),/OpenStreetMap/);assert(await disclosure.getAttribute('open')!==null);await disclosure.locator('summary').click();assert.notEqual(await rent.inputValue(),'848');assert.equal(await page.evaluate(()=>window.rentalCalculation().coldRent),0);
    await page.locator('#rentPriceUse').click();assert.equal(await rent.inputValue(),'848');assert.equal(await page.evaluate(()=>window.rentalCalculation().coldRent),848);assert.match(await page.evaluate(()=>window.NICRentPriceReference()),/Übernommener regionaler Mietvorschlag/);
    await rent.fill('850');await area.fill('75');await page.waitForTimeout(300);assert.equal(await rent.inputValue(),'850');assert.doesNotMatch(await page.evaluate(()=>window.NICRentPriceReference()),/^Übernommener/);
    await state.selectOption('Sachsen');await plz.fill('01067');await page.waitForFunction(()=>/Dresden/.test(document.getElementById('rentMarketReference').textContent));assert.equal(await plz.inputValue(),'01067');assert.equal(await rent.inputValue(),'850');
-   const group=page.locator('#rentLocationGroup');const [g,s,p]=await Promise.all([group.boundingBox(),state.boundingBox(),plz.boundingBox()]);assert(g.x>=0&&g.x+g.width<=width+1);assert(s.x+s.width<=p.x+3);assert(p.x+p.width<=g.x+g.width+1);assert((await page.evaluate(()=>document.documentElement.scrollWidth))<=width+2,'No horizontal overflow');
-   await page.locator('#rentPlzRemove').click();assert(!(await plz.isVisible()));assert.equal(await plz.inputValue(),'');await page.waitForFunction(()=>document.getElementById('rentMarketReference').textContent.includes('Sachsen'));
+   await checkGroup('rentLocationGroup',state,plz);
+   await page.locator('#rentPlzRemove').click();assert(await plz.isVisible());assert.equal(await plz.inputValue(),'');await page.waitForFunction(()=>document.getElementById('rentMarketReference').textContent.includes('Sachsen'));
    const running=page.locator('#rentRunningToggle');if(await running.getAttribute('aria-expanded')==='false')await running.click();
    await page.locator('#rentHousegeld').fill('350');assert.equal(await page.locator('#rentNonAlloc').inputValue(),'140');assert(await page.evaluate(()=>window.NICRentHousegeldReference()));
    await page.locator('#rentNonAlloc').fill('200');await page.locator('#rentHousegeld').fill('500');assert.equal(await page.locator('#rentNonAlloc').inputValue(),'200');assert(!(await page.evaluate(()=>window.NICRentHousegeldReference())));

@@ -1,6 +1,6 @@
 # Eigenständiges Mietdatenmodul – lokaler Test-Pilot
 
-Status: Entwicklungsstand V8.450, noch nicht live. V8.449 ist unverändert
+Status: V8.450 auf Develop geprüft, noch nicht live. V8.451 vereinheitlicht das Standortfeld in den drei Objektrechnern. V8.449 ist unverändert
 produktiv. Das eigenständige Modul liefert ausschließlich klar gekennzeichnete
 Mietvorschläge; eine Übernahme in die Berechnung erfolgt ausdrücklich durch
 den Nutzer. Der Hausgeldvorschlag ist änderbar. Es werden ausschließlich

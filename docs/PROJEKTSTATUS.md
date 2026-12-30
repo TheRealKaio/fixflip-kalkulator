@@ -11,7 +11,7 @@ Die veröffentlichte App wird im GitHub-Actions-Workflow aus der lesbaren gepfle
 
 ## 1. Aktueller Stand
 
-**Aktualisierung (30.12.2026):** STRATO-Produktivstand V8.449 wurde im erfolgreichen [Run 52848942089](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/52848942089) ausgeliefert; alle fünf Rechner öffentlich geprüft. V8.450 ist der nächste Entwicklungskandidat mit eigenständiger Mietdatenquelle, optionaler PLZ und überschreibbarem Hausgeldvorschlag. Die Eigenheim-Marktwertlogik bleibt bis zur Klärung von Issue #252 bewusst unverändert. Keine neue Nutzerstatistik oder Live-Freigabe. Die älteren Absätze dokumentieren historische Zwischenstände.
+**Aktualisierung (30.12.2026):** STRATO-Produktivstand V8.449 wurde im erfolgreichen [Run 52848942089](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/52848942089) ausgeliefert; alle fünf Rechner öffentlich geprüft. V8.450 (eigenständige Mietdatenquelle, optionale PLZ, überschreibbarer Hausgeldvorschlag) wurde im [Run 52854384697](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/52854384697) erfolgreich auf Develop geprüft. V8.451 vereinheitlicht das Standortfeld der drei Objektrechner und die kompakte Mietreferenz mit aufklappbarer Quellenangabe. Die Eigenheim-Marktwertlogik bleibt bis zur Klärung von Issue #252 bewusst unverändert. Keine neue Nutzerstatistik oder Live-Freigabe. Die älteren Absätze dokumentieren historische Zwischenstände.
 
 Der öffentliche Abgleich am 30.12.2026 bestätigte auf STRATO elf HTTP-200-Routen mit Release V8.445: Startseite, fünf Rechner, Mieterabrechnung, Preise, Warum ImmoCheck?, Immobilien ABC und Admin. [Frontend 52774746819](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/52774746819) und [Backend 52774509581](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/52774509581) erfolgreich. Kein Test mit realen Kundendaten.
 
@@ -322,3 +322,6 @@ PLZ bleibt optional. Mietvorschläge werden erst ausdrücklich übernommen;
 der nicht umlagefähige Hausgeldanteil ist ein überschreibbarer Vorschlag.
 Keine Änderung an Eigennutzung/Marktwert, Zahlungslogik, Benutzerstatistik
 oder produktiver Datenbank.
+
+### Standortfeld – Entwicklung V8.451 (31.12.2026)
+V8.450 hat den vollständigen GitHub-Testlauf 52854384697 bestanden und ist in der Entwicklungsvorschau erreichbar; STRATO bleibt V8.449. V8.451 vereinheitlicht das Standortfeld für Eigenheim, Fix & Flip und Vermietung. Die PLZ bleibt optional, wird je Rechner getrennt gespeichert und nur in Vermietung als Mietdatenfilter verwendet. Budget bleibt ohne PLZ; kein automatischer Kaufmarktwert und keine Änderung der bisherigen Kaufpreislogik.

@@ -1487,9 +1487,15 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
         </div>
       </div>
 
-      <div class="field">
-        <label>Bundesland</label>
-        <select id="state"></select>
+      <div class="field nic-location-field">
+        <label for="state">Bundesland / Standort</label>
+        <div class="nic-property-location" id="dealLocationGroup" data-nic-location>
+          <select id="state" aria-describedby="stateLocationHint"></select>
+          <div class="nic-location-postal">
+            <input id="dealPostalCode" type="text" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" aria-label="PLZ (optional)" aria-describedby="stateLocationHint" autocomplete="postal-code" placeholder="PLZ">
+            <button type="button" class="nic-location-remove" id="dealPlzRemove" aria-label="PLZ entfernen" data-nic-plain-close>×</button>
+          </div>
+        </div>
         <div class="hint field-hint-below" id="stateLocationHint">Ort des Objekts</div>
       </div>
 
@@ -2143,14 +2149,13 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
         </div>
 
         <div class="quick-grid">
-          <div class="field">
-            <label for="rentState">Bundesland</label>
-            <div class="rent-location-group" id="rentLocationGroup">
-              <select id="rentState"></select>
-              <button type="button" class="rent-location-add" id="rentPlzToggle" aria-controls="rentPlzControls" aria-expanded="false">+ PLZ</button>
-              <div id="rentPlzControls" class="rent-location-plz" hidden>
-                <input id="rentPostalCode" type="text" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" aria-label="PLZ" autocomplete="postal-code" placeholder="PLZ">
-                <button type="button" id="rentPlzRemove" class="rent-location-remove" aria-label="PLZ entfernen">×</button>
+          <div class="field nic-location-field">
+            <label for="rentState">Bundesland / Standort</label>
+            <div class="nic-property-location" id="rentLocationGroup" data-nic-location>
+              <select id="rentState" aria-describedby="rentStateLocationHint"></select>
+              <div class="nic-location-postal">
+                <input id="rentPostalCode" type="text" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" aria-label="PLZ (optional)" aria-describedby="rentStateLocationHint" autocomplete="postal-code" placeholder="PLZ">
+                <button type="button" class="nic-location-remove" id="rentPlzRemove" aria-label="PLZ entfernen" data-nic-plain-close>×</button>
               </div>
             </div>
             <div class="hint field-hint-below" id="rentStateLocationHint">Ort des Objekts</div>
@@ -5384,6 +5389,8 @@ function buildPdf(){
   doc.text(pdfSafeText(isOwnUse||flipAssessment?.ownSaleEstimate?pdfMoney(m.s):"-"), right, y, {align:"right"});
   y += 5.1;
   compactLine("Bundesland", stateEl.value);
+  const dealPostal=String($("dealPostalCode")?.value||"").trim();
+  if(/^\d{5}$/.test(dealPostal)) compactLine("PLZ",dealPostal);
 
   if(!isOwnUse){
     page2Section("Sanierung", 32);
@@ -6064,6 +6071,7 @@ function resetDealCalculatorToDefaults(){
   }
 
   stateEl.value="Hamburg";
+  window.NICPropertyLocation?.refresh();
   comp1ManualOverride=false;
   flipSaleManualOverride=false;
   initializeTrades(true);
@@ -6288,9 +6296,13 @@ if ("serviceWorker" in navigator) {
     if(!snap) return false;
     const controls=dealControls(mode);
     const byId=new Map(controls.filter(el=>el.id).map(el=>[el.id,el]));
+    const postalIndex=controls.findIndex(el=>el.id==="dealPostalCode");
+    const hasPostal=snap.controls.some(item=>item.id==="dealPostalCode");
+    if(!hasPostal&&byId.has("dealPostalCode")) byId.get("dealPostalCode").value="";
     snap.controls.forEach(item=>{
       if(mode!=="flip"&&["stressSalePct","stressRenoPct"].includes(item.id))return;
-      const el=(item.id && byId.get(item.id)) || controls[item.index];
+      const index=!hasPostal&&postalIndex>=0&&item.index>=postalIndex?item.index+1:item.index;
+      const el=item.id?byId.get(item.id):controls[index];
       restoreControl(el,item);
     });
     return true;
@@ -6334,6 +6346,7 @@ if ("serviceWorker" in navigator) {
     syncCurrentDomToExistingStorageAndRender();
     saveModeSnapshot(mode);
     activeMode=mode;
+    window.NICPropertyLocation?.refresh();
   }
 
   // Beim initialen Laden wird ein bereits getrennter Stand bevorzugt.
@@ -8981,6 +8994,9 @@ if ("serviceWorker" in navigator) {
     line('Kaufpreis pro m²',m.area>0?money(m.purchase/m.area)+' / m²':'–');
     line('Baujahr',buildYear&&buildYear!=='0'?buildYear:'–');
     line('Grundstücksgröße',plotArea>0?new Intl.NumberFormat('de-DE',{maximumFractionDigits:2}).format(plotArea)+' m²':'–');
+    line('Bundesland',m.state);
+    const rentPostal=String($r('rentPostalCode')?.value||'').trim();
+    if(/^\d{5}$/.test(rentPostal)) line('PLZ',rentPostal);
     line('Modernisierung inkl. Puffer',money(m.renovation));
     line('Kaufnebenkosten',money(m.acquisition));
     line('Gesamtinvestition',money(m.totalInvestment),true);

@@ -1,20 +1,25 @@
-/* One shared stand-alone location group. The original state select remains the
-   acquisition-tax input. PLZ is an independent optional hint, never a default. */
-#rentSection .rent-location-group{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:stretch;min-width:0;width:100%;gap:0;position:relative}
-#rentSection .rent-location-group>select{min-width:0!important;width:100%!important;border-top-right-radius:0!important;border-bottom-right-radius:0!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#rentSection .rent-location-add,#rentSection .rent-location-plz{height:var(--nic-input-height,50px);min-height:50px;min-width:0;box-sizing:border-box;border:1px solid var(--nic-border,#dce2e5);border-left:0;border-radius:0 var(--nic-radius,9px) var(--nic-radius,9px) 0;color:var(--nic-ink,#172033);background:var(--nic-input-bg,#fff)}
-#rentSection .rent-location-add{padding:0 12px!important;font-weight:650;white-space:nowrap;cursor:pointer;background:var(--nic-input-bg,#fff)!important;color:var(--nic-ink,#172033)!important;box-shadow:none!important}
-#rentSection .rent-location-plz{display:flex;align-items:center;width:104px;max-width:38vw;padding:0 3px 0 0}
-#rentSection .rent-location-plz input{min-width:0;width:100%;padding:0 3px 0 8px!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;text-align:start!important;font-variant-numeric:tabular-nums}
-#rentSection .rent-location-remove{flex:0 0 28px;width:28px;min-width:28px;height:42px;border:0!important;background:transparent!important;box-shadow:none!important;color:var(--nic-ink,#172033)!important;font-size:19px;padding:0!important;cursor:pointer}
-#rentSection :is(.rent-location-add,.rent-location-remove,.rent-price-use):focus-visible,#rentSection .rent-location-plz input:focus-visible{outline:2px solid var(--nic-accent,#075c55)!important;outline-offset:-2px}
-#rentSection .rent-location-group [hidden],#rentSection .rent-price-note[hidden],#rentSection .rent-price-use[hidden]{display:none!important}
+/* Shared Standort control: one outer border and a subtle separator, with a
+   native tax-state dropdown and an optional independent postcode. */
+body main .nic-property-location{display:grid;grid-template-columns:minmax(0,1fr) max(92px,calc(5ch + 32px));align-items:stretch;width:100%;min-width:0;gap:0;box-sizing:border-box;border:1px solid #d9dee7;border-radius:var(--nic-control-radius,10px);background:#fbfcfe;overflow:hidden}
+body main .nic-property-location>select{min-width:0!important;width:100%!important;border:0!important;border-radius:0!important;background-color:transparent!important;box-shadow:none!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-inline:12px 26px!important}
+body main .nic-property-location .nic-location-postal{display:flex;align-items:center;min-width:0;position:relative;padding-inline:0 2px}
+body main .nic-property-location .nic-location-postal:before{content:'';position:absolute;left:0;top:7px;bottom:7px;border-left:1px solid #d9dee7;pointer-events:none}
+body main .nic-property-location .nic-location-postal input{min-width:0!important;width:100%!important;flex:1 1 0;padding:0 2px 0 8px!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;text-align:start!important;font-variant-numeric:tabular-nums}
+body main .nic-property-location .nic-location-remove{flex:0 0 26px;width:26px;min-width:26px;min-height:44px;height:44px;border:0!important;background:transparent!important;box-shadow:none!important;color:var(--ink,#172033)!important;font-size:19px!important;padding:0!important;cursor:pointer}
+body main .nic-property-location :is(select,input,button):focus-visible{outline:2px solid var(--nic-green-bg,#075c55)!important;outline-offset:-2px}
+body main .nic-property-location .nic-location-postal input::placeholder{color:#87929c!important;opacity:1}
+@media(max-width:480px){body main .nic-location-field{grid-column:1/-1!important}body main #rentSection .nic-location-field+.rent-reno-field{grid-column:1/-1!important}}
+#rentSection .rent-price-note[hidden],#rentSection .rent-price-use[hidden]{display:none!important}
 #rentSection .rent-price-note{margin-top:5px;color:var(--nic-muted,#667085);font-weight:400;line-height:1.35;overflow-wrap:anywhere;min-width:0}
 #rentSection .rent-price-use{display:inline;padding:0!important;margin-left:8px;min-height:24px;border:0!important;background:transparent!important;color:var(--nic-accent,#075c55)!important;box-shadow:none!important;font-weight:650;text-decoration:underline;cursor:pointer}
 #rentSection .rent-price-note{white-space:normal!important}
-@media (max-width:375px){#rentSection .rent-location-plz{width:90px}#rentSection .rent-location-remove{flex-basis:24px;min-width:24px;width:24px}#rentSection .rent-location-plz input{padding-left:5px!important}}
 #rentSection #rentNonAlloc[data-nic-estimate]{color:#727d89!important}
 #rentSection .rent-price-data-link{color:inherit;text-decoration:underline;overflow-wrap:anywhere;white-space:normal}
 #rentSection #rentMarketReference[aria-busy=true]{opacity:.65}
 #rentSection #rentMarketReference[aria-busy=true]:before{content:'Aktualisierung · '}
 #rentSection #rentPriceUse:disabled{opacity:.55;cursor:default}
+#rentSection .rent-price-provenance{border:0!important;margin:3px 0 0!important;padding:0!important;box-shadow:none!important;background:transparent!important}
+#rentSection .rent-price-provenance>summary{cursor:pointer!important;display:list-item!important;font-size:var(--nic-hint-font-size,12px)!important;font-weight:400!important;line-height:1.35!important;color:inherit!important;list-style-position:inside;text-decoration:underline;padding:0!important;margin:0!important;background:transparent!important}
+#rentSection .rent-price-provenance>summary::after{display:none!important;content:none!important}
+#rentSection .rent-price-provenance>summary:focus-visible{outline:2px solid var(--nic-green-bg,#075c55)!important;outline-offset:2px}
+#rentSection .rent-price-attribution{padding-top:5px;line-height:1.35;overflow-wrap:anywhere!important}
