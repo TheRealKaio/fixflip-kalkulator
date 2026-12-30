@@ -9,17 +9,16 @@ body main .nic-property-location .nic-location-remove{flex:0 0 26px;width:26px;m
 body main .nic-property-location :is(select,input,button):focus-visible{outline:2px solid var(--nic-green-bg,#075c55)!important;outline-offset:-2px}
 body main .nic-property-location .nic-location-postal input::placeholder{color:#87929c!important;opacity:1}
 @media(max-width:480px){body main .nic-location-field{grid-column:1/-1!important}body main #rentSection .nic-location-field+.rent-reno-field{grid-column:1/-1!important}}
-#rentSection .rent-price-note[hidden],#rentSection .rent-price-use[hidden]{display:none!important}
 #rentSection .rent-price-note{margin-top:5px;color:var(--nic-muted,#667085);font-weight:400;line-height:1.35;overflow-wrap:anywhere;min-width:0}
-#rentSection .rent-price-use{display:inline;padding:0!important;margin-left:8px;min-height:24px;border:0!important;background:transparent!important;color:var(--nic-accent,#075c55)!important;box-shadow:none!important;font-weight:650;text-decoration:underline;cursor:pointer}
 #rentSection .rent-price-note{white-space:normal!important}
 #rentSection #rentNonAlloc[data-nic-estimate]{color:#727d89!important}
 #rentSection .rent-price-data-link{color:inherit;text-decoration:underline;overflow-wrap:anywhere;white-space:normal}
 #rentSection #rentMarketReference[aria-busy=true]{opacity:.65}
 #rentSection #rentMarketReference[aria-busy=true]:before{content:'Aktualisierung · '}
-#rentSection #rentPriceUse:disabled{opacity:.55;cursor:default}
 #rentSection .rent-price-provenance{border:0!important;margin:3px 0 0!important;padding:0!important;box-shadow:none!important;background:transparent!important}
 #rentSection .rent-price-provenance>summary{cursor:pointer!important;display:list-item!important;font-size:var(--nic-hint-font-size,12px)!important;font-weight:400!important;line-height:1.35!important;color:inherit!important;list-style-position:inside;text-decoration:underline;padding:0!important;margin:0!important;background:transparent!important}
 #rentSection .rent-price-provenance>summary::after{display:none!important;content:none!important}
 #rentSection .rent-price-provenance>summary:focus-visible{outline:2px solid var(--nic-green-bg,#075c55)!important;outline-offset:2px}
 #rentSection .rent-price-attribution{padding-top:5px;line-height:1.35;overflow-wrap:anywhere!important}
+#rentSection #rentColdRent[data-nic-estimate]{color:#727d89!important}
+#rentSection .rent-price-note[hidden]{display:none!important}

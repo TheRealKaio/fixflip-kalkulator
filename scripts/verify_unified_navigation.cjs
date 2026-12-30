@@ -173,7 +173,7 @@ async function checkAbcClose(popup){
    assert.equal(stickyGap.bottom,'5px','Sticky calculator action row stays five pixels above the viewport edge');
    assert.equal(await page.evaluate(()=>performance.timeOrigin),origin,'calculator changes must keep same document');
    assert.equal(await page.locator('.deal-type-card:visible').count(),0,'Legacy calculator state carrier is not displayed');
-   await page.waitForFunction(()=>[...document.querySelectorAll('.app>main input[placeholder],.app>main textarea[placeholder]')].every(field=>field.closest('#ownBudgetTransferCard')||field.matches('[data-nic-location] input[autocomplete="postal-code"], #rentSection #rentColdRent')));
+   await page.waitForFunction(()=>[...document.querySelectorAll('.app>main input[placeholder],.app>main textarea[placeholder]')].every(field=>field.closest('#ownBudgetTransferCard')||field.matches('[data-nic-location] input[autocomplete="postal-code"]')));
    if(key==='finance')await page.waitForFunction(()=>{const host=document.getElementById('nicFinanceModule');return !host.shadowRoot&&!host.querySelector('input[placeholder],textarea[placeholder]')});
 
    const {headerTitle,headerDescription}=await page.evaluate(k=>NICSettings.current.content[k],key);

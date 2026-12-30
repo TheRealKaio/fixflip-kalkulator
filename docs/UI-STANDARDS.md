@@ -1153,7 +1153,7 @@ Herunterladen und Teilen werden je Kalkulator separat unter Inhalte und Nutzerzu
 - Berichte bleiben transparente Modellanalysen, keine automatisierte Marktwertermittlung oder individuelle Kaufempfehlung. Fix & Flip bewertet erst bei vollständiger Basis und eigener Verkaufspreisannahme; Eigennutzung behält die bisherige Marktwert- und Kaufpreisgrenzenlogik; die Finanzierung weist den tatsächlichen Kapitalbedarf aus. Vermietung führt Einnahmen, Kosten, Schuldendienst und Cashflow monatlich und jährlich nachweisbar zusammen. Budget zeigt nachvollziehbare Belastungsbeispiele, Finanzierung vergleicht Sondertilgungen. Rechnerannahmen werden dabei nicht verändert.
 - Alle fünf Berichte erhalten eine lokal erzeugte, je Export eindeutige Referenz in der Fußzeile (keine Konto-, Objekt-, Zahlungs- oder Datenbank-ID, keine zusätzliche Speicherung). Deutsche Fachbegriffe werden mit Umlauten geschrieben. PDF-Dateinamen und Preis-/Nutzerfreigaben bleiben unverändert.
 
-### Gemeinsames Standortfeld und Mietpreisorientierung (V8.451, Entwicklung)
+### Gemeinsames Standortfeld und Mietpreisorientierung (V8.452, Entwicklung)
 - Eigenheim, Fix & Flip und Vermietung verwenden dasselbe Feld „Bundesland / Standort“:
   ein Rahmen, Bundesland-Dropdown mit Grunderwerbsteuersatz links, optionale PLZ
   rechts, eine feine Trennlinie und ein Löschkreuz bei tatsächlicher Eingabe.
@@ -1162,12 +1162,15 @@ Herunterladen und Teilen werden je Kalkulator separat unter Inhalte und Nutzerzu
   Eingabe. Budget und Finanzierung erhalten kein PLZ-Feld. Die drei Rechner
   halten ihre Angaben getrennt; die PLZ verändert weder Grunderwerbsteuer noch
   Rechenformeln. Nur Vermietung verwendet derzeit Mietmarktdaten nach PLZ.
-- Das Mietpreisfeld zeigt eine graue, unverbindliche Orientierung; der
-  Rechenwert ändert sich erst durch „Übernehmen“ oder eine eigene Eingabe.
+- Bei verfügbarer regionaler Angebotsmiete und Wohnfläche wird die monatliche
+  Nettokaltmiete automatisch als editierbarer, klar gekennzeichneter Richtwert
+  vorbelegt. Kein Übernahme-Button. Das Feld „Nettokaltmiete pro m²“ bleibt
+  abgeleitet. Eigene Eingaben (auch bewusst 0/leer) haben dauerhaft Vorrang bis
+  zum Rechner-Reset. Vorhandene manuelle Werte werden nicht überschrieben.
   Quelle, Datenstand, tatsächliche Gebietsebene und gegebenenfalls regionale
   Spanne bleiben nachvollziehbar. Vollständige Quellen-/Lizenzangaben sind
   aufklappbar, ohne das Formular im Grundzustand zu überladen. Kein PLZ-genauer
-  Preis aus Kreisdaten.
+  Preis aus Kreisdaten und kein rechtlicher Mietspiegel.
 - Nach Eingabe des Hausgelds wird ein änderbarer Vorschlag von 40 % für den
   nicht umlagefähigen Anteil angezeigt. Manuelle Eingaben haben Vorrang.
 - Die Quellen werden als getrennte, geprüfte Datenbestände bereitgestellt;
