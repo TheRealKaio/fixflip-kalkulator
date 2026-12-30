@@ -38,7 +38,7 @@ const html='<!doctype html><html lang="de"><meta charset="utf-8"><meta name="vie
    else sessionStorage.removeItem('nic-settlement-demo-v1:active');
    window.NICAccess={enabled:true,user,init:async()=>true,refresh:async()=>true,
     privateData:(...args)=>window.fixturePrivateData(...args),privateDocuments:async()=>({records:[],keys:[]})};
-   const rules=new URLSearchParams(location.search).get('locked')==='app'?{app:'hidden'}:{contacts:'hidden',statistics:'users',step3:'hidden'};
+   const rules=new URLSearchParams(location.search).get('locked')==='app'?{app:'hidden'}:{contacts:'hidden',statistics:'users',step3:'hidden',settings:'users'};
    window.NICSettings={current:{access:{settlement:rules}}};
   });
   await page.goto('http://localhost/nebenkostenabrechnung/?locked=app');
@@ -53,6 +53,17 @@ const html='<!doctype html><html lang="de"><meta charset="utf-8"><meta name="vie
    assert(await controls.count()>0,key+' controls are present');
    assert.equal(await controls.first().getAttribute('aria-disabled'),'true',key+' controls disabled');
   }
+  const settingsGear=page.locator('.settings-gear');
+  assert(await settingsGear.isVisible(),'Settings remains visible when guest access is restricted');
+  assert.equal(await settingsGear.getAttribute('aria-disabled'),'true','Guest needs registration for settings');
+  await settingsGear.evaluate(el=>el.click());
+  assert.equal(await page.locator('.settings-dialog[open]').count(),0,'Guest cannot open settings');
+  await page.evaluate(()=>{NICSettings.current.access.settlement.settings='all';window.dispatchEvent(new Event('nic-settings-updated'));});
+  await settingsGear.click();await page.locator('.settings-dialog[open]').waitFor();
+  await page.evaluate(()=>{NICSettings.current.access.settlement.settings='hidden';window.dispatchEvent(new Event('nic-settings-updated'));});
+  assert.equal(await page.locator('.settings-dialog[open]').count(),0,'Revoking access closes the open dialog');
+  assert.equal(await settingsGear.getAttribute('aria-disabled'),'true');
+  await settingsGear.evaluate(el=>el.click());assert.equal(await page.locator('.settings-dialog[open]').count(),0,'Disabled gear cannot reopen dialog');
   await page.evaluate(()=>document.querySelector('[data-settlement]').shadowRoot.querySelector('[data-page="kontakte"]').click());
   assert.equal(await page.locator('#kontakte.page.active').count(),0,'programmatic click denied');
   await page.evaluate(()=>{NICSettings.current.access.settlement.contacts='all';window.dispatchEvent(new Event('nic-settings-updated'));});
@@ -63,6 +74,11 @@ const html='<!doctype html><html lang="de"><meta charset="utf-8"><meta name="vie
    await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell&person='+person);
    await page.locator('[data-settlement]').waitFor();
    assert.equal(await page.locator('[data-settlement-feature="statistics"]').first().getAttribute('aria-disabled'),null,person+' signed in');
+   assert.equal(await settingsGear.getAttribute('aria-disabled'),null,person+' signed in: settings available');
+   await settingsGear.click();await page.locator('.settings-dialog[open]').waitFor();
+   await page.evaluate(()=>{NICSettings.current.access.settlement.settings='hidden';window.dispatchEvent(new Event('nic-settings-updated'));});
+   assert.equal(await page.locator('.settings-dialog[open]').count(),0,person+' disabled settings closes');
+   assert.equal(await settingsGear.getAttribute('aria-disabled'),'true',person+' settings disabled');
    await page.evaluate(()=>{Object.assign(NICSettings.current.access.settlement,{reports:'hidden',sending:'all'});window.dispatchEvent(new Event('nic-settings-updated'));});
    await page.evaluate(()=>document.querySelector('[data-settlement]').shadowRoot.querySelector('[data-page="abrechnungen"]').click());
    await page.locator('#abrechnungen.page.active').waitFor();

@@ -1307,7 +1307,7 @@ Mit freundlichen Grüßen
       subtenants:['contacts'],subtenantConditions:['subtenants'],billing:['app'],
       step1:['billing'],step2:['billing'],step3:['billing'],step4:['billing'],step5:['billing'],
       import:['step1'],manual:['step2'],reports:['billing'],edit:['reports'],view:['reports'],
-      print:['reports'],download:['reports'],sending:['billing'],share:['sending'],markSent:['sending'],statistics:['app']};
+      print:['reports'],download:['reports'],sending:['billing'],share:['sending'],markSent:['sending'],statistics:['app'],settings:['app']};
     const keys=[action];
     for(let i=0;i<keys.length;i++)for(const parent of parents[keys[i]]??(keys[i]==='module'?[]:['app']))if(!keys.includes(parent))keys.push(parent);
     const mode=key=>rules[key]??rules[legacy[key]]??(['objectHeating','unitHeating','objectMeters','unitMeters','heating','meters'].includes(key)?'users':'all');
@@ -15336,7 +15336,7 @@ ${form.elements.fromName.value}`;
     });
     const exitActions = document.createElement('div');
     exitActions.className = 'settlement-exit';
-    const gear=document.createElement('button');gear.type='button';gear.className='settlement-exit-button settings-gear';gear.setAttribute('aria-label','Einstellungen öffnen');gear.title='Einstellungen';
+    const gear=document.createElement('button');gear.type='button';gear.className='settlement-exit-button settings-gear';gear.setAttribute('aria-label','Einstellungen öffnen');gear.title='Einstellungen';markSettlementControl(gear,'settings');
     gear.innerHTML='<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.5a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.1a2 2 0 0 1-1-1.72v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>';
     const settings=document.createElement('dialog');settings.className='settings-dialog';settings.setAttribute('aria-labelledby','settingsWindowTitle');
     const settingsMenu = [
@@ -15350,6 +15350,11 @@ ${form.elements.fromName.value}`;
     ];
     settings.innerHTML = '<div class="entry-heading"><h2 id="settingsWindowTitle" tabindex="-1" autofocus>Einstellungen</h2></div>';
     settings.querySelector('.entry-heading').append(settlementCloseButton(()=>settings.close(),'Einstellungen schließen','settings-close'));
+    settings.inert=settlementAccess('settings')!=='all';
+    // Also reject synthetic events on controls in a closed/revoked settings dialog.
+    for(const type of ['click','submit','change','input'])settings.addEventListener(type,event=>{
+      if(settlementAccess('settings')!=='all'){event.preventDefault();event.stopImmediatePropagation();}
+    },true);
     const settingsNavigation = createSectionMenu(settingsMenu, 'Einstellungsbereich', selectSettings);
     settingsNavigation.element.classList.add('settings-menu');
     settings.append(settingsNavigation.element);
@@ -16184,7 +16189,7 @@ ${form.elements.fromName.value}`;
     let mailGeneration=0,renderedMailContext=null,mailConnecting=null;
     const mailContext=()=>JSON.stringify([window.NICAccess?.user?.id,window.NICAccess?.user?.email,window.NICAccess?.user?.mailReplyTo,adminDemoSettings(),mailSettingsAllowed('account'),settlementMailMethodHidden('central',true),window.NICSettings?.current?.access?.mailLimits?.allowCopies]);
     function mailSettingsVisible(){return window.NICDemo?.testActive!==true&&(!demoActive()||adminDemoSettings())&&(!settlementMailMethodHidden('central',true)||!settlementMailMethodHidden('account',true));}
-    function mailSettingsAllowed(method){return !settlementMailMethodHidden(method,true)&&!!window.NICAccess?.user?.id&&settlementSettingsAccess('share')==='all';}
+    function mailSettingsAllowed(method){return settlementSettingsAccess('settings')==='all'&&!settlementMailMethodHidden(method,true)&&!!window.NICAccess?.user?.id&&settlementSettingsAccess('share')==='all';}
     const mailPreferenceStore=()=>adminDemoSettings()?demoStore:privateSettlementStore;
     async function saveMailPreference(store,owner,key,value){
      if(store!==mailPreferenceStore()||owner!==window.NICAccess?.user?.id)throw Error('Benutzerkonto gewechselt.');
@@ -16336,6 +16341,7 @@ ${form.elements.fromName.value}`;
     settings.append(settingsBody);
     root.append(settings);
     function selectSettings(id) {
+      if(settlementAccess('settings')!=='all')return;
       if((demoActive()||window.NICDemo?.active===true)&&!adminDemoSettings()&&['datenexport','mailkonfiguration'].includes(id)){
        // Close only the selector, not the current settings dialog. It remains
        // on its former page when the demo dialog is dismissed.
@@ -16373,12 +16379,17 @@ ${form.elements.fromName.value}`;
      settings.style.height=Math.ceil(tallest+chrome)+'px';
     }
     const updateMailSettings=()=>{
+     markSettlementControl(gear,'settings');
+     const allowed=settlementAccess('settings')==='all';
+     if(!allowed&&settings.open)settings.close();
+     settings.inert=!allowed;
+     if(!allowed)return;
      refreshMailMenu();
      if(settings.open&&mailPage.classList.contains('settings-active')&&renderedMailContext!==mailContext())void renderMailSettings();
     };
     window.addEventListener('nic-settings-updated',updateMailSettings);
     window.addEventListener('nic-auth-changed',updateMailSettings);
-    gear.addEventListener('click',()=>{selectSettings('einstellungen');settings.showModal();settings.querySelector('#settingsWindowTitle').focus({preventScroll:true});refreshMailMenu();sizeSettings();settingsBody.scrollTop=0;});
+    gear.addEventListener('click',()=>{if(!permitSettlement('settings'))return;settings.inert=false;selectSettings('einstellungen');settings.showModal();settings.querySelector('#settingsWindowTitle').focus({preventScroll:true});refreshMailMenu();sizeSettings();settingsBody.scrollTop=0;});
     window.addEventListener('resize',sizeSettings);
     const portrait = window.matchMedia('(max-width:700px) and (orientation:portrait)');
     portrait.addEventListener('change', () => {

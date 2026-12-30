@@ -521,7 +521,7 @@ function nic_settlement_access(array $settings, string $action, bool $authentica
         'subtenants'=>['contacts'],'subtenantConditions'=>['subtenants'],
         'billing'=>['app'],'step1'=>['billing'],'step2'=>['billing'],'step3'=>['billing'],'step4'=>['billing'],'step5'=>['billing'],
         'import'=>['step1'],'manual'=>['step2'],'reports'=>['billing'],'edit'=>['reports'],'view'=>['reports'],
-        'print'=>['reports'],'download'=>['reports'],'sending'=>['billing'],'share'=>['sending'],'markSent'=>['sending'],'statistics'=>['app']];
+        'print'=>['reports'],'download'=>['reports'],'sending'=>['billing'],'share'=>['sending'],'markSent'=>['sending'],'statistics'=>['app'],'settings'=>['app']];
     $legacy=['objectHeating'=>'heating','unitHeating'=>'heating','objectMeters'=>'meters','unitMeters'=>'meters','print'=>'download','markSent'=>'share','sending'=>'reports'];
     $keys=[$action];
     for($i=0;$i<count($keys);$i++)foreach($parents[$keys[$i]]??($keys[$i]==='module'?[]:['app']) as $parent)
@@ -540,6 +540,9 @@ function nic_settlement_changed_rules(array $next,array $previous): array {
         return is_array($value)?$value:[];
     };
     $before=$draft($previous);$after=$draft($next);$required=[];
+    foreach(['nic-settlement-letter-template-v1','nic-settlement-letter-format-v1','nic-settlement-custom-positions-v1',
+        'nic-settlement-heating-catalog-v1','nic-settlement-default-mail-method-v1','nic-settlement-default-cc-v1'] as $key)
+        if(($previous['values'][$key]??null)!==($next['values'][$key]??null))$required[]='settings';
     foreach(['contacts','objects','units'] as $scope)
         if(($before[$scope]??[])!==($after[$scope]??[]))$required[]=$scope;
     foreach(['objects'=>'objectWg','units'=>'unitWg'] as $scope=>$rule){
@@ -813,7 +816,7 @@ function nic_clean_settings(mixed $raw): array {
     $s['access']['mailLimits']=nic_mail_limits($raw);
     $s['access']['settlement'] = [];
     $legacySettlementRules=['objectHeating'=>'heating','unitHeating'=>'heating','objectMeters'=>'meters','unitMeters'=>'meters','print'=>'download','markSent'=>'share','sending'=>'reports'];
-    foreach (['module','app','contacts','properties','billing','reports','sending','statistics','objects','units','objectHeating','unitHeating','objectMeters','unitMeters','objectFinancing','unitFinancing','objectWg','unitWg','subtenants','subtenantConditions','step1','step2','step3','step4','step5','import','manual','edit','view','print','download','share','markSent','heating','meters'] as $key) {
+    foreach (['module','app','contacts','properties','billing','reports','sending','statistics','objects','units','objectHeating','unitHeating','objectMeters','unitMeters','objectFinancing','unitFinancing','objectWg','unitWg','subtenants','subtenantConditions','step1','step2','step3','step4','step5','import','manual','edit','view','print','download','share','markSent','settings','heating','meters'] as $key) {
         $value = $raw['access']['settlement'][$key] ?? (isset($legacySettlementRules[$key])?($raw['access']['settlement'][$legacySettlementRules[$key]]??(in_array($key,['print','markSent','sending'],true)?'all':'users')):(in_array($key,['heating','meters'],true)?'users':'all'));
         if (!in_array($value,['all','users','hidden'],true)) nic_fail('Ungültiger Zugang zur Nebenkostenabrechnung.');
         $s['access']['settlement'][$key] = $value;
@@ -3333,6 +3336,7 @@ function nic_run(): void {
                     nic_fail('Diese Funktion ist deaktiviert.',403);
             }
         }
+        if($kind==='logos'&&$action==='write')nic_require_settlement_access($db,'settings');
         if($kind==='attachments')nic_require_settlement_access($db,'billing');
         if($kind==='contactdocs')nic_require_settlement_access($db,'contacts');
         if($kind==='objectdocs')nic_require_settlement_access($db,'objects');
@@ -3623,6 +3627,7 @@ function nic_run(): void {
         nic_require_settlement_access($db,'share');
         $settings=json_decode(nic_query($db,'SELECT payload FROM nic_settings WHERE id=1')->fetchColumn(),true,16,JSON_THROW_ON_ERROR);
         if(!nic_mail_access($settings,'account',true))nic_fail('Eigenes E-Mail-Konto verbinden ist deaktiviert.',403);
+        if($callback||($input['action']??null)!=='disconnect')nic_require_settlement_access($db,'settings');
         if(($input['action']??null)==='disconnect'&&!$callback){
             nic_query($db,"DELETE FROM nic_user_data WHERE user_id=? AND namespace='settlement-mail-oauth-connection'",[$u['id']]);
             nic_reply(['ok'=>true]);
@@ -3685,6 +3690,7 @@ function nic_run(): void {
         }else nic_require_personal_settlement_actor($u);
         nic_require_settlement_access($db,'share');
         $settings=nic_query($db,'SELECT payload FROM nic_settings WHERE id=1')->fetchColumn();
+        nic_require_settlement_access($db,'settings');
         if(!nic_mail_access(json_decode($settings,true,16,JSON_THROW_ON_ERROR),'central',true))nic_fail('Der zentrale E-Mail-Versand ist deaktiviert.',403);
         $action=$input['action']??null;
         if($action==='test'){
