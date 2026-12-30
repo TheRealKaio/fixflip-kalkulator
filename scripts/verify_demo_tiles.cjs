@@ -15,7 +15,8 @@ async function run(browserType,options){
  const browser=await browserType.launch(options);
  try{
   for(const person of ['admin','guest','user-demo','user-normal']){
-   const page=await browser.newPage({viewport:{width:1440,height:950}});
+   const initialWidth={admin:280,guest:320,'user-demo':390,'user-normal':1440}[person];
+   const page=await browser.newPage({viewport:{width:initialWidth,height:initialWidth>700?950:844}});
    const errors=[];page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(10000);
    await page.route('http://localhost/**',route=>{
     const f=new URL(route.request().url()).pathname;
@@ -51,15 +52,17 @@ async function run(browserType,options){
    assert.equal(await modal.getByRole('button',{name:'Zum Adminportal'}).count(),person==='admin'?1:0);
    const desc=await modal.locator(':scope > p').first().textContent();
    assert.match(desc,person==='guest'?/nur angesehen/:person==='admin'?/alle Funktionen testen.*nur simuliert/:/freigegebenen Funktionen testen.*nur simuliert/);
-   for(const width of [1440,820,844,540,390,360,320,280]){
+   for(const width of [initialWidth,1440,820,844,540,390,360,320,280,390,1440]){
     await page.setViewportSize({width,height:width===844?390:width>700?950:844});
-    // WebKit can acknowledge a resize before the new media-query layout is
-    // committed. Wait for the expected breakpoint and rendered label mode.
+    // Independently verify the browser's breakpoint, the synchronized local
+    // dialog class and rendered label mode. Wait for WebKit's layout commit.
     const compactExpected=width<=540&&width>340;
     await page.waitForFunction(({width,compactExpected})=>{
      if(matchMedia('(max-width:540px)').matches!==(width<=540)||
         matchMedia('(max-width:340px)').matches!==(width<=340))return false;
-     const labels=[...document.querySelectorAll('dialog[open] .nic-demo-tile-compact')];
+     const actions=document.querySelector('dialog[open] .nic-demo-tile-actions');
+     if(!actions||actions.classList.contains('nic-demo-tiles-compact')!==compactExpected||actions.classList.contains('nic-demo-tiles-stack')!==(width<=340))return false;
+     const labels=[...actions.querySelectorAll('.nic-demo-tile-compact')];
      return labels.length>0&&labels.every(label=>(getComputedStyle(label).display!=='none')===compactExpected);
     },{width,compactExpected});
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));

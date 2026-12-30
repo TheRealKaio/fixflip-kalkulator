@@ -466,6 +466,24 @@
     button.replaceChildren(icon,full,compact);
   }
 
+  function bindDemoTileLayout(modal, buttons){
+    // WebKit can leave nested top-layer dialog media rules stale on resize.
+    // The local layout state changes with the viewport, including orientation
+    // changes; nothing is bound after this particular dialog is closed.
+    const compact=window.matchMedia('(max-width:540px)'),stack=window.matchMedia('(max-width:340px)');
+    const sync=()=>{
+      buttons.classList.toggle('nic-demo-tiles-compact',compact.matches&&!stack.matches);
+      buttons.classList.toggle('nic-demo-tiles-stack',stack.matches);
+    };
+    sync();
+    compact.addEventListener('change',sync);stack.addEventListener('change',sync);
+    window.addEventListener('resize',sync);
+    modal.addEventListener('close',()=>{
+      compact.removeEventListener('change',sync);stack.removeEventListener('change',sync);
+      window.removeEventListener('resize',sync);
+    },{once:true});
+  }
+
   function dialog(title, text, actions, hint) {
     const modal = document.createElement('dialog');
     modal.className = 'nic-auth-dialog nic-demo-dialog';
@@ -476,7 +494,7 @@
     description.textContent = text;
     const buttons = document.createElement('div');
     buttons.className = 'nic-auth-actions';
-    if(actions.every(action=>action[3]))buttons.classList.add('nic-demo-tile-actions');
+    if(actions.every(action=>action[3])){buttons.classList.add('nic-demo-tile-actions');bindDemoTileLayout(modal,buttons);}
     for (const [label, action, primary, tile] of actions) {
       const button = makeButton(label, async () => {
         for (const item of buttons.children) item.disabled = true;

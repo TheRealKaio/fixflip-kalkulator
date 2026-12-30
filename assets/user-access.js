@@ -1482,17 +1482,11 @@ body .nic-auth-dialog.nic-demo-dialog .nic-auth-actions.nic-demo-tile-actions>.n
 .nic-demo-tile-label{display:block;max-width:100%;text-align:center;white-space:normal}
 .nic-demo-tile-compact{display:none;max-width:100%;text-align:center}
 .nic-demo-tile-compact>span{display:block;white-space:nowrap}
-@media(max-width:540px){
- body .nic-auth-dialog.nic-demo-dialog .nic-auth-actions.nic-demo-tile-actions>.nic-demo-tile{font-size:clamp(11px,3vw,13px);padding:8px 2px;min-height:74px}
- .nic-demo-tile-label{display:none}
- .nic-demo-tile-compact{display:block}
-}
-@media(max-width:340px){
- body .nic-auth-dialog.nic-demo-dialog .nic-auth-actions.nic-demo-tile-actions{grid-auto-flow:row;grid-template-columns:minmax(0,1fr)}
- body .nic-auth-dialog.nic-demo-dialog .nic-auth-actions.nic-demo-tile-actions>.nic-demo-tile{min-height:56px;flex-direction:row;gap:10px}
- .nic-demo-tile-label{display:block}
- .nic-demo-tile-compact{display:none}
-}
+body .nic-auth-dialog.nic-demo-dialog .nic-auth-actions.nic-demo-tiles-compact>.nic-demo-tile{font-size:clamp(11px,3vw,13px);padding:8px 2px;min-height:74px}
+.nic-demo-tiles-compact .nic-demo-tile-label{display:none}
+.nic-demo-tiles-compact .nic-demo-tile-compact{display:block}
+body .nic-auth-dialog.nic-demo-dialog .nic-auth-actions.nic-demo-tiles-stack{grid-auto-flow:row;grid-template-columns:minmax(0,1fr)}
+body .nic-auth-dialog.nic-demo-dialog .nic-auth-actions.nic-demo-tiles-stack>.nic-demo-tile{font-size:13px;padding:8px 4px;min-height:56px;flex-direction:row;gap:10px}
 
 `;document.head.append(css);
 // Logout confirmation is a nonmodal notice on the calculator page.
