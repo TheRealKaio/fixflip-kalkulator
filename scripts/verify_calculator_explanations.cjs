@@ -215,7 +215,16 @@ const routes={budget:'budget',own:'eigennutzung',rent:'vermietung',flip:'fix-fli
    await page.locator('.nic-legal-card').waitFor({state:'visible'});
    assert.equal(await page.locator('#heroTitle').evaluate(el=>getComputedStyle(el).textAlign),'left','Legal header stays left aligned');
    assert(await page.locator('.nic-legal-card h2').count()>0,'Legal sections present');
-   for(const heading of await page.locator('.nic-legal-card :is(h1,h2,h3,h4)').all())assert.deepEqual(await heading.evaluate(titleStyle),homeTitle,'Legal sections share the standard');
+   for(const heading of await page.locator('.nic-legal-card :is(h1,h2,h3,h4)').all())assert.deepEqual(await heading.evaluate(titleStyle),{...homeTitle,align:'left'},'Legal sections share the typography standard but are left aligned');
+   await page.goto('http://localhost/#impressum',{waitUntil:'networkidle'});
+   await page.locator('.nic-legal-card').waitFor({state:'visible'});
+   const imprintSections=await page.locator('.nic-legal-card h2').evaluateAll(headings=>headings.map(h=>{
+    const p=h.nextElementSibling;
+    if(!p||p.tagName!=='P')return null;
+    const rect=el=>{const range=document.createRange();range.selectNodeContents(el);return range.getBoundingClientRect();};
+    return {heading:h.textContent,align:getComputedStyle(h).textAlign,offset:Math.abs(rect(h).left-rect(p).left),above:h.getBoundingClientRect().bottom<=p.getBoundingClientRect().top+1};
+   }).filter(Boolean));
+   assert(imprintSections.length>0&&imprintSections.every(s=>s.align==='left'&&s.offset<=1.5&&s.above),'Imprint headings sit immediately above their content: '+JSON.stringify(imprintSections));
    await page.goto('http://localhost/nebenkostenabrechnung/',{waitUntil:'networkidle'});
    admin=true;
    await page.goto('http://localhost/#admin-content',{waitUntil:'networkidle'});
