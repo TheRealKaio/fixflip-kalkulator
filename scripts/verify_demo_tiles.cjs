@@ -53,6 +53,16 @@ async function run(browserType,options){
    assert.match(desc,person==='guest'?/nur angesehen/:person==='admin'?/alle Funktionen testen.*nur simuliert/:/freigegebenen Funktionen testen.*nur simuliert/);
    for(const width of [1440,820,844,540,390,360,320,280]){
     await page.setViewportSize({width,height:width===844?390:width>700?950:844});
+    // WebKit can acknowledge a resize before the new media-query layout is
+    // committed. Wait for the expected breakpoint and rendered label mode.
+    const compactExpected=width<=540&&width>340;
+    await page.waitForFunction(({width,compactExpected})=>{
+     if(matchMedia('(max-width:540px)').matches!==(width<=540)||
+        matchMedia('(max-width:340px)').matches!==(width<=340))return false;
+     const labels=[...document.querySelectorAll('dialog[open] .nic-demo-tile-compact')];
+     return labels.length>0&&labels.every(label=>(getComputedStyle(label).display!=='none')===compactExpected);
+    },{width,compactExpected});
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     const layout=await tiles.evaluateAll(buttons=>buttons.map(b=>{
      const r=b.getBoundingClientRect(),css=getComputedStyle(b),compact=b.querySelector('.nic-demo-tile-compact'),full=b.querySelector('.nic-demo-tile-label');
      const label=getComputedStyle(compact).display!=='none'?compact:full;
@@ -71,7 +81,7 @@ async function run(browserType,options){
     assert.equal(layout[0].bg,'rgb(255, 255, 255)','outlined restoration');
     assert.equal(layout[1].bg,'rgb(7, 92, 85)','solid green primary');
     if(person==='admin')assert.equal(layout[2].bg,'rgb(237, 240, 239)','neutral admin tile');
-    if(width<=540&&width>340)assert(layout.every(b=>b.compact),'compact labels');
+    assert(layout.every(b=>b.compact===compactExpected),person+' '+width+' expected label mode '+JSON.stringify(layout));
     if(out&&person==='admin'&&[1440,390,320].includes(width)){fs.mkdirSync(out,{recursive:true});await modal.screenshot({path:path.join(out,'demo-'+width+'-'+browserType.name()+'.png')});}
    }
    await page.setViewportSize({width:390,height:844});
