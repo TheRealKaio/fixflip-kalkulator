@@ -379,3 +379,6 @@ Auf Wunsch lautet der Titel der Vermietungskachel nur „Cashflow“, mit Untert
 
 ### V8.465 (31.12.2026) – Miete und laufende Vermietung
 Die Nettokaltmiete samt editierbarem Richtwert, Quellenhinweis und berechnetem Quadratmeterpreis wechselt an die erste Position in „Laufende Vermietung“. Der Abschnitt ist initial offen; auf Mobilgeräten folgen beide Felder untereinander, auf Tablet/Desktop nebeneinander. Keine fachliche oder datenseitige Änderung.
+
+### V8.466 (31.12.2026) – gemeinsame Objektdatenerfassung
+Vermietungsmaske folgt der Eigennutzungsmaske einschließlich Energieeffizienzklasse und editierbarem Energiebedarf. Modernisierung und Standort stehen jeweils über die gesamte Zeile; keine zusätzlichen laufenden Kosten im ersten Abschnitt. Eigene Feld-IDs, Browserdaten, Berechnungen und Bericht erhalten; Energieangaben ergänzen die Objektübersicht im Vermietungs-PDF.

@@ -2113,48 +2113,60 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
           <div class="input-wrap"><input id="rentPurchase" inputmode="decimal"><span class="unit">€</span></div>
         </div>
 
-        <div class="quick-grid">
+        <div class="area-grid">
           <div class="field">
             <label>Wohnfläche</label>
             <div class="input-wrap"><input id="rentArea" inputmode="decimal"><span class="unit">m²</span></div>
           </div>
           <div class="field">
-            <label>Quadratmeterpreis</label>
+            <label>Quadratmeterpreis <span class="hint">Kaufpreis</span></label>
             <div class="metric-box"><div class="metric-value" id="rentPurchaseSqm">–</div><span class="unit">€/m²</span></div>
           </div>
         </div>
 
-        <div class="quick-grid">
+        <div class="area-grid">
           <div class="field">
             <label>Baujahr</label>
-            <div class="input-wrap"><input id="rentBuildYear" inputmode="numeric"><span class="unit">Jahr</span></div>
+            <div class="input-wrap"><input id="rentBuildYear" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="z. B. 1978"><span class="unit">Jahr</span></div>
           </div>
           <div class="field">
-            <label>Grundstücksgröße</label>
-            <div class="input-wrap"><input id="rentPlotArea" inputmode="decimal"><span class="unit">m²</span></div>
+            <label>Grundstück</label>
+            <div class="input-wrap"><input id="rentPlotArea" inputmode="decimal" placeholder="z. B. 650"><span class="unit">m²</span></div>
           </div>
         </div>
 
-        <div class="quick-grid">
-          <div class="field nic-location-field">
-            <label for="rentState">Bundesland / Standort</label>
-            <div class="nic-property-location" id="rentLocationGroup" data-nic-location>
-              <select id="rentState" aria-describedby="rentStateLocationHint"></select>
-              <div class="nic-location-postal">
-                <input id="rentPostalCode" type="text" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" aria-label="PLZ (optional)" aria-describedby="rentStateLocationHint" autocomplete="postal-code" placeholder="PLZ">
-                <button type="button" class="nic-location-remove" id="rentPlzRemove" aria-label="PLZ entfernen" data-nic-plain-close>×</button>
-              </div>
-            </div>
-            <div class="hint field-hint-below" id="rentStateLocationHint">Ort des Objekts</div>
+        <div class="quick-grid energy-grid">
+          <div class="field">
+            <label>Energieeffizienzklasse</label>
+            <select id="rentEnergyClass" aria-label="Energieeffizienzklasse">
+              <option value="">–</option>
+              <option value="A+">A+</option>
+              <option value="A">A</option>
+              <option value="B">B</option>
+              <option value="C">C</option>
+              <option value="D">D</option>
+              <option value="E">E</option>
+              <option value="F">F</option>
+              <option value="G">G</option>
+              <option value="H">H</option>
+            </select>
           </div>
-          <div class="field rent-reno-field">
-            <label>Modernisierung</label>
-            <div class="rent-reno-input-row">
-              <div class="input-wrap"><input id="rentRenovation" inputmode="decimal"><span class="unit">€</span></div>
-              <button class="plus-btn" id="rentOpenReno" type="button" aria-label="Sanierungsgewerke öffnen" aria-expanded="false" aria-controls="rentRenoPanel">+</button>
+          <div class="field">
+            <label>Energiebedarf</label>
+            <div class="input-wrap">
+              <input id="rentEnergyDemand" inputmode="decimal" placeholder="z. B. 145">
+              <span class="unit">kWh/(m²·a)</span>
             </div>
-            <div class="mini rental-modernization-sub">Anfangsinvestition inklusive Puffer</div>
           </div>
+        </div>
+
+        <div class="field rent-reno-field">
+          <label>Modernisierung</label>
+          <div class="rent-reno-input-row">
+            <div class="input-wrap"><input id="rentRenovation" inputmode="decimal"><span class="unit">€</span></div>
+            <button class="plus-btn" id="rentOpenReno" type="button" aria-label="Sanierungsgewerke öffnen" aria-expanded="false" aria-controls="rentRenoPanel">+</button>
+          </div>
+          <div class="mini rental-modernization-sub">Anfangsinvestition inklusive Puffer</div>
         </div>
         <div class="reno-inline-panel rent-reno-inline-panel" id="rentRenoPanel">
           <div class="reno-sheet">
@@ -2176,6 +2188,17 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
               <button class="save-reno-btn" id="rentSaveTrades" type="button">Übernehmen</button>
             </div>
           </div>
+        </div>
+        <div class="field nic-location-field">
+          <label for="rentState">Bundesland / Standort</label>
+          <div class="nic-property-location" id="rentLocationGroup" data-nic-location>
+            <select id="rentState" aria-describedby="rentStateLocationHint"></select>
+            <div class="nic-location-postal">
+              <input id="rentPostalCode" type="text" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" aria-label="PLZ (optional)" aria-describedby="rentStateLocationHint" autocomplete="postal-code" placeholder="PLZ">
+              <button type="button" class="nic-location-remove" id="rentPlzRemove" aria-label="PLZ entfernen" data-nic-plain-close>×</button>
+            </div>
+          </div>
+          <div class="hint field-hint-below" id="rentStateLocationHint">Ort des Objekts</div>
         </div>
       </section>
 
@@ -3430,9 +3453,9 @@ const energyDemandOrientation = {
   "H":275
 };
 
-function applyEnergyDemandOrientation(force=false){
-  const classEl = $("energyClass");
-  const demandEl = $("energyDemand");
+function applyEnergyDemandOrientation(force=false,classId="energyClass",demandId="energyDemand"){
+  const classEl = $(classId);
+  const demandEl = $(demandId);
   if(!classEl || !demandEl) return;
   const suggested = energyDemandOrientation[classEl.value];
   if(suggested === undefined){
@@ -8389,6 +8412,8 @@ if ("serviceWorker" in navigator) {
     rentArea:"0",
     rentBuildYear:"0",
     rentPlotArea:"0",
+    rentEnergyClass:"",
+    rentEnergyDemand:"",
     rentColdRent:"0",
     rentState:"Hamburg",
     rentPostalCode:"",
@@ -8712,6 +8737,7 @@ if ("serviceWorker" in navigator) {
     if(!el) return;
     ["input","change"].forEach(function(eventName){
       el.addEventListener(eventName,function(){
+        if(id==="rentEnergyClass" && eventName==="change") applyEnergyDemandOrientation(true,"rentEnergyClass","rentEnergyDemand");
         saveRent();
         renderRent();
       });
@@ -8850,6 +8876,8 @@ if ("serviceWorker" in navigator) {
     const monthlyRepayment=Math.max(0,m.loan*m.repayment/12);
     const buildYear=String($r('rentBuildYear')?.value||'').trim();
     const plotArea=Math.max(0,rn('rentPlotArea'));
+    const energyClass=String($r('rentEnergyClass')?.value||'').trim();
+    const energyDemand=Math.max(0,rn('rentEnergyDemand'));
 
     const addPage=(subtitle='Erstellt aus der Vermietungs-Kalkulation')=>{
       doc.addPage();
@@ -9033,12 +9061,14 @@ if ("serviceWorker" in navigator) {
     ]);
 
     addPage('Übersicht der Einzelpositionen');
-    section('Objekt & Investition',60);
+    section('Objekt & Investition',72);
     line('Kaufpreis',money(m.purchase),true);
     line('Wohnfläche',new Intl.NumberFormat('de-DE',{maximumFractionDigits:2}).format(m.area)+' m²');
     line('Kaufpreis pro m²',m.area>0?money(m.purchase/m.area)+' / m²':'–');
     line('Baujahr',buildYear&&buildYear!=='0'?buildYear:'–');
     line('Grundstücksgröße',plotArea>0?new Intl.NumberFormat('de-DE',{maximumFractionDigits:2}).format(plotArea)+' m²':'–');
+    line('Energieeffizienzklasse',energyClass||'–');
+    line('Energiebedarf',energyDemand>0?euroCents.format(energyDemand)+' kWh/(m²·a)':'–');
     line('Bundesland',m.state);
     const rentPostal=String($r('rentPostalCode')?.value||'').trim();
     if(/^\d{5}$/.test(rentPostal)) line('PLZ',rentPostal);

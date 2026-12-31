@@ -19,6 +19,16 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
    await page.evaluate(m=>window.NICCalculatorNavigation.select(m),mode);
    await page.waitForFunction(m=>window.NICCalculators?.active===m,mode);
    if(mode==='rent'){
+    const object=await page.evaluate(()=>{
+     const card=document.querySelector('#rentSection > section.card'),outer=card.getBoundingClientRect();
+     const ids=['rentPurchase','rentArea','rentPurchaseSqm','rentBuildYear','rentPlotArea','rentEnergyClass','rentEnergyDemand','rentRenovation','rentState'];
+     const fields=ids.map(id=>{const el=document.getElementById(id),f=el.closest('.field'),r=f.getBoundingClientRect();return {id,inCard:card.contains(f),x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width};});
+     return {fields,full:fields[0].width,order: [...card.querySelectorAll('input,select,.metric-value')].filter(e=>ids.includes(e.id)).map(e=>e.id),ids};
+    });
+    assert.deepEqual(object.order,object.ids,'Identical object field order');
+    assert(object.fields.every(f=>f.inCard&&f.width>0&&f.right<=width+2),'Object fields visible without clipping');
+    for(const f of object.fields.slice(-2))assert(Math.abs(f.width-object.full)<2,'Modernization and location have own full-width rows: '+JSON.stringify(f));
+    assert(object.fields.at(-1).y>=object.fields.at(-2).bottom-1,'Location follows modernization');
     const order=await page.evaluate(()=>{
      const body=document.querySelector('#rentRunningBody'),rent=document.querySelector('#rentColdRent'),sqm=document.querySelector('#rentColdRentSqm'),house=document.querySelector('#rentHousegeld');
      const rect=e=>{const r=e.closest('.field').querySelector('.input-wrap,.metric-box').getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width};};

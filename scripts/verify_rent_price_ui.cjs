@@ -52,6 +52,14 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
    assert.equal(requests.length,0,'Eigenheim/Fix & Flip never load rental references');
    await navigate('rent');
    const state=page.locator('#rentState'),plz=page.locator('#rentPostalCode'),rent=page.locator('#rentColdRent'),area=page.locator('#rentArea'),ref=page.locator('#rentMarketReference');
+   const energyClass=page.locator('#rentEnergyClass'),energyDemand=page.locator('#rentEnergyDemand');
+   const originalModel=await page.evaluate(()=>window.rentalCalculation());
+   const ownEnergy=await page.evaluate(()=>({c:document.getElementById('energyClass').value,d:document.getElementById('energyDemand').value}));
+   await energyClass.selectOption('C');assert.equal(await energyDemand.inputValue(),'88');
+   await energyDemand.fill('97.5');await energyDemand.blur();
+   assert.deepEqual(await page.evaluate(()=>window.rentalCalculation()),originalModel,'Energy metadata does not change calculation');
+   assert.deepEqual(await page.evaluate(()=>({c:document.getElementById('energyClass').value,d:document.getElementById('energyDemand').value})),ownEnergy,'Own-use metadata stays independent');
+   assert.equal(await page.evaluate(()=>localStorage.getItem('ff_rent_rentEnergyDemand')),'97.5');
    const region=page.locator('#rentMarketRentKpi'),regionRate=page.locator('#rentMarketRentSqm'),regionAmount=page.locator('#rentMarketRentResult');
    const expectedOrder=['Deine Miete','Miete in der Region','Erforderliche Break-even-Miete','Kaufpreisfaktor','Cashflow','Bruttomietrendite','Nettomietrendite','Rendite auf dein Eigenkapital','Tilgung / Vermögensaufbau'];
    const cards=page.locator('#rentSection .rent-ordered .kpi');
@@ -173,7 +181,7 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
     }
     reportText=reportText.replace(/\s+/g,' ').replace(/-\s+/g,'-');
     const exact=n=>new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n)+' EUR';
-    for(const text of ['Cashflow bei Vermietung','Cashflow bei vollständigem Mietausfall','Gesamtes erfasstes Hausgeld',exact(occupied),exact(vacant),exact(-350)])assert(reportText.includes(text),'PDF missing '+text);
+    for(const text of ['Energieeffizienzklasse','Energiebedarf','97,50','Cashflow bei Vermietung','Cashflow bei vollständigem Mietausfall','Gesamtes erfasstes Hausgeld',exact(occupied),exact(vacant),exact(-350)])assert(reportText.includes(text),'PDF missing '+text);
     assert(!reportText.includes('Cashflow inkl. Mietausfallrisiko'),'No third calculated average Cashflow in report');
     await pdf.destroy();await page.evaluate(()=>document.querySelectorAll('a[download]').forEach(a=>a.remove()));
 
@@ -188,10 +196,10 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
    await page.locator('#rentHousegeld').fill('350');assert.equal(await page.locator('#rentNonAlloc').inputValue(),'140');assert(await page.evaluate(()=>window.NICRentHousegeldReference()));
    await page.locator('#rentNonAlloc').fill('200');await page.locator('#rentHousegeld').fill('500');assert.equal(await page.locator('#rentNonAlloc').inputValue(),'200');assert(!(await page.evaluate(()=>window.NICRentHousegeldReference())));
    // Switching modes must never restore the suggested amount over a manual input.
-   await navigate('own');await navigate('rent');assert.equal(await rent.inputValue(),'850');
+   await navigate('own');await navigate('rent');assert.equal(await rent.inputValue(),'850');assert.equal(await energyClass.inputValue(),'C');assert.equal(await energyDemand.inputValue(),'97.5');
    if(width===1440){
     await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.NICSettings?.ready&&window.NICCalculators?.active==='rent');
-    await page.waitForFunction(()=>document.getElementById('rentMarketRentSqm').textContent.includes('Sachsen'));assert.equal(await rent.inputValue(),'850');
+    await page.waitForFunction(()=>document.getElementById('rentMarketRentSqm').textContent.includes('Sachsen'));assert.equal(await rent.inputValue(),'850');assert.equal(await energyClass.inputValue(),'C');assert.equal(await energyDemand.inputValue(),'97.5');
     // A subsequently cleared field is intentional. Only a calculator reset re-arms auto mode.
     await rent.fill('');await area.fill('90');await page.waitForTimeout(300);assert.equal(await rent.inputValue(),'');
    }
