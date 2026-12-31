@@ -1143,6 +1143,8 @@ Herunterladen und Teilen werden je Kalkulator separat unter Inhalte und Nutzerzu
 - Abschnittsüberschriften linksbündig in der zentralen grünen Farbe mit feiner heller Trennlinie (0,25 mm) bis zur rechten Inhaltskante. Keine gefüllten blauen oder grünen Abschnittsbalken; Tabellenwerte weiterhin rechtsbündig. Solche Gestaltung gilt nur für Kalkulator-PDFs, nicht für die Nebenkostenabrechnung.
 - Deutsche Silbentrennung nach de-1996 mit lokal gebündelten, fest versionierten Mustern. Umbrüche mit der tatsächlichen PDF-Schrift vermessen; Blocksatz ohne übermäßige Wortabstände. Rechtstext vollständig aus dem Admin-Editor übernehmen, typografisch eine Stufe kleiner (H4-/Untertext-Standard), mit dynamischen Seitenumbrüchen und Abstand zur Kopf- und Fußzeile. Berechnungslogik, Rechtsinhalte, Benutzerzugang und PDF-Dateinamen bleiben unverändert.
 
+- Fließtext-Hinweisboxen in Kalkulator-PDFs: zusätzlicher Vorabstand 3 mm zum normalen Zeilenraster, nach der Box 8 mm bis zur nächsten Textgrundlinie statt 4 mm; Umbruch berücksichtigt die gesamte Box samt Abständen. Zusammenfassungen behalten den bereits großzügigen Nachabstand. Keine Änderung von Schrift, Farben, Tabellenwerten oder Berechnungen.
+
 ### Fix-&-Flip-Entscheidungsgrundlage
 
 - Ohne positiven Kaufpreis, Wohnfläche, Projektdauer und eigene positive Verkaufspreis-Annahme sowie bei ungültigen Rechenparametern zeigt die Ergebnisampel ausschließlich einen neutralen Hinweis auf die fehlenden Angaben. Ein automatisch errechneter Kosten-/Zielverkaufspreis oder eine aus einer Benchmark-Kachel übernommene Zahl gilt nicht als eigene Marktannahme. Ergebnis-KPIs und Stress-Gewinne bleiben offen; ein unvollständiger PDF-Bericht weist ausdrücklich auf die fehlende Berechnungsbasis hin.

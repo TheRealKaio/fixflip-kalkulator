@@ -5,6 +5,8 @@ const defaults=JSON.parse(document.getElementById('nic-pdf-defaults')?.textConte
 let prepared=null,latest=null;
 const snapshots=new WeakMap(),rawFontSizes=new WeakMap(),reportReferences=new WeakMap();
 const pageLayout=Object.freeze({width:210,height:297,left:10,right:200,top:12,bottom:285,contentWidth:190});
+// Coordinates use mm. Leave visual breathing room before and after narrative boxes.
+const infoBoxSpacing=Object.freeze({before:3,after:8});
 const safe=s=>String(s??'').replace(/€/g,'EUR').replace(/[–−]/g,'-').replace(/\u00ad/g,'');
 const money=n=>new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n)+' EUR';
 const percent=n=>new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n)+' %';
@@ -320,5 +322,5 @@ async function exportFinance(values,download){
  const blob=doc.output('blob'),file=new File([blob],name,{type:'application/pdf'});
  if(navigator.canShare?.({files:[file]})&&navigator.share)await navigator.share({files:[file],title:name.slice(0,-4),text:name.slice(0,-4)});else{if(window.NICAccess&&!await window.NICAccess.authorize('pdfDownload','finance'))return;doc.save(name);}
 }
-window.NICPDF={pageLayout,prepare,create,logo,header,footer,disclaimer,sectionHeading,wrapParagraph,drawParagraph,lineHeight,filename,financeDocument,exportFinance,model,legalBlocks};
+window.NICPDF={pageLayout,infoBoxSpacing,prepare,create,logo,header,footer,disclaimer,sectionHeading,wrapParagraph,drawParagraph,lineHeight,filename,financeDocument,exportFinance,model,legalBlocks};
 })();

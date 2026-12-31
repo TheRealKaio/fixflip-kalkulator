@@ -388,3 +388,6 @@ Die manuellen Positionen Verwaltung, Instandhaltung und sonstige Kosten werden i
 
 ### V8.468 (31.12.2026) – einheitliche Bewertungsplaketten
 Kaufpreisfaktor und Cashflow verwenden kurze Bewertungstexte und identische, zentrierte Plakettengeometrie. Mobil eigene Zeile mittig unter der Zahl; Desktop/Tablet weiterhin inline. Keine Änderung der Bewertungsgrenzen, Ampelfarben, Rechenwerte oder Berichte.
+
+### V8.469 (31.12.2026) – Abstände der PDF-Hinweisboxen
+Einheitlicher zusätzlicher Vorabstand und größerer Nachabstand bei Fließtext-Hinweisboxen, insbesondere zwischen Mietausfalltabelle, Liquiditätsbedarf und Instandhaltungshinweis. Platzbedarf wird vor dem Seitenumbruch berücksichtigt; Zusammenfassungs- und Checklistenabstände bleiben abgestimmt. Keine fachliche Änderung.

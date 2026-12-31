@@ -81,7 +81,7 @@ required={
   "PDF summary 10mm padding": 'const summaryPadding=10;',
   "PDF summary anthracite": 'textColor:[45,55,70]',
   "PDF summary line spacing": 'const summaryLineHeightFactor=1.18;',
-  "PDF summary page break": 'ensureSpace(summaryPreviewH+12);',
+  "PDF summary page break": 'ensureSpace(summaryPreviewH+15);',
   "PDF summary budget gap": 'y+=4.7;',
   "PDF summary main gap": 'y += 2.7;',
   "PDF summary rental gap": 'y+=2.7;',

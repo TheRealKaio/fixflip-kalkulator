@@ -124,7 +124,7 @@ runs:
             "PDF summary 10mm padding": "const summaryPadding=10;" in index and "const recommendationPadding=10;" in index,
             "PDF summary dark anthracite": "textColor:[45,55,70]" in index and "doc.setTextColor(45,55,70);" in index,
             "PDF summary line spacing": "const summaryLineHeightFactor=1.18;" in index and "const recommendationLineHeightFactor=1.18;" in index,
-            "PDF summary page safe": "ensureSpace(summaryPreviewH+12);" in index and "if(y+6+recommendationH>278)" in index,
+            "PDF summary page safe": "ensureSpace(summaryPreviewH+15);" in index and "if(y+6+recommendationH>278)" in index,
             "PDF summary gaps reduced": "y+=4.7;" in index and "y += 2.7;" in index and "y+=2.7;" in index,
             'rental contribution paragraph break': 'paragraphs.join(' in index,
             "budget PDF tip heading": "Unser wichtigster Tipp" in index and "Unsere wichtigsten Empfehlungen" not in index,

@@ -186,6 +186,22 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
     // two scenario values and full recorded Hausgeld.
     await page.evaluate(()=>{
      if(window.NICAccess)window.NICAccess.authorize=async()=>true;
+     // Observe the actual PDF drawing calls, not the web layout.
+     window.__rentPdfLayout=[];
+     const createDoc=window.NICPDF.create;
+     window.NICPDF.create=(...args)=>{
+      const doc=createDoc(...args),rect=doc.roundedRect.bind(doc),text=doc.text.bind(doc);
+      const page=()=>doc.internal.getCurrentPageInfo().pageNumber;
+      doc.roundedRect=(x,y,w,h,...rest)=>{
+       window.__rentPdfLayout.push({kind:'box',page:page(),x,y,w,h});
+       return rect(x,y,w,h,...rest);
+      };
+      doc.text=(value,x,y,...rest)=>{
+       window.__rentPdfLayout.push({kind:'text',page:page(),value:Array.isArray(value)?value.join(' '):String(value),x,y});
+       return text(value,x,y,...rest);
+      };
+      return doc;
+     };
      const create=URL.createObjectURL.bind(URL);window.__rentPdf=null;
      URL.createObjectURL=blob=>{if(blob?.type==='application/pdf')blob.arrayBuffer().then(buffer=>{
       const bytes=new Uint8Array(buffer);let binary='';for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.slice(i,i+32768));window.__rentPdf=btoa(binary);
@@ -193,7 +209,23 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
     });
     await page.locator('#savePdf').click({timeout:10000});
     await page.waitForFunction(()=>typeof window.__rentPdf==='string',null,{timeout:15000});
+    const geometry=await page.evaluate(()=>window.__rentPdfLayout);
+    const nearBox=title=>{
+     const titleIndex=geometry.findIndex(o=>o.kind==='text'&&o.value===title);
+     assert(titleIndex>=0,title);
+     const box=geometry.slice(0,titleIndex).findLast(o=>o.kind==='box');
+     assert(box&&box.w>=170&&box.y+box.h<=270.01,'Full-width box must fit with trailing margin: '+JSON.stringify(box));
+     const before=geometry.slice(0,titleIndex).filter(o=>o.kind==='text'&&o.page===box.page&&o.y<box.y&&o.y>35);
+     if(before.length)assert(box.y-Math.max(...before.map(o=>o.y))>=5.0,'Space above '+title);
+     const after=geometry.slice(titleIndex+1).find(o=>o.kind==='text'&&o.page===box.page&&o.y>box.y+box.h&&o.y<280);
+     if(after)assert(after.y-(box.y+box.h)>=7.9,'Space below '+title+': '+JSON.stringify({box,after}));
+     return box;
+    };
+    nearBox('Lesebeispiel zur Rechnung');
+    nearBox('Liquiditätsbedarf ohne Einnahmen');
+    nearBox('Zusätzliche Instandhaltungsvorsorge');
     const bytes=Buffer.from(await page.evaluate(()=>window.__rentPdf),'base64');
+    fs.mkdirSync('tmp/pdfs',{recursive:true});fs.writeFileSync('tmp/pdfs/rent-cashflow-spacing.pdf',bytes);
     const pdfjs=await import(require('node:url').pathToFileURL(require.resolve('pdfjs-dist/legacy/build/pdf.mjs')).href);
     const pdf=await pdfjs.getDocument({data:new Uint8Array(bytes),useSystemFonts:true}).promise;
     let reportText='';for(let n=1;n<=pdf.numPages;n++){

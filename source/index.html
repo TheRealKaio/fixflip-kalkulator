@@ -5207,7 +5207,9 @@ function buildPdf(){
     }
     const naturalHeight = bodyTop + Math.max(lineH,lines.length*lineH) + padding;
     const boxHeight = fixedHeight ? Math.max(fixedHeight,naturalHeight) : (tight ? naturalHeight : Math.max(options.minHeight || 18,naturalHeight));
-    ensureSpace(boxHeight + 3);
+    const spacing=window.NICPDF.infoBoxSpacing;
+    ensureSpace(spacing.before + boxHeight + spacing.after);
+    y+=spacing.before;
     doc.setFillColor(fill[0], fill[1], fill[2]);
     doc.setDrawColor(stroke[0], stroke[1], stroke[2]);
     doc.roundedRect(left, y, boxWidth, boxHeight, 3, 3, 'FD');
@@ -5224,7 +5226,7 @@ function buildPdf(){
       align:justify?"justify":"left",baseline:"top",lineHeightFactor
     });
     doc.setTextColor(23,32,51);
-    y += boxHeight + 4;
+    y += boxHeight + spacing.after;
   };
   const drawKpiCard = (x, y0, w, h, title, value, note='', tone='neutral') => {
     const fills = {
@@ -5327,7 +5329,7 @@ function buildPdf(){
   const summaryPreviewLines=window.NICPDF.wrapParagraph(doc,recommendationText,178-summaryPadding*2);
   const summaryPreviewLineH=window.NICPDF.lineHeight(doc,summaryLineHeightFactor);
   const summaryPreviewH=summaryPadding*2+Math.max(summaryPreviewLineH,summaryPreviewLines.length*summaryPreviewLineH);
-  ensureSpace(summaryPreviewH+12);
+  ensureSpace(summaryPreviewH+15);
 
   doc.setFont("helvetica","bold");
   doc.setFontSize(13);
@@ -5345,7 +5347,7 @@ function buildPdf(){
     justify:true,
     lineHeightFactor:summaryLineHeightFactor
   });
-  y += 7;
+  y += 3;
 
   doc.setFont("helvetica","bold");
   doc.setFontSize(12);
@@ -5704,7 +5706,7 @@ function buildPdf(){
     "Diese Checkliste hilft dir, vor dem Kauf die größten möglichen Kostentreiber systematisch zu prüfen und offene Punkte für Besichtigung, Fachfirmen, Finanzierung oder Kaufentscheidung festzuhalten. Sie ist eine Orientierungshilfe und hat keinen Anspruch auf Vollständigkeit. Bei Unsicherheiten sollten geeignete Fachleute hinzugezogen werden.",
     {fill:[248,250,252], stroke:[226,232,240], bodySize:8.7, titleSize:10, minHeight:24}
   );
-  y += 6;
+  y += 2;
 
   const checklistPage=()=>addPage("Checkliste vor dem Immobilienkauf", "Wichtige Kostentreiber vor Kauf und Sanierung prüfen – Fortsetzung");
   const checklistItem = (title, text) => {
@@ -8952,7 +8954,9 @@ if ("serviceWorker" in navigator) {
       }
       const naturalHeight=bodyTop+Math.max(lineH,lines.length*lineH)+padding;
       const boxHeight=fixedHeight?Math.max(fixedHeight,naturalHeight):(tight?naturalHeight:Math.max(options.minHeight||18,naturalHeight));
-      ensureSpace(boxHeight+3);
+      const spacing=window.NICPDF.infoBoxSpacing;
+      ensureSpace(spacing.before+boxHeight+spacing.after);
+      y+=spacing.before;
       doc.setFillColor(fill[0],fill[1],fill[2]);
       doc.setDrawColor(stroke[0],stroke[1],stroke[2]);
       doc.roundedRect(L,y,W,boxHeight,3,3,'FD');
@@ -8969,7 +8973,7 @@ if ("serviceWorker" in navigator) {
         align:justify?"justify":"left",baseline:"top",lineHeightFactor
       });
       doc.setTextColor(23,32,51);
-      y+=boxHeight+4;
+      y+=boxHeight+spacing.after;
     };
 
     const drawKpiCard=(x,y0,w,h,title,value,note='')=>{
@@ -9028,7 +9032,7 @@ if ("serviceWorker" in navigator) {
     const summaryPreviewLines=window.NICPDF.wrapParagraph(doc,recommendation,W-summaryPadding*2);
     const summaryPreviewLineH=window.NICPDF.lineHeight(doc,summaryLineHeightFactor);
     const summaryPreviewH=summaryPadding*2+Math.max(summaryPreviewLineH,summaryPreviewLines.length*summaryPreviewLineH);
-    ensureSpace(summaryPreviewH+12);
+    ensureSpace(summaryPreviewH+15);
 
     doc.setFont('helvetica','bold');
     doc.setFontSize(13);
@@ -9045,7 +9049,7 @@ if ("serviceWorker" in navigator) {
       justify:true,
       lineHeightFactor:summaryLineHeightFactor
     });
-    y+=7;
+    y+=3;
 
     // Keep the overview title, explanatory line and all six cards together.
     if(y+95>pageBottom) addPage('Wichtigste Kennzahlen');

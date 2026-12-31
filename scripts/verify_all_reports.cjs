@@ -19,6 +19,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
  for(const slug of ['budget','eigennutzung','vermietung','fix-flip','finanzierungsrechner']){
   await page.goto('http://127.0.0.1:8766/'+slug+'/',{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>window.NICPDF&&window.NICSettings&&window.jspdf);
+  if(slug==='finanzierungsrechner')await page.locator('#nicFinanceModule [data-finance-id="loan"]').waitFor({state:'attached'});
   for(const size of [16,20,...(publicSettings?['live']:[])]){
    await page.evaluate(({size,publicSettings})=>{
     const s=JSON.parse(JSON.stringify(NICSettings.current));
@@ -46,7 +47,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
     assert(Math.abs(budget.stress[3].surplus-(budget.stress[0].surplus-580))<.01);
    }
    if(slug==='eigennutzung'&&size==='live')await page.evaluate(()=>{for(const [id,value] of Object.entries({purchase:'325000',area:'95',buildYear:'1998',plotArea:'420',energyClass:'D',energyDemand:'115',holding:'320',ownEquityInput:'85000',interest:'4,26',repayment:'1,50'})){const e=document.getElementById(id);if(e){e.value=value;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}}});
-   const button=page.locator(slug==='finanzierungsrechner'?'#download':'#savePdf');
+   const button=page.locator('#savePdf');
    const arrow=button.locator('svg.save-arrow');assert.equal(await arrow.count(),1,slug+' icon before download');
    await button.evaluate(el=>window.__downloadArrow=el.querySelector('svg.save-arrow'));
    await button.click({timeout:10000});
@@ -60,7 +61,7 @@ const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:
    await page.evaluate(()=>document.querySelectorAll('a[download]').forEach(a=>a.remove()));
    if(size==='live'){
     await page.evaluate(()=>{window.__reportPDF=null;Object.defineProperty(navigator,'canShare',{value:()=>false,configurable:true});});
-    await page.locator(slug==='finanzierungsrechner'?'#share':'#sharePdf').click({timeout:10000});
+    await page.locator('#sharePdf').click({timeout:10000});
     await page.waitForFunction(()=>typeof window.__reportPDF==='string',null,{timeout:15000});
     const shared=Buffer.from(await page.evaluate(()=>window.__reportPDF),'base64');
     assert(shared.subarray(0,5).toString()==='%PDF-');
