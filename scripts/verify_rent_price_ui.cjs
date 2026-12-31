@@ -150,13 +150,29 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
     await page.locator('#rentPurchase').fill(purchase);assert.equal(await page.locator('#rentFactorRating').innerText(),label);await checkBadges(width<=700);
    }
    await page.locator('#rentPurchase').fill('285600');
-   // Cashflow labels evaluate real amounts; especially check longest "Angespannt".
+   // Verify all five grades against actual rental calculation and exact boundaries.
    const oldCosts=await page.evaluate(()=>({ltv:document.getElementById('rentLtv').value,extra:document.getElementById('rentAdditionalCosts').value}));
    async function cashInputs(ltv,extra){await page.evaluate(({ltv,extra})=>{
     for(const [id,value] of [['rentLtv',ltv],['rentAdditionalCosts',extra]]){const el=document.getElementById(id);el.value=String(value);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));}
    },{ltv,extra});}
-   for(const [extra,label] of [[0,'Sehr gut'],[800,'Positiv'],[900,'Angespannt'],[1000,'Kritisch']]){await cashInputs(0,extra);assert.equal(await page.locator('#rentCashflowRating').innerText(),label);await checkBadges(width<=700);}
-   await cashInputs(oldCosts.ltv,oldCosts.extra);
+   await cashInputs(0,0);
+   for(const [monthlyRent,balance,label,color] of [
+    [890,-25,'Knapp','yellow'],[1000,100,'Sehr gut','green'],[1000,99.99,'Positiv','lime'],
+    [1000,0,'Positiv','lime'],[1000,-50,'Knapp','yellow'],[1000,-50.01,'Zuschuss','orange'],
+    [500,-25,'Knapp','yellow'],[500,-25.01,'Zuschuss','orange'],
+    [1000,-150,'Zuschuss','orange'],[1000,-150.01,'Kritisch','red'],
+    [2000,-151,'Zuschuss','orange'],[2000,-300,'Zuschuss','orange'],[2000,-301,'Kritisch','red'],
+    [500,-100,'Zuschuss','orange']
+   ]){
+    await rent.fill(String(monthlyRent));await cashInputs(0,0);
+    const base=await page.evaluate(()=>window.rentalCalculation().monthlyCashflow);
+    await cashInputs(0,Math.round((base-balance)*100)/100);
+    assert(Math.abs((await page.evaluate(()=>window.rentalCalculation().monthlyCashflow))-balance)<.00001);
+    assert.equal(await page.locator('#rentCashflowRating').innerText(),label,JSON.stringify({monthlyRent,balance}));
+    assert.equal(await page.locator('#rentCashflowKpi').evaluate(el=>[...el.classList].filter(c=>c.startsWith('rent-grade-')).join(' ')),'rent-grade-'+color);
+    await checkBadges(width<=700);
+   }
+   await rent.fill('850');await cashInputs(oldCosts.ltv,oldCosts.extra);
    if(width===390){await page.setViewportSize({width:844,height:390});await checkBadges(true);await page.setViewportSize({width,height:900});}
    if(width===1440){
     await page.evaluate(()=>{

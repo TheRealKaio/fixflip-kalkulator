@@ -267,6 +267,33 @@ async function checkAbcClose(popup){
      assert(fromTitle.replace(/\s+/g,' ').includes(formula.replace(/\s+/g,' ')),'Exact KPI formula in shared information dialog');
      await popup.locator('.nic-abc-context-close').click();assert.equal(await popup.count(),0);
     }
+    const beTitle=page.locator('#rentRequiredRentKpi .name .nic-abc-term'),beIcon=page.locator('#rentRequiredRentKpi .nic-abc-kpi-info');
+    assert.equal(await beTitle.getAttribute('data-nic-abc-id'),'break-even-miete');assert.equal(await beIcon.getAttribute('data-nic-abc-id'),'break-even-miete');
+    const beforeMigration=await page.evaluate(async()=>{
+     const before={...NICSettings.current.meta};
+     const rows=(await (await fetch('/immobilien-abc.json')).json()).filter(r=>r.id!=='break-even-miete');
+     rows.find(r=>r.id==='cashflow').explanation='Eigene Cashflow-Erklärung bleibt erhalten.';
+     NICSettings.current.meta.immobilienABC=JSON.stringify(rows);
+     NICSettings.current.meta.immobilienABCVersion=1;NICABC.showHints();return before;
+    });
+    for(const trigger of [beTitle,beIcon]){
+     await trigger.click();await popup.waitFor();assert.equal(await popup.locator('h2').innerText(),'Break-even-Miete');
+     assert.match(await popup.innerText(),/3 % Mietausfallrisiko/);assert.doesNotMatch(await popup.innerText(),/Eigene Cashflow-Erklärung bleibt erhalten/);
+     await popup.locator('.nic-abc-context-close').click();
+    }
+    await page.evaluate(()=>{
+     const rows=JSON.parse(NICSettings.current.meta.immobilienABC);
+     rows.push({id:'break-even-miete',term:'Break-even-Miete',category:'Rechner & Kennzahlen',explanation:'Meine eigene Break-even-Erklärung.',example:''});
+     NICSettings.current.meta.immobilienABC=JSON.stringify(rows);NICABC.showHints();
+    });
+    await beIcon.click();await popup.waitFor();assert.match(await popup.innerText(),/Meine eigene Break-even-Erklärung/);await popup.locator('.nic-abc-context-close').click();
+    await page.evaluate(()=>{
+     NICSettings.current.meta.immobilienABCVersion=2;
+     NICSettings.current.meta.immobilienABC=JSON.stringify(JSON.parse(NICSettings.current.meta.immobilienABC).filter(r=>r.id!=='break-even-miete'));NICABC.showHints();
+    });
+    await beIcon.waitFor({state:'detached'});assert.equal(await beTitle.count(),0,'Explicitly deleted new term must not reopen Cashflow or reappear');
+    await page.evaluate(before=>{Object.assign(NICSettings.current.meta,before);NICABC.showHints();},beforeMigration);
+    await beIcon.waitFor({state:'visible'});
     const savedABC=await page.evaluate(async()=>{
      const before=NICSettings.current.meta.immobilienABC;
      const data=before?JSON.parse(before):await (await fetch('/immobilien-abc.json')).json();

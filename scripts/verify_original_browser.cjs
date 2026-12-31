@@ -867,6 +867,31 @@ const assert=require('node:assert/strict');
  }
  console.log('PASS admin single-page scrolling: all tabs, nonsticky save bar and sticky brand bar on desktop, portrait and landscape');
  await page.setViewportSize({width:1440,height:900});
+ // Use a pre-471 local ABC catalog and the actual Admin editor/save path.
+ const previousABCSettings=await page.evaluate(async()=>{
+  const before=JSON.parse(JSON.stringify(NICSettings.current));
+  const rows=(await (await fetch('/immobilien-abc.json')).json()).filter(r=>r.id!=='break-even-miete');
+  rows.find(r=>r.id==='cashflow').explanation='Eigene Cashflow-Definition';
+  NICSettings.save({...before,meta:{...before.meta,immobilienABCVersion:1,immobilienABC:JSON.stringify(rows)}});
+  return before;
+ });
+ await page.goto('http://127.0.0.1:8766/#admin-immobilien-abc',{waitUntil:'domcontentloaded'});await page.reload({waitUntil:'domcontentloaded'});
+ await admin.locator('#abcAdminSearch').waitFor({state:'visible'});
+ await admin.locator('#abcAdminSearch').fill('Break-even-Miete');
+ const beRecord=admin.locator('.nic-abc-admin-record').filter({has:page.locator('summary strong',{hasText:/^Break-even-Miete$/})});
+ await beRecord.waitFor({state:'visible'});assert.equal(await beRecord.count(),1);
+ await beRecord.locator('summary').click();await beRecord.locator('[data-abc-field="explanation"]').fill('Eigene Break-even-Definition');
+ await admin.locator('#saveSettings').click();
+ await page.waitForFunction(()=>NICSettings.current.meta.immobilienABCVersion===2);
+ const storedABC=await page.evaluate(()=>JSON.parse(NICSettings.current.meta.immobilienABC));
+ assert.equal(storedABC.find(r=>r.id==='break-even-miete').explanation,'Eigene Break-even-Definition');
+ assert.equal(storedABC.find(r=>r.id==='cashflow').explanation,'Eigene Cashflow-Definition');
+ await page.reload({waitUntil:'domcontentloaded'});await admin.locator('#abcAdminSearch').waitFor({state:'visible'});
+ await admin.locator('#abcAdminSearch').fill('Break-even-Miete');await beRecord.locator('summary').click();
+ assert.equal(await beRecord.locator('[data-abc-field="explanation"]').inputValue(),'Eigene Break-even-Definition');
+ await page.evaluate(previous=>NICSettings.save(previous),previousABCSettings);
+ console.log('PASS migrated ABC entry in actual admin; separate custom terms survive save and reload.');
+
  await page.goto('http://127.0.0.1:8766/budget/',{waitUntil:'domcontentloaded'});
  await page.locator('.footer-note').waitFor({state:'visible'});
  assert.equal(await page.locator('.footer-note').evaluate(e=>getComputedStyle(e).fontSize),'17px');

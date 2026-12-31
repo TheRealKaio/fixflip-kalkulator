@@ -40,5 +40,15 @@ function setup(){
  assert.equal(S.normalize(legacyWire).content.budget.title,'Eigenes Budget','Older API transports content through meta');
  assert.equal(S.normalize(legacyWire).content.budget.description,saved.content.budget.description);
  assert.equal(S.normalize(saved).content.settlement.boxTitle,config.content.settlement.boxTitle);
+ const defaults=require('../assets/immobilien-abc.json'),custom=[{id:'cashflow',term:'Cashflow',explanation:'Eigener Text'}];
+ const oldCatalog=S.normalize({...config,meta:{...config.meta,immobilienABC:JSON.stringify(custom)}});
+ assert.equal(oldCatalog.meta.immobilienABCVersion,1);
+ const migrated=S.mergeAbcCatalog(custom,defaults,oldCatalog.meta.immobilienABCVersion);
+ assert.equal(migrated.length,2);assert.equal(migrated[0],custom[0]);assert.equal(migrated[1].id,'break-even-miete');assert.equal(custom.length,1);
+ const customized=[...custom,{...migrated[1],explanation:'Mein Break-even'}];
+ assert.equal(S.mergeAbcCatalog(customized,defaults,1),customized,'Existing custom explanation remains authoritative');
+ const savedCatalog=S.normalize({...oldCatalog,meta:{...oldCatalog.meta,immobilienABCVersion:2}});
+ assert.equal(savedCatalog.meta.immobilienABCVersion,2);
+ assert.equal(S.mergeAbcCatalog(custom,defaults,savedCatalog.meta.immobilienABCVersion),custom,'After migration, deletion is intentional');
  console.log('Settings startup passed: shared requests, delayed rules, failed-load gate, retry, stale-refresh protection and heading aliases.');
 })().catch(error=>{console.error(error);process.exit(1);});

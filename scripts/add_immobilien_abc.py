@@ -12,7 +12,7 @@ import sys
 
 site=Path(sys.argv[1] if len(sys.argv)>1 else '_site')
 items=json.loads(Path('assets/immobilien-abc.json').read_text(encoding='utf-8'))
-assert len(items)==120 and len({entry['id'] for entry in items})==120
+assert len(items)==121 and len({entry['id'] for entry in items})==121
 assert all(all(entry.get(k) for k in ('term','category','explanation','example','id')) for entry in items)
 context_file=site/'immobilien-abc-context.json'
 if not context_file.exists():
@@ -110,4 +110,4 @@ for path in site.rglob('*.html'):
         return match.group(1)+json.dumps(variants,ensure_ascii=False)+match.group(3)
     html=re.sub(pattern,add,html,flags=re.S)
     path.write_text(html,encoding='utf-8')
-print('Immobilien ABC: 120 entries, shared route and assets installed')
+print(f'Immobilien ABC: {len(items)} entries, shared route and assets installed')
