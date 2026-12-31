@@ -18,6 +18,18 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
   for(const mode of ['budget','own','rent','flip','finance']){
    await page.evaluate(m=>window.NICCalculatorNavigation.select(m),mode);
    await page.waitForFunction(m=>window.NICCalculators?.active===m,mode);
+   if(mode==='rent'){
+    const order=await page.evaluate(()=>{
+     const body=document.querySelector('#rentRunningBody'),rent=document.querySelector('#rentColdRent'),sqm=document.querySelector('#rentColdRentSqm'),house=document.querySelector('#rentHousegeld');
+     const rect=e=>{const r=e.closest('.field').querySelector('.input-wrap,.metric-box').getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width};};
+     return {first:body.firstElementChild.contains(rent)&&body.firstElementChild.contains(sqm),next:body.firstElementChild.nextElementSibling.contains(house),expanded:document.querySelector('#rentRunningToggle').getAttribute('aria-expanded'),rent:rect(rent),sqm:rect(sqm),house:rect(house),source:body.firstElementChild.contains(document.querySelector('#rentMarketReference'))};
+    });
+    assert(order.first&&order.next&&order.source&&order.expanded==='true','Primary rent fields are together at start of initially open running rental card');
+    assert(order.rent.width>0&&order.sqm.width>0&&order.rent.right<=width+2&&order.sqm.right<=width+2,'Rent fields visible without clipping');
+    if(mobile)assert(order.sqm.y>=order.rent.bottom&&Math.abs(order.sqm.x-order.rent.x)<2,'Mobile: rent first, sqm below');
+    else assert(Math.abs(order.rent.y-order.sqm.y)<2&&order.sqm.x>=order.rent.right,'Tablet/desktop: rent left, sqm right');
+    assert(order.house.y>=Math.max(order.rent.bottom,order.sqm.bottom),'Housegeld follows both rent fields');
+   }
    await page.evaluate(()=>{for(const d of document.querySelectorAll('main details'))if(d.getClientRects().length)d.open=true;
      for(const id of ['budgetIncomeToggle','budgetExpensesToggle','budgetAssumptionsToggle','openReno','rentOpenReno','rentRunningToggle','rentFinanceToggle']){
       const el=document.getElementById(id);if(el?.getClientRects().length&&el.getAttribute('aria-expanded')==='false')el.click();}

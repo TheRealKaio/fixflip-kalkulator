@@ -74,6 +74,13 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
    await plz.fill('22846');await page.waitForFunction(()=>document.getElementById('rentMarketRentSqm').textContent.includes('12,12')&&document.getElementById('rentMarketRentSqm').textContent.includes('Segeberg'));
    await page.waitForFunction(()=>window.rentalCalculation().coldRent===848);assert.equal(await rent.inputValue(),'848');assert.match(await regionRate.innerText(),/Kreis Segeberg/);assert.match(await regionAmount.innerText(),/848/);
    assert.match(await ref.innerText(),/Quelle: Deutschlandatlas \/ BBSR/);
+   // Collapsing the new rental income group must never clear its input or
+   // change the independent location-to-rent calculation.
+   await page.locator('#rentRunningToggle').click();
+   assert(!(await rent.isVisible()));assert.equal(await page.evaluate(()=>window.rentalCalculation().coldRent),848);
+   await page.locator('#rentRunningToggle').click();
+   assert(await rent.isVisible());assert.equal(await rent.inputValue(),'848');assert(await ref.isVisible());
+
    // Actual licensed city submarket snapshots and weighted geo joins.
    await state.selectOption('Hamburg');await plz.fill('22765');
    await page.waitForFunction(()=>document.getElementById('rentMarketRentSqm').textContent.includes('18,94'));

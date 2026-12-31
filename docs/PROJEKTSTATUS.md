@@ -376,3 +376,6 @@ Die erfassten Soll-Einnahmen gelten für diese betriebswirtschaftliche Betrachtu
 
 ### V8.464 (31.12.2026) – kompakte Cashflow-Kachel
 Auf Wunsch lautet der Titel der Vermietungskachel nur „Cashflow“, mit Untertext „bei Vermietung“. Der monatliche Wert bleibt wie in V8.463 ohne kalkulatorischen Ausfallabschlag. Kaufpreisfaktor und Cashflow: Mobil steht die Bewertung unter dem Wert in eigener Zeile, anschließend folgt der Erklärungstext. Desktop und Tablet behalten die bisherige Anordnung. Beide ABC-Verknüpfungen, Berechnungen und Berichtsinhalte unverändert.
+
+### V8.465 (31.12.2026) – Miete und laufende Vermietung
+Die Nettokaltmiete samt editierbarem Richtwert, Quellenhinweis und berechnetem Quadratmeterpreis wechselt an die erste Position in „Laufende Vermietung“. Der Abschnitt ist initial offen; auf Mobilgeräten folgen beide Felder untereinander, auf Tablet/Desktop nebeneinander. Keine fachliche oder datenseitige Änderung.

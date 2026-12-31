@@ -2106,7 +2106,7 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
     <div id="rentSection" class="mode-hidden">
       <section class="card">
         <h2>1. Deine Mietwohnung</h2>
-        <p class="sub">Trage Kaufpreis, Wohnfläche und die realistisch erzielbare Nettokaltmiete ein.</p>
+        <p class="sub">Trage Kaufpreis und die Daten deiner Immobilie ein.</p>
 
         <div class="field">
           <label>Kaufpreis <span class="hint">laut Angebot</span></label>
@@ -2132,21 +2132,6 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
           <div class="field">
             <label>Grundstücksgröße</label>
             <div class="input-wrap"><input id="rentPlotArea" inputmode="decimal"><span class="unit">m²</span></div>
-          </div>
-        </div>
-
-        <div class="quick-grid">
-          <div class="field">
-            <label class="label-with-info"><span>Nettokaltmiete</span><button type="button" class="info-dot rent-info-dot" aria-label="Info zu Nettokaltmiete" data-info="Monatliche Miete ohne Betriebs- und Heizkosten. Sie ist die zentrale Einnahmegröße für die Renditeberechnung.">i</button></label>
-            <div class="input-wrap"><input id="rentColdRent" inputmode="decimal" aria-label="Nettokaltmiete in Euro pro Monat" aria-describedby="rentPriceSuggestionNote"><span class="unit">€/Mtl.</span></div>
-            <div id="rentPriceSuggestionNote" class="rent-price-note mini" hidden>
-              <span id="rentPriceSuggestionText"></span>
-            </div>
-            <div class="rent-price-note mini" id="rentMarketReference" role="status" aria-live="polite" hidden></div>
-          </div>
-          <div class="field">
-            <label>Nettokaltmietpreis</label>
-            <div class="metric-box"><div class="metric-value" id="rentColdRentSqm">–</div><span class="unit">€/m²</span></div>
           </div>
         </div>
 
@@ -2195,8 +2180,23 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
       </section>
 
       <section class="card" id="rentRunningCard">
-<div class="rent-running-head"><div><h2>2. Laufende Vermietung</h2><p class="sub">Für die Rendite zählen vor allem die Kosten, die dauerhaft bei dir als Eigentümer verbleiben.</p></div><button type="button" class="plus-btn" id="rentRunningToggle" aria-label="Laufende Vermietung öffnen" aria-controls="rentRunningBody" aria-expanded="false">+</button></div>
-<div id="rentRunningBody" hidden>
+<div class="rent-running-head"><div><h2>2. Laufende Vermietung</h2><p class="sub">Trage die Nettokaltmiete und deine laufenden Eigentümerkosten ein.</p></div><button type="button" class="plus-btn" id="rentRunningToggle" aria-label="Laufende Vermietung schließen" aria-controls="rentRunningBody" aria-expanded="true">−</button></div>
+<div id="rentRunningBody">
+
+        <div class="quick-grid rent-income-grid">
+          <div class="field">
+            <label class="label-with-info"><span>Nettokaltmiete</span><button type="button" class="info-dot rent-info-dot" aria-label="Info zu Nettokaltmiete" data-info="Monatliche Miete ohne Betriebs- und Heizkosten. Sie ist die zentrale Einnahmegröße für die Renditeberechnung.">i</button></label>
+            <div class="input-wrap"><input id="rentColdRent" inputmode="decimal" aria-label="Nettokaltmiete in Euro pro Monat" aria-describedby="rentPriceSuggestionNote"><span class="unit">€/Mtl.</span></div>
+            <div id="rentPriceSuggestionNote" class="rent-price-note mini" hidden>
+              <span id="rentPriceSuggestionText"></span>
+            </div>
+            <div class="rent-price-note mini" id="rentMarketReference" role="status" aria-live="polite" hidden></div>
+          </div>
+          <div class="field">
+            <label>Nettokaltmietpreis</label>
+            <div class="metric-box"><div class="metric-value" id="rentColdRentSqm">–</div><span class="unit">€/m²</span></div>
+          </div>
+        </div>
 
         <div class="quick-grid">
           <div class="field">
