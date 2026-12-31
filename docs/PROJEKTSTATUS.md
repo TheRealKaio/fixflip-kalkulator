@@ -331,3 +331,6 @@ V8.451 hat GitHub-Testlauf 52861807613 vollständig bestanden. In V8.452 wird ei
 
 ### Vermietungsergebnis – Entwicklung V8.453 (31.12.2026)
 V8.452 hat den GitHub-Testlauf 52863764566 bestanden; Vorschau erreichbar und STRATO unverändert V8.449. V8.453 ordnet die neun Ergebniskacheln nach bestätigter Variante B: Mietvergleich, Kaufpreisfaktor/Cashflow, drei Renditen, Tilgung. Die Quelle verschwindet bei manueller Mietangabe aus dem Eingabefeld, bleibt im Ergebnis und PDF nachvollziehbar. Kein Duplikat der Break-even-Kachel, keine neue Rechenformel oder Live-Freigabe.
+
+### Ergebnislayout – Prüfkorrektur V8.454 (31.12.2026)
+Der V8.453-Testlauf 52866017964 hat zwei zusätzliche Layoutprüfungen nicht bestanden: Monats-Einheit folgte nicht einer der zentralen Admin-Schriftgrößen; die allgemeine Prüfung einzelner Restkacheln berücksichtigte die ausdrücklich gewünschte vollbreite Tilgungszeile und Vergleichsgruppe nicht. V8.454 ordnet die Einheit der Hinweisgröße zu und prüft die exakte bestätigte Mietvergleichsstruktur (3/2/3/1) mit vollständiger Breite der ersten und letzten Zeile. Keine Lockerung der übrigen Layoutregeln, keine Rechenänderung.

@@ -204,9 +204,21 @@ async function checkAbcClose(popup){
     const grids=await page.evaluate(()=>[...document.querySelectorAll('.app>main .kpis,.app>main .budget-result-grid,#nicFinanceModule .grid:has(> .kpi)')].filter(grid=>{const r=grid.getBoundingClientRect();return r.width>0&&r.height>0}).map(grid=>{
      const cells=[...grid.children].flatMap(child=>child.classList.contains('kpi-triple')?[...child.children]:[child]).filter(cell=>!cell.classList.contains('own-budget-transfer')&&!cell.matches('#ownBudgetTransferCard')).filter(cell=>{const r=cell.getBoundingClientRect();return r.width>0&&r.height>0});
      const rows=new Map();for(const cell of cells){const top=Math.round(cell.getBoundingClientRect().top);rows.set(top,(rows.get(top)||0)+1);}
-     return {id:grid.id,className:grid.className,width:grid.getBoundingClientRect().width,columns:getComputedStyle(grid).gridTemplateColumns,cells:cells.map(cell=>({text:cell.innerText.trim().slice(0,55),column:getComputedStyle(cell).gridColumn,row:getComputedStyle(cell).gridRow,style:cell.getAttribute('style')})),rows:[...rows.values()]};
+     return {id:grid.id,className:grid.className,width:grid.getBoundingClientRect().width,columns:getComputedStyle(grid).gridTemplateColumns,cells:cells.map(cell=>({text:cell.innerText.trim().slice(0,55),column:getComputedStyle(cell).gridColumn,row:getComputedStyle(cell).gridRow,style:cell.getAttribute('style'),width:cell.getBoundingClientRect().width})),rows:[...rows.values()],
+      rentComparison:grid.querySelector('.rent-comparison-grid')?[...grid.querySelector('.rent-comparison-grid').children].map(cell=>({top:Math.round(cell.getBoundingClientRect().top),width:cell.getBoundingClientRect().width})):null};
     }));
-    for(const grid of grids){assert(grid.rows.every(count=>count<=4),'Desktop KPI rows contain no more than four cards: '+JSON.stringify({key,grid}));if(grid.rows.length>1)assert(grid.rows.every(count=>count>1),'Desktop KPI layout avoids a lonely final card: '+JSON.stringify({key,grid}));}
+    for(const grid of grids){
+     assert(grid.rows.every(count=>count<=4),'Desktop KPI rows contain no more than four cards: '+JSON.stringify({key,grid}));
+     // The explicitly approved rental result intentionally begins with a
+     // full-width comparison group and ends with a full-width principal tile.
+     // Verify that exact layout rather than treating those entire rows as
+     // orphaned tiles. The general orphan rule stays unchanged everywhere else.
+     if(key==='rent'&&grid.className.split(/\s+/).includes('rent-ordered')){
+      assert.deepEqual(grid.rows,[1,2,3,1],'Rental result must follow approved 3/2/3/1 visual order');
+      assert(grid.rentComparison?.length===3&&grid.rentComparison.every(c=>c.top===grid.rentComparison[0].top&&Math.abs(c.width-grid.rentComparison[0].width)<2),'Three equal rental comparison cards occupy the first row');
+      assert(Math.abs(grid.cells[0].width-grid.width)<2&&Math.abs(grid.cells.at(-1).width-grid.width)<2,'Comparison and principal rows must span the entire grid');
+     }else if(grid.rows.length>1)assert(grid.rows.every(count=>count>1),'Desktop KPI layout avoids a lonely final card: '+JSON.stringify({key,grid}));
+    }
    }
 
    if(key==='finance')assert(await page.locator('#nicFinanceModule [data-finance-id="loan"]').isVisible());
