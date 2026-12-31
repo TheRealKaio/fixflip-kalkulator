@@ -210,6 +210,15 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
     await page.locator('#savePdf').click({timeout:10000});
     await page.waitForFunction(()=>typeof window.__rentPdf==='string',null,{timeout:15000});
     const geometry=await page.evaluate(()=>window.__rentPdfLayout);
+    for(const x of [146,176]){
+     const units=geometry.filter(o=>o.kind==='text'&&o.value==='€'&&o.x===x);
+     assert(units.length>=12,'Repeated cashflow unit column at '+x);
+     for(const unit of units){
+      const value=geometry.find(o=>o.kind==='text'&&o.page===unit.page&&o.y===unit.y&&o.x===(x===146?143:172)&&/^[+-]?[\d.,]+$/.test(o.value));
+      assert(value,'Separate value aligned before '+JSON.stringify(unit));
+     }
+    }
+
     const nearBox=title=>{
      const titleIndex=geometry.findIndex(o=>o.kind==='text'&&o.value===title);
      assert(titleIndex>=0,title);
@@ -231,7 +240,7 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
     let reportText='';for(let n=1;n<=pdf.numPages;n++){
      const pg=await pdf.getPage(n);const content=await pg.getTextContent();reportText+=' '+content.items.map(x=>x.str||'').join(' ');
     }
-    reportText=reportText.replace(/\s+/g,' ').replace(/-\s+/g,'-');
+    reportText=reportText.replace(/€/g,'EUR').replace(/\s+/g,' ').replace(/-\s+/g,'-');
     const exact=n=>new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n)+' EUR';
     for(const text of ['Energieeffizienzklasse','Energiebedarf','97,50','Cashflow bei Vermietung','Cashflow bei vollständigem Mietausfall','Gesamtes erfasstes Hausgeld',exact(occupied),exact(vacant),exact(-350),'3,00 %','Liquiditätsbedarf für 1 Monat Leerstand','Liquiditätsbedarf für 3 Monate Leerstand','Liquiditätsbedarf für 6 Monate Leerstand','Zusätzliche Instandhaltungsvorsorge',exact(-vacant),exact(-3*vacant),exact(-6*vacant)])assert(reportText.includes(text),'PDF missing '+text);
     assert(!reportText.includes('Cashflow inkl. Mietausfallrisiko'),'No third calculated average Cashflow in report');

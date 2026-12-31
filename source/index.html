@@ -4596,8 +4596,8 @@ function buildBudgetPdf(){
   }
   function line(label,value,bold=false){
     doc.setFont("helvetica",bold?"bold":"normal"); doc.setFontSize(9); doc.setTextColor(45,55,72);
-    doc.text(pdfSafeText(label),left,y);
-    doc.text(pdfSafeText(value),right,y,{align:"right"});
+    window.NICPDF.reportLabel(doc,label,left,y);
+    window.NICPDF.valueColumns(doc,value,y);
     y+=5.3;
   }
 
@@ -4647,10 +4647,9 @@ function buildBudgetPdf(){
     doc.setDrawColor(225,229,236);
     doc.roundedRect(x,yy,w,h,2.5,2.5,"FD");
     doc.setFont("helvetica","normal"); doc.setFontSize(7.2); doc.setTextColor(100,110,125);
-    doc.text(pdfSafeText(label),x+4,yy+6);
+    window.NICPDF.cardHeading(doc,label,x,yy+6,w);
     doc.setFont("helvetica","bold"); doc.setFontSize(11); doc.setTextColor(23,32,51);
-    const valueLines=doc.splitTextToSize(pdfSafeText(value || "-"),w-8);
-    doc.text(valueLines.slice(0,2),x+4,yy+13);
+    window.NICPDF.cardValue(doc,value||"-",x,yy+13,w);
   };
 
   const recommendation = m.net<=0 ? "Es fehlt ein positives Haushaltsnettoeinkommen. Ergänze deine Haushaltsdaten, bevor du die ausgewiesenen Finanzierungswerte als Orientierung verwendest." : "Kaufe nicht die Immobilie, die dir die Bank maximal finanziert, sondern die Immobilie, die du dir langfristig und entspannt leisten kannst. Eine Immobilienfinanzierung ist häufig eine Verpflichtung über 20 bis 35 Jahre. Deshalb sollte man nicht nur auf den Zinssatz schauen, sondern auf die gesamte finanzielle Situation. Berücksichtige zur Überbrückung von Notar, Grundbuch etc. das notwendige Eigenkapital, da häufig schon Rechnungen fällig werden, bevor die Bank eine Auszahlung getätigt hat.";
@@ -4696,7 +4695,7 @@ function buildBudgetPdf(){
   doc.text(pdfSafeText("Familienstatus: " + familyStatus + "  ·  Erwachsene: " + adults + "  ·  Kinder: " + children),left,y); y+=6;
 
   const maxLoan = pdfMoney(m.loan);
-  const freeBudget = pdfMoney(m.available);
+  const freeBudget = window.NICPDF.reportAmount(m.available,'€/Mtl.',2);
   const equity = pdfMoney(m.equity);
   const interest = new Intl.NumberFormat("de-DE",{minimumFractionDigits:2,maximumFractionDigits:2}).format(m.interestPct*100) + " %";
   const repayment = new Intl.NumberFormat("de-DE",{minimumFractionDigits:2,maximumFractionDigits:2}).format(m.repaymentPct*100) + " %";
@@ -4714,25 +4713,26 @@ function buildBudgetPdf(){
   doc.addPage();
   drawPdfBrandHeader(doc,"Budget - Immobilien-Report","Übersicht der Einzelpositionen",new Date().toLocaleDateString("de-DE"));
   y=43;
+  window.NICPDF.columnHeader(doc,left,39);
   section("Haushalt");
   y+=1.2;
-  line("Haushaltsnettoeinkommen",pdfMoney(m.net),true);
-  line("  Gehalt / Lohn netto",pdfMoney(Math.max(0,budgetVal("budgetIncomeEmployment"))));
-  line("  Rente / Pension",pdfMoney(Math.max(0,budgetVal("budgetIncomePension"))));
-  line("  Unterhalt",pdfMoney(Math.max(0,budgetVal("budgetIncomeSupport"))));
-  line("  Nebentätigkeit",pdfMoney(Math.max(0,budgetVal("budgetIncomeSide"))));
-  line("  Mieteinnahmen",pdfMoney(Math.max(0,budgetVal("budgetIncomeRent"))));
-  line("  Sonstige Einnahmen",pdfMoney(Math.max(0,budgetVal("budgetIncomeOther"))));
+  line("Haushaltsnettoeinkommen",window.NICPDF.reportAmount(m.net,'€/Mtl.',2),true);
+  line("  Gehalt / Lohn netto",window.NICPDF.reportAmount(Math.max(0,budgetVal("budgetIncomeEmployment")),'€/Mtl.',2));
+  line("  Rente / Pension",window.NICPDF.reportAmount(Math.max(0,budgetVal("budgetIncomePension")),'€/Mtl.',2));
+  line("  Unterhalt",window.NICPDF.reportAmount(Math.max(0,budgetVal("budgetIncomeSupport")),'€/Mtl.',2));
+  line("  Nebentätigkeit",window.NICPDF.reportAmount(Math.max(0,budgetVal("budgetIncomeSide")),'€/Mtl.',2));
+  line("  Mieteinnahmen",window.NICPDF.reportAmount(Math.max(0,budgetVal("budgetIncomeRent")),'€/Mtl.',2));
+  line("  Sonstige Einnahmen",window.NICPDF.reportAmount(Math.max(0,budgetVal("budgetIncomeOther")),'€/Mtl.',2));
   y+=1.6;
-  line("Kindergeld",pdfMoney(m.childBenefit));
-  line("Gesamte Einnahmen",pdfMoney(m.income),true);
+  line("Kindergeld",window.NICPDF.reportAmount(m.childBenefit,'€/Mtl.',2));
+  line("Gesamte Einnahmen",window.NICPDF.reportAmount(m.income,'€/Mtl.',2),true);
   y+=1.6;
-  line("Feste Ausgaben",pdfMoney(m.expenses));
-  line("Finanzierungsreserve",pdfMoney(m.minimumReserve));
+  line("Feste Ausgaben",window.NICPDF.reportAmount(m.expenses,'€/Mtl.',2));
+  line("Finanzierungsreserve",window.NICPDF.reportAmount(m.minimumReserve,'€/Mtl.',2));
   y+=1.6;
-  line("Frei verfügbares Monatsbudget",pdfMoney(m.available),true);
-  line("Verbleibender Monatsüberschuss",pdfMoney(m.additionalBuffer));
-  line("Maximal tragbare Kreditrate",pdfMoney(m.monthlyRate),true);
+  line("Frei verfügbares Monatsbudget",window.NICPDF.reportAmount(m.available,'€/Mtl.',2),true);
+  line("Verbleibender Monatsüberschuss",window.NICPDF.reportAmount(m.additionalBuffer,'€/Mtl.',2));
+  line("Maximal tragbare Kreditrate",window.NICPDF.reportAmount(m.monthlyRate,'€/Mtl.',2),true);
 
   // V8.321: Neuer Seitenumbruch direkt vor der Einzelaufstellung der festen Ausgaben.
   doc.addPage();
@@ -4743,17 +4743,18 @@ function buildBudgetPdf(){
     new Date().toLocaleDateString("de-DE")
   );
   y=43;
+  window.NICPDF.columnHeader(doc,left,39);
 
   section("Übersicht der Festen Ausgaben als Einzelposition");
-  line("Lebensmittel / Haushalt",pdfMoney(Math.max(0,budgetVal("budgetFood"))));
-  line("Mobilität",pdfMoney(Math.max(0,budgetVal("budgetMobility"))));
-  line("Versicherungen",pdfMoney(Math.max(0,budgetVal("budgetInsurance"))));
-  line("Telekommunikation",pdfMoney(Math.max(0,budgetVal("budgetTelecom"))));
-  line("Freizeit, Kultur, Kleidung",pdfMoney(Math.max(0,budgetVal("budgetLeisure"))));
-  line("Kinderkosten",pdfMoney(Math.max(0,budgetVal("budgetChildCosts"))));
-  line("Bestehende Kreditraten",pdfMoney(Math.max(0,budgetVal("budgetExistingLoans"))));
-  line("Sonstige Ausgaben",pdfMoney(Math.max(0,budgetVal("budgetOther"))));
-  line("Gesamte feste Ausgaben",pdfMoney(m.expenses),true);
+  line("Lebensmittel / Haushalt",window.NICPDF.reportAmount(Math.max(0,budgetVal("budgetFood")),'€/Mtl.',2));
+  line("Mobilität",window.NICPDF.reportAmount(Math.max(0,budgetVal("budgetMobility")),'€/Mtl.',2));
+  line("Versicherungen",window.NICPDF.reportAmount(Math.max(0,budgetVal("budgetInsurance")),'€/Mtl.',2));
+  line("Telekommunikation",window.NICPDF.reportAmount(Math.max(0,budgetVal("budgetTelecom")),'€/Mtl.',2));
+  line("Freizeit, Kultur, Kleidung",window.NICPDF.reportAmount(Math.max(0,budgetVal("budgetLeisure")),'€/Mtl.',2));
+  line("Kinderkosten",window.NICPDF.reportAmount(Math.max(0,budgetVal("budgetChildCosts")),'€/Mtl.',2));
+  line("Bestehende Kreditraten",window.NICPDF.reportAmount(Math.max(0,budgetVal("budgetExistingLoans")),'€/Mtl.',2));
+  line("Sonstige Ausgaben",window.NICPDF.reportAmount(Math.max(0,budgetVal("budgetOther")),'€/Mtl.',2));
+  line("Gesamte feste Ausgaben",window.NICPDF.reportAmount(m.expenses,'€/Mtl.',2),true);
 
   y+=2.0;
   section("Finanzierung");
@@ -4773,9 +4774,9 @@ function buildBudgetPdf(){
   line("= Max. Immobilienpreis",pdfMoney(m.propertyPrice),true);
 
   section("Monatliche Belastung");
-  line("Zinsanteil zu Beginn",pdfMoney(m.interestPart));
-  line("Tilgungsanteil zu Beginn",pdfMoney(m.repaymentPart));
-  line("Monatliche Rate (Max. Darlehen)",pdfMoney(m.loanMonthlyRate),true);
+  line("Zinsanteil zu Beginn",window.NICPDF.reportAmount(m.interestPart,'€/Mtl.',2));
+  line("Tilgungsanteil zu Beginn",window.NICPDF.reportAmount(m.repaymentPart,'€/Mtl.',2));
+  line("Rate (Max. Darlehen)",window.NICPDF.reportAmount(m.loanMonthlyRate,'€/Mtl.',2),true);
 
   section("Restschuld - Beispiel");
   line("Nach 10 Jahren",pdfMoney(m.debt10));
@@ -4792,6 +4793,7 @@ function buildBudgetPdf(){
   doc.addPage();
   drawPdfBrandHeader(doc,"Budget - Immobilien-Report","Tragbarkeit deiner Finanzierung",new Date().toLocaleDateString("de-DE"));
   y=43;
+  window.NICPDF.columnHeader(doc,left,39);
   section("Belastungstest für dein Haushaltsbudget");
   const budgetStressText=(text)=>{
     doc.setFont("helvetica","normal");doc.setFontSize(8.5);doc.setTextColor(45,55,72);
@@ -4802,13 +4804,13 @@ function buildBudgetPdf(){
     budgetStressText("Für eine aussagekräftige Tragbarkeitseinschätzung fehlen Einkommensangaben. Bitte trage zunächst dein Haushaltsnettoeinkommen, die tatsächlichen Ausgaben, Eigenkapital und Finanzierungskonditionen ein.");
   }else{
     budgetStressText("Diese Modellbeispiele halten die aktuell gewählte Kreditrate und die im Rechner ausgewiesene Finanzierungsreserve konstant. Sie zeigen, wie veränderte Einnahmen oder Ausgaben deinen monatlichen Spielraum beeinflussen. Sie sind keine Prognose.");
-    line("Haushaltsnettoeinkommen (ohne Kindergeld)",pdfMoney(m.net));
-    line("Gewählte Kreditrate pro Monat",pdfMoney(m.loanMonthlyRate),true);
-    line("Angestrebte Finanzierungsreserve pro Monat",pdfMoney(m.minimumReserve));
+    line("Haushaltsnettoeinkommen (ohne Kindergeld)",window.NICPDF.reportAmount(m.net,'€/Mtl.',2));
+    line("Gewählte Kreditrate",window.NICPDF.reportAmount(m.loanMonthlyRate,'€/Mtl.',2),true);
+    line("Angestrebte Finanzierungsreserve",window.NICPDF.reportAmount(m.minimumReserve,'€/Mtl.',2));
     y+=2;
     section("Monatlicher Überschuss nach Rate und Reserve");
     const scenarios=budgetReportStress(m);
-    scenarios.forEach(row=>line(row.label,pdfMoney(row.surplus),true));
+    scenarios.forEach(row=>line(row.label,window.NICPDF.reportAmount(row.surplus,'€/Mtl.',2),true));
     const combined=scenarios[3];
     y+=2;
     if(combined.surplus<0){
@@ -4819,8 +4821,8 @@ function buildBudgetPdf(){
     if(m.loan>0){
       section("Zinsanstieg vor dem Darlehensabschluss (Beispiel)");
       line("Illustrativer Sollzins (+2 Prozentpunkte)",pdfPercent((m.interestPct+.02)*100));
-      line("Rate bei gleicher Darlehenssumme und Anfangstilgung",pdfMoney(m.loanMonthlyRate+m.loan*.02/12),true);
-      line("Zusätzliche Belastung pro Monat",pdfMoney(m.loan*.02/12));
+      line("Rate bei gleicher Darlehenssumme und Anfangstilgung",window.NICPDF.reportAmount(m.loanMonthlyRate+m.loan*.02/12,'€/Mtl.',2),true);
+      line("Zusätzliche Belastung",window.NICPDF.reportAmount(m.loan*.02/12,'€/Mtl.',2));
       budgetStressText("Bei fest vereinbartem Sollzins bleibt die vertragliche Rate während der Zinsbindung unverändert. Dieses Beispiel betrifft ein noch nicht abgeschlossenes Darlehen; eine Anschlussfinanzierung hängt von der späteren Restschuld ab.");
     }
     budgetStressText("Vor einer Kaufentscheidung: künftige Betriebskosten, Instandhaltung, Rücklagen und einmalige Ausgaben gesondert überprüfen. Nicht eingetragene Kosten werden hier nicht geschätzt.");
@@ -5046,8 +5048,8 @@ function buildPdf(){
     ensureSpace(7);
     doc.setFont("helvetica", bold ? "bold" : "normal");
     doc.setFontSize(10);
-    doc.text(pdfSafeText(label), left, y);
-    doc.text(pdfSafeText(value), right, y, {align:"right"});
+    window.NICPDF.reportLabel(doc,label,left,y);
+    window.NICPDF.valueColumns(doc,value,y);
     y += 6;
   };
 
@@ -5060,29 +5062,16 @@ function buildPdf(){
     doc.setTextColor(23,32,51);
     doc.setFont("helvetica", bold ? "bold" : "normal");
     doc.setFontSize(fontSize);
-    const safeLabel = pdfSafeText(label);
-    doc.text(safeLabel, left, y);
-
-    const labelWidth = doc.getTextWidth(safeLabel);
-    if(suffix){
-      doc.setFont("helvetica","normal");
-      doc.setFontSize(suffixSmallGrey ? Math.max(6, fontSize - 2) : fontSize);
-      if(suffixSmallGrey) doc.setTextColor(100,110,125);
-      doc.text(pdfSafeText(" (" + suffix + ")"), left + labelWidth, y);
-      doc.setTextColor(23,32,51);
-    }
-
-    doc.setFont("helvetica", bold ? "bold" : "normal");
-    doc.setFontSize(fontSize);
-    doc.text(pdfSafeText(value), right, y, {align:"right"});
+    window.NICPDF.reportLabel(doc,label,left,y,{suffix,suffixSmall:suffixSmallGrey});
+    window.NICPDF.valueColumns(doc,value,y);
     y += step;
   };
   const compactLine = (label, value, bold=false) => {
     ensureSpace(5.8);
     doc.setFont("helvetica", bold ? "bold" : "normal");
     doc.setFontSize(9.2);
-    doc.text(pdfSafeText(label), left, y);
-    doc.text(pdfSafeText(value), right, y, {align:"right"});
+    window.NICPDF.reportLabel(doc,label,left,y);
+    window.NICPDF.valueColumns(doc,value,y);
     y += 5.1;
   };
 
@@ -5090,8 +5079,8 @@ function buildPdf(){
     ensureSpace(5.0);
     doc.setFont("helvetica", bold ? "bold" : "normal");
     doc.setFontSize(8.7);
-    doc.text(pdfSafeText(label), left, y);
-    doc.text(pdfSafeText(value), right, y, {align:"right"});
+    window.NICPDF.reportLabel(doc,label,left,y);
+    window.NICPDF.valueColumns(doc,value,y);
     y += 4.3;
   };
   const highlightedLine = (label, value, bold=false) => {
@@ -5099,8 +5088,8 @@ function buildPdf(){
     doc.setTextColor(23,32,51);
     doc.setFont("helvetica", bold ? "bold" : "normal");
     doc.setFontSize(10);
-    doc.text(pdfSafeText(label), left, y);
-    doc.text(pdfSafeText(value), right, y, {align:"right"});
+    window.NICPDF.reportLabel(doc,label,left,y);
+    window.NICPDF.valueColumns(doc,value,y);
     y += 6;
   };
   const greenHighlightedLine = (label, value, bold=false) => {
@@ -5108,50 +5097,20 @@ function buildPdf(){
     doc.setTextColor(23,32,51);
     doc.setFont("helvetica", bold ? "bold" : "normal");
     doc.setFontSize(10);
-    doc.text(pdfSafeText(label), left, y);
-    doc.text(pdfSafeText(value), right, y, {align:"right"});
+    window.NICPDF.reportLabel(doc,label,left,y);
+    window.NICPDF.valueColumns(doc,value,y);
     y += 6;
   };
   const renovationLine = (name, amount, detail="") => {
     ensureSpace(7);
 
-    const valueText = pdfSafeText(pdfMoney(amount));
-    const nameText = pdfSafeText(name);
-    const detailText = pdfSafeText(detail);
-
-    // Betrag immer rechts ausgeben
     doc.setFont("helvetica","bold");
     doc.setFontSize(9.5);
     doc.setTextColor(23,32,51);
-    doc.text(valueText, right, y, {align:"right"});
-
-    // Links: Positionsname + Richtwert in derselben Zeile
-    const valueWidth = doc.getTextWidth(valueText);
-    const maxLeftWidth = (right - left) - valueWidth - 8;
-
+    window.NICPDF.valueColumns(doc,pdfMoney(amount),y);
     doc.setFont("helvetica","normal");
     doc.setFontSize(9.5);
-    let renderedName = nameText;
-    while(doc.getTextWidth(renderedName) > maxLeftWidth * 0.52 && renderedName.length > 4){
-      renderedName = renderedName.slice(0,-2);
-    }
-    if(renderedName !== nameText) renderedName += "…";
-    doc.text(renderedName, left, y);
-
-    if(detailText){
-      const nameWidth = doc.getTextWidth(renderedName);
-      doc.setFontSize(7.5); // 2 pt kleiner als Positionsname
-      doc.setTextColor(100,110,125);
-
-      let renderedDetail = "  " + detailText;
-      const remaining = Math.max(10, maxLeftWidth - nameWidth);
-      while(doc.getTextWidth(renderedDetail) > remaining && renderedDetail.length > 4){
-        renderedDetail = renderedDetail.slice(0,-2);
-      }
-      if(renderedDetail.trim() !== detailText && renderedDetail.length > 4) renderedDetail += "…";
-      doc.text(renderedDetail, left + nameWidth, y);
-    }
-
+    window.NICPDF.reportLabel(doc,name,left,y,{suffix:detail,suffixSmall:true});
     doc.setTextColor(23,32,51);
     y += 6;
   };
@@ -5245,11 +5204,11 @@ function buildPdf(){
     doc.setTextColor(71,85,105);
     doc.setFont('helvetica','bold');
     doc.setFontSize(8.4);
-    doc.text(pdfSafeText(title), x+4, y0+5.5);
+    window.NICPDF.cardHeading(doc,title,x,y0+5.5,w);
     doc.setTextColor(valueColor[0], valueColor[1], valueColor[2]);
     doc.setFont('helvetica','bold');
     doc.setFontSize(12.5);
-    doc.text(pdfSafeText(value), x+4, y0+12.5);
+    window.NICPDF.cardValue(doc,value,x,y0+12.5,w);
     if(note){
       doc.setTextColor(100,110,125);
       doc.setFont('helvetica','normal');
@@ -5379,8 +5338,8 @@ function buildPdf(){
       {title:"Modernisierung", value:pdfMoney(m.reno), note:"geplanter Sanierungsbedarf", tone:"neutral"},
       {title:"Eigenkapitalbedarf", value:pdfMoney(m.equity), note:Math.abs(m.ownEquityInput-m.equity)>1?"Eingegeben: "+pdfMoney(m.ownEquityInput):"laut Finanzierungsquote", tone:"neutral"},
       {title:"Kreditsumme", value:pdfMoney(m.debt), note:"laut Finanzierungsquote", tone:"neutral"},
-      {title:"Monatliche Kreditrate (Zins + Tilgung)", value:pdfMoney(pdfMonthlyCreditTotal), note:"inkl. weiterer Finanzierung", tone:"neutral"},
-      {title:"Laufende Kosten", value:pdfMoney(val("holding")) + " / Monat", note:"monatlich hinterlegter Wert (WEG, Energie, Versicherung etc.)", tone:"neutral"}
+      {title:"Kreditrate (Zins + Tilgung)", value:window.NICPDF.reportAmount(pdfMonthlyCreditTotal,'€/Mtl.',2), note:"inkl. weiterer Finanzierung", tone:"neutral"},
+      {title:"Laufende Kosten", value:window.NICPDF.reportAmount(val("holding"),'€/Mtl.',2), note:"monatlich hinterlegter Wert (WEG, Energie, Versicherung etc.)", tone:"neutral"}
     ]);
   } else {
     drawKpiGrid([
@@ -5405,26 +5364,23 @@ function buildPdf(){
   drawInfoBox("Optimierungspotenzial", optimizationText, {fill:[248,250,252], stroke:[226,232,240], bodySize:8.0, titleSize:9.5, minHeight:16});
 
   addPage(null, "Übersicht der Einzelpositionen");
+  window.NICPDF.columnHeader(doc,left,39);
   section("Objekt & Ankauf", 74);
   compactLine("Berechnung", isOwnUse ? "Eigennutzung" : "Fix und Flip", true);
   compactLine("Kaufpreis", pdfMoney(m.p), true);
   compactLine("Wohnfläche", area ? area.toLocaleString("de-DE",{maximumFractionDigits:1})+" m²" : "-");
-  compactLine("Kaufpreis pro m²", area ? pdfMoney(m.p/area)+" / m²" : "-");
+  compactLine("Kaufpreis pro m²", area ? window.NICPDF.reportAmount(m.p/area,"€",2) : "-");
   compactLine("Baujahr", $("buildYear").value && $("buildYear").value.length===4 ? $("buildYear").value : "-");
   compactLine("Grundstücksgröße", val("plotArea") > 0 ? val("plotArea").toLocaleString("de-DE",{maximumFractionDigits:1})+" m²" : "-");
   compactLine("Energieeffizienzklasse", $("energyClass").value || "-");
-  compactLine("Energiebedarf", val("energyDemand") > 0 ? val("energyDemand").toLocaleString("de-DE",{maximumFractionDigits:1})+" kWh/(m²*a)" : "-");
+  compactLine("Energiebedarf", val("energyDemand") > 0 ? window.NICPDF.reportAmount(val("energyDemand"),"kWh/(m²·a)",2) : "-");
   ensureSpace(5.8);
   doc.setTextColor(23,32,51);
   doc.setFont("helvetica","normal");
   doc.setFontSize(9.2);
   const marketValueLabel = isOwnUse ? "Marktwert nach Sanierung" : "Verkaufspreis nach Sanierung";
-  doc.text(marketValueLabel, left, y);
-  const marketValueLabelWidth = doc.getTextWidth(marketValueLabel);
-  doc.setFontSize(7.2);
-  doc.text(isOwnUse||flipAssessment?.ownSaleEstimate ? " (Deine Annahme)" : " (eigene Annahme fehlt)", left + marketValueLabelWidth, y);
-  doc.setFontSize(9.2);
-  doc.text(pdfSafeText(isOwnUse||flipAssessment?.ownSaleEstimate?pdfMoney(m.s):"-"), right, y, {align:"right"});
+  window.NICPDF.reportLabel(doc,marketValueLabel,left,y,{suffix:isOwnUse||flipAssessment?.ownSaleEstimate?"Deine Annahme":"eigene Annahme fehlt",suffixSmall:true});
+  window.NICPDF.valueColumns(doc,isOwnUse||flipAssessment?.ownSaleEstimate?pdfMoney(m.s):"-",y);
   y += 5.1;
   compactLine("Bundesland", stateEl.value);
   const dealPostal=String($("dealPostalCode")?.value||"").trim();
@@ -5469,11 +5425,11 @@ function buildPdf(){
       page2Line("Davon eingesparte Zinsen", pdfMoney(Math.max(0,loanReduction - m.equity)));
     }
     lineWithSuffix("Kreditsumme", pdfFinancingRatioSuffix, pdfMoney(m.debt), true, true);
-    page2Line("Monatliche Zinsbelastung", pdfMoney(m.monthlyPayment));
-    page2Line("Monatliche Tilgung", pdfMoney(m.monthlyRepayment));
+    page2Line("Zinsbelastung", window.NICPDF.reportAmount(m.monthlyPayment,'€/Mtl.',2));
+    page2Line("Tilgung", window.NICPDF.reportAmount(m.monthlyRepayment,'€/Mtl.',2));
     page2Line("Zinskosten", pdfMoney(m.interest));
     page2Line("Tilgung", pdfMoney(m.repayment));
-    lineWithSuffix("Monatlich laufende Kosten", "WEG, Energie, Versicherung etc.", pdfMoney(val("holding")), false, true, true);
+    lineWithSuffix("Laufende Kosten", "WEG, Energie, Versicherung etc.", window.NICPDF.reportAmount(val("holding"),'€/Mtl.',2), false, true, true);
   } else {
     line("Eigenkapitalbedarf", pdfMoney(m.equity), true);
     if(Math.abs(m.ownEquityInput-m.equity)>1){
@@ -5481,13 +5437,13 @@ function buildPdf(){
       line(m.ownEquityInput>m.equity?"Über Bedarf laut Quote":"Fehlbetrag laut Quote",pdfMoney(Math.abs(m.ownEquityInput-m.equity)));
     }
     lineWithSuffix("Kreditsumme", pdfFinancingRatioSuffix, pdfMoney(m.debt), true);
-    line("Monatliche Zinsbelastung", pdfMoney(pdfMainMonthlyInterest));
-    line("Monatliche Tilgung", pdfMoney(pdfMainMonthlyRepayment));
-    lineWithSuffix("Monatlich laufende Kosten", "WEG, Energie, Versicherung etc.", pdfMoney(val("holding")), false, false, true);
+    line("Zinsbelastung", window.NICPDF.reportAmount(pdfMainMonthlyInterest,'€/Mtl.',2));
+    line("Tilgung", window.NICPDF.reportAmount(pdfMainMonthlyRepayment,'€/Mtl.',2));
+    lineWithSuffix("Laufende Kosten", "WEG, Energie, Versicherung etc.", window.NICPDF.reportAmount(val("holding"),'€/Mtl.',2), false, false, true);
     line("Kreditsumme (Weitere Finanzierung)", pdfMoney(pdfAdditionalLoan.amount), true);
-    line("Monatliche Zinsbelastung (Weitere Finanzierung)", pdfMoney(pdfAdditionalLoan.monthlyInterest));
-    line("Monatliche Tilgung (Weitere Finanzierung)", pdfMoney(pdfAdditionalLoan.monthlyRepayment));
-    line("Monatliche Gesamtbelastung", pdfMoney(pdfMonthlyTotalBurden), true);
+    line("Zinsbelastung (Weitere Finanzierung)", window.NICPDF.reportAmount(pdfAdditionalLoan.monthlyInterest,'€/Mtl.',2));
+    line("Tilgung (Weitere Finanzierung)", window.NICPDF.reportAmount(pdfAdditionalLoan.monthlyRepayment,'€/Mtl.',2));
+    line("Gesamtbelastung", window.NICPDF.reportAmount(pdfMonthlyTotalBurden,'€/Mtl.',2), true);
   }
   if(!isOwnUse){
     page2Line("Makler Verkauf", pdfMoney(m.sellBroker));
@@ -8913,8 +8869,8 @@ if ("serviceWorker" in navigator) {
       doc.setTextColor(23,32,51);
       doc.setFont('helvetica',bold?'bold':'normal');
       doc.setFontSize(9.2);
-      doc.text(pdfSafeText(label),L,y);
-      doc.text(pdfSafeText(value),R,y,{align:'right'});
+      window.NICPDF.reportLabel(doc,label,L,y);
+      window.NICPDF.valueColumns(doc,value,y);
       y+=5.1;
     };
 
@@ -8983,11 +8939,11 @@ if ("serviceWorker" in navigator) {
       doc.setTextColor(71,85,105);
       doc.setFont('helvetica','bold');
       doc.setFontSize(8.4);
-      doc.text(pdfSafeText(title),x+4,y0+5.5);
+      window.NICPDF.cardHeading(doc,title,x,y0+5.5,w);
       doc.setTextColor(15,23,42);
       doc.setFont('helvetica','bold');
       doc.setFontSize(12.5);
-      doc.text(pdfSafeText(value),x+4,y0+12.5);
+      window.NICPDF.cardValue(doc,value,x,y0+12.5,w);
       if(note){
         doc.setTextColor(100,110,125);
         doc.setFont('helvetica','normal');
@@ -9073,19 +9029,20 @@ if ("serviceWorker" in navigator) {
     y+=Math.max(7,overviewLines.length*4+2);
 
     drawKpiGrid([
-      {title:'Cashflow pro Monat',value:complete?exactMoney(m.cashflow):'–',note:'bei Vermietung, vor Einkommensteuer'},
+      {title:'Cashflow',value:complete?window.NICPDF.reportAmount(m.cashflow,'€/Mtl.',2):'–',note:'bei Vermietung, vor Einkommensteuer'},
       {title:'Bruttomietrendite',value:complete?pct(m.grossYield):'–',note:'Jahresnettokaltmiete ÷ Kaufpreis'},
       {title:'Nettomietrendite',value:complete?pct(m.netYield):'–',note:'risikoangepasster Nettoertrag vor Finanzierung ÷ Gesamtinvestition'},
       {title:'Rendite auf dein Eigenkapital',value:complete?pct(m.cashOnCash):'–',note:'risikoangepasster Jahresertrag nach Finanzierung ÷ Eigenkapital'},
       {title:'Kaufpreisfaktor',value:!complete||m.factor==null?'–':m.factor.toFixed(1).replace('.',',')+' ×',note:'Kaufpreis ÷ Jahresnettokaltmiete'},
-      {title:'Break-even-Nettokaltmiete',value:!complete||m.breakEven==null?'–':money(m.breakEven)+' / Monat',note:'risikoangepasste Monatsmiete für Cashflow 0 €'}
+      {title:'Break-even-Nettokaltmiete',value:!complete||m.breakEven==null?'–':window.NICPDF.reportAmount(m.breakEven,'€/Mtl.',2),note:'risikoangepasste Monatsmiete für Cashflow 0 €'}
     ]);
 
     addPage('Übersicht der Einzelpositionen');
+    window.NICPDF.columnHeader(doc,L,39);
     section('Objekt & Investition',72);
     line('Kaufpreis',money(m.purchase),true);
     line('Wohnfläche',new Intl.NumberFormat('de-DE',{maximumFractionDigits:2}).format(m.area)+' m²');
-    line('Kaufpreis pro m²',m.area>0?money(m.purchase/m.area)+' / m²':'–');
+    line('Kaufpreis pro m²',m.area>0?window.NICPDF.reportAmount(m.purchase/m.area,'€',2):'–');
     line('Baujahr',buildYear&&buildYear!=='0'?buildYear:'–');
     line('Grundstücksgröße',plotArea>0?new Intl.NumberFormat('de-DE',{maximumFractionDigits:2}).format(plotArea)+' m²':'–');
     line('Energieeffizienzklasse',energyClass||'–');
@@ -9098,16 +9055,16 @@ if ("serviceWorker" in navigator) {
     line('Gesamtinvestition',money(m.totalInvestment),true);
 
     section('Laufende Vermietung',52);
-    line('Nettokaltmiete pro Monat',money(m.coldRent));
+    line('Nettokaltmiete',window.NICPDF.reportAmount(m.coldRent,'€/Mtl.',2));
     const marketQuote=window.NICRentMarketResults?.current();
     if(marketQuote){
-      line('Regionaler Mietrichtwert pro m²',exactMoney(marketQuote.perSqm)+' / m²');
-      if(marketQuote.monthly!==null) line('Miete in der Region pro Monat',money(marketQuote.monthly));
+      line('Regionaler Mietrichtwert',window.NICPDF.reportAmount(marketQuote.perSqm,'€/m²',2));
+      if(marketQuote.monthly!==null) line('Miete in der Region',window.NICPDF.reportAmount(marketQuote.monthly,'€/Mtl.',2));
     }
-    line('Hausgeld gesamt pro Monat',money(housegeld));
-    line('Davon nicht umlagefähig',money(m.nonAlloc));
-    line('Zusätzliche Eigentümerkosten außerhalb Hausgeld',exactMoney(m.additionalCosts));
-    line('Nicht umlagefähige Kosten gesamt',exactMoney(m.ownerMonthlyCostsWithoutVacancy),true);
+    line('Hausgeld gesamt',window.NICPDF.reportAmount(housegeld,'€/Mtl.',2));
+    line('Davon nicht umlagefähig',window.NICPDF.reportAmount(m.nonAlloc,'€/Mtl.',2));
+    line('Zusätzliche Eigentümerkosten außerhalb Hausgeld',window.NICPDF.reportAmount(m.additionalCosts,'€/Mtl.',2));
+    line('Nicht umlagefähige Kosten gesamt',window.NICPDF.reportAmount(m.ownerMonthlyCostsWithoutVacancy,'€/Mtl.',2),true);
 
     section('Finanzierung & Nebenkosten',62);
     line('Eigenkapital',money(m.equityUsed));
@@ -9120,10 +9077,10 @@ if ("serviceWorker" in navigator) {
     line('Darlehen',money(m.loan),true);
     line('Zins p.a.',new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(m.interest*100)+' %');
     line('Tilgung p.a.',new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(m.repayment*100)+' %');
-    line('Monatliche Zinsbelastung',money(monthlyInterest));
-    line('Monatliche Tilgung',money(monthlyRepayment));
-    line('Monatliche Kreditrate (Zins + Tilgung)',money(m.debt),true);
-    line('Tilgung / Vermögensaufbau',money(m.principal)+' / Jahr');
+    line('Zinsbelastung',window.NICPDF.reportAmount(monthlyInterest,'€/Mtl.',2));
+    line('Tilgung',window.NICPDF.reportAmount(monthlyRepayment,'€/Mtl.',2));
+    line('Kreditrate (Zins + Tilgung)',window.NICPDF.reportAmount(m.debt,'€/Mtl.',2),true);
+    line('Tilgung / Vermögensaufbau',window.NICPDF.reportAmount(m.principal,'€/Jahr'));
 
     ensureSpace(25);
     drawInfoBox(
@@ -9146,16 +9103,17 @@ if ("serviceWorker" in navigator) {
       const monthlyNet=m.coldRent-m.ownerMonthlyCostsWithoutVacancy;
       const cashRow=(label,monthly,annual,bold=false)=>{
         doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(8.7);doc.setTextColor(23,32,51);
-        const lines=window.NICPDF.wrapParagraph(doc,label,96);
+        const lines=window.NICPDF.wrapParagraph(doc,label,94);
         const lineH=window.NICPDF.lineHeight(doc,1.15),step=Math.max(5.5,lines.length*lineH+1.5);
         ensureSpace(step+2);
         doc.text(lines,L,y,{lineHeightFactor:1.15});
-        doc.text(exactMoney(monthly),145,y,{align:'right'});
-        doc.text(exactMoney(annual),R,y,{align:'right'});
+        window.NICPDF.valueColumns(doc,exactMoney(monthly),y,{valueX:143,unitX:146,right:155,left:111});
+        window.NICPDF.valueColumns(doc,exactMoney(annual),y,{left:156});
         y+=step;
       };
       doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(71,85,105);
-      doc.text('Position',L,y);doc.text('Pro Monat',145,y,{align:'right'});doc.text('Pro Jahr',R,y,{align:'right'});y+=6;
+      const cashHeader=()=>{doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(71,85,105);doc.text('Position',L,y);doc.text('Pro Monat',143,y,{align:'right'});doc.text('Pro Jahr',172,y,{align:'right'});y+=6;};
+      cashHeader();
       cashRow('Angesetzte Nettokaltmiete',m.coldRent,m.annualGrossRent);
       cashRow('− Nicht umlagefähiges Hausgeld',-m.nonAlloc,-m.nonAlloc*12);
       cashRow('− Zusätzliche Eigentümerkosten außerhalb Hausgeld',-m.additionalCosts,-m.additionalCosts*12);
@@ -9166,7 +9124,8 @@ if ("serviceWorker" in navigator) {
       cashRow('= Cashflow bei Vermietung',m.cashflow,m.cashflow*12,true);
       drawInfoBox('Lesebeispiel zur Rechnung','Bei regulärer Vermietung bleibt nach Erstattung der umlagefähigen Kosten der nicht umlagefähige Anteil. Der kalkulatorische Mietausfall wird nicht vom klassischen Cashflow abgezogen. Nur die risikoangepassten Renditen und die Break-even-Miete berücksichtigen den festen Ausfallsatz von 3 %. Zusätzliche erstattungsfähige Betriebskosten außerhalb des Hausgelds sind nicht gesondert kalkuliert. Die Jahreswerte sind zwölf Monatswerte; Zins und Tilgung sind die anfänglichen Beträge. Die Tilgung bindet Liquidität, baut aber rechnerisch Vermögen auf. Rundungsdifferenzen sind möglich.',{bodySize:7.8,padding:4,tight:true});
 
-      section('Vollständiger Mietausfall',30);
+      section('Vollständiger Mietausfall',36);
+      cashHeader();
       cashRow('Keine Miet- oder Nebenkosteneinnahmen',0,0);
       cashRow('− Gesamtes erfasstes Hausgeld',-m.housegeld,-m.housegeld*12);
       cashRow('− Zusätzliche Eigentümerkosten',-m.additionalCosts,-m.additionalCosts*12);
@@ -9181,11 +9140,11 @@ if ("serviceWorker" in navigator) {
 
       section('Risikoangepasste Entscheidungsgrenzen',38);
       line('Feste Mietausfallannahme für Renditen und Break-even',pct(m.vacancy));
-      line('Notwendige Nettokaltmiete inkl. Risiko',m.breakEven==null?'Nicht erreichbar':exactMoney(m.breakEven)+' / Monat',true);
-      if(m.breakEven!=null)line('Angesetzte Miete abzüglich dieser Grenze',exactMoney(m.coldRent-m.breakEven)+' / Monat');
+      line('Notwendige Nettokaltmiete inkl. Risiko',m.breakEven==null?'Nicht erreichbar':window.NICPDF.reportAmount(m.breakEven,'€/Mtl.',2),true);
+      if(m.breakEven!=null)line('Angesetzte Miete abzüglich dieser Grenze',window.NICPDF.reportAmount(m.coldRent-m.breakEven,'€/Mtl.',2));
       line('Nettoertrag / Kreditrate bei Vermietung',m.debt>0?new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(monthlyNet/m.debt)+' ×':'–');
-      line('Zusätzlicher Liquiditätsbedarf bei 100 EUR Mehrkosten',exactMoney(100)+' / Monat');
-      if(m.loan>0) line('Zusatzbelastung bei Sollzins + 2 Prozentpunkten',exactMoney(m.loan*.02/12)+' / Monat');
+      line('Zusätzlicher Liquiditätsbedarf bei 100 EUR Mehrkosten',window.NICPDF.reportAmount(100,'€/Mtl.',2));
+      if(m.loan>0) line('Zusatzbelastung bei Sollzins + 2 Prozentpunkten',window.NICPDF.reportAmount(m.loan*.02/12,'€/Mtl.',2));
       const fundingSurplus=Math.max(0,m.loan+m.equityUsed-m.totalInvestment);
       if(m.fundingGap>=.005) line('Noch ungedeckte Finanzierung',exactMoney(m.fundingGap),true);
       else if(fundingSurplus>=.005) line('Darlehen und erfasste Eigenmittel über Investition',exactMoney(fundingSurplus),true);

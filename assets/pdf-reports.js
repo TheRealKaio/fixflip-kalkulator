@@ -51,6 +51,72 @@ function create(options={},mode){
 // remain inside their own columns, even with a larger saved typography setting.
 const headerLayout=Object.freeze({height:20,logoX:14,logoY:16,logoW:36,logoH:12,titleX:55,dateRight:196,inset:3});
 function exactFontSize(doc,size){return (rawFontSizes.get(doc)||doc.setFontSize.bind(doc))(size);}
+// Single geometry for all five reports. The 10 mm printable right margin
+// stays intact; all numbers share x=172, irrespective of the unit length.
+const valueColumnLayout=Object.freeze({valueX:172,unitX:176,right:200,labelRight:120});
+function reportAmount(n,unit='€',digits=0){
+ if(n==null||!Number.isFinite(Number(n)))return '-';
+ const value=Number(n),rounded=Math.abs(value)<.5*Math.pow(10,-digits)?0:value;
+ return new Intl.NumberFormat('de-DE',{minimumFractionDigits:digits,maximumFractionDigits:digits}).format(rounded)+' '+unit;
+}
+function splitReportValue(input){
+ const text=String(input??'').trim().replace(/−/g,'-');
+ const match=text.match(/^([+-]?[\d.,]+|[-–])\s*(EUR|€|%|m²|kWh\s*\/\s*\(m²[·*]a\)|Monate|Jahre|Jahr|×|x)(?:\s*\/\s*(m²|Monat|Mtl\.|Jahr))?$/i);
+ if(!match)return {value:text||'-',unit:''};
+ let unit=match[2].replace(/EUR/i,'€').replace(/\*/g,'·');
+ if(match[3])unit+='/'+(match[3]==='Monat'?'Mtl.':match[3]);
+ // Percentages always have two fractional digits, while years, postcodes
+ // and quantities without a suffix retain their exact original display.
+ let value=match[1];
+ if(unit==='%'){const n=Number(value.replace(/\./g,'').replace(',','.'));if(Number.isFinite(n))value=new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n);}
+ return {value,unit};
+}
+function fittedText(doc,text,x,y,maxWidth,align='left'){
+ const size=doc.getFontSize(),width=doc.getTextWidth(text);
+ if(width>maxWidth&&width>0)exactFontSize(doc,size*maxWidth/width);
+ doc.text(text,x,y,{align});
+ exactFontSize(doc,size);
+}
+function valueColumns(doc,input,y,{valueX=valueColumnLayout.valueX,unitX=valueColumnLayout.unitX,right=valueColumnLayout.right,left=valueColumnLayout.labelRight+3}={}){
+ const {value,unit}=splitReportValue(input),color=doc.getTextColor(),font=doc.getFont(),size=doc.getFontSize();
+ fittedText(doc,value,valueX,y,Math.max(1,valueX-left),'right');
+ if(unit){
+  doc.setFont(font.fontName,font.fontStyle);
+  exactFontSize(doc,size*.90);
+  doc.setTextColor(100,110,125);
+  fittedText(doc,unit,unitX,y,Math.max(1,right-unitX),'left');
+  doc.setTextColor(color);exactFontSize(doc,size);
+ }
+}
+function reportLabel(doc,label,x,y,{right=valueColumnLayout.labelRight,suffix='',suffixSmall=false}={}){
+ const text=safe(label),font=doc.getFont(),size=doc.getFontSize(),color=doc.getTextColor();
+ if(!suffix){fittedText(doc,text,x,y,right-x);return;}
+ const suffixText=' ('+safe(suffix)+')';
+ const labelWidth=doc.getTextWidth(text);
+ doc.setFont(font.fontName,'normal');exactFontSize(doc,suffixSmall?size*.79:size);
+ const suffixWidth=doc.getTextWidth(suffixText),scale=Math.min(1,(right-x)/Math.max(1,labelWidth+suffixWidth));
+ doc.setFont(font.fontName,font.fontStyle);exactFontSize(doc,size*scale);doc.text(text,x,y);
+ doc.setFont(font.fontName,'normal');exactFontSize(doc,(suffixSmall?size*.79:size)*scale);
+ if(suffixSmall)doc.setTextColor(100,110,125);
+ doc.text(suffixText,x+labelWidth*scale,y);
+ doc.setFont(font.fontName,font.fontStyle);exactFontSize(doc,size);doc.setTextColor(color);
+}
+function cardHeading(doc,label,x,y,w,padding=4){
+ fittedText(doc,safe(label),x+padding,y,w-padding*2);
+}
+function cardValue(doc,input,x,y,w,padding=4){
+ // Repeated cards share local numeric and unit anchors, keeping the title
+ // and explanatory text left-aligned while the value is right-aligned.
+ const right=x+w-padding,unitX=right-15;
+ valueColumns(doc,input,y,{valueX:unitX-2,unitX,right,left:x+padding});
+}
+function columnHeader(doc,x,y){
+ const color=doc.getTextColor(),font=doc.getFont(),size=doc.getFontSize();
+ doc.setFont('helvetica','bold');doc.setFontSize(7.5);doc.setTextColor(100,110,125);
+ doc.text('Position',x,y);doc.text('Wert',valueColumnLayout.valueX,y,{align:'right'});doc.text('Einheit',valueColumnLayout.unitX,y);
+ doc.setTextColor(color);doc.setFont(font.fontName,font.fontStyle);exactFontSize(doc,size);
+}
+
 function logo(doc){
  const h=headerLayout;
  doc.setFillColor(255,255,255);doc.roundedRect(h.logoX,h.logoY,h.logoW,h.logoH,1.5,1.5,'F');
@@ -207,8 +273,8 @@ function financeOutlook(doc,m,values){
  doc.text(doc.splitTextToSize('Wir können die Zinsen für die Zukunft nicht seriös vorhersagen. Wir können aber historische Schwankungen verwenden, um mögliche Belastungsszenarien zu simulieren.',pageLayout.contentWidth),pageLayout.left,52,{lineHeightFactor:1.3});
  [['Zinssatz fällt',-1.5],['Zinssatz stabil',0],['Zinssatz steigt',2]].forEach(([label,delta],i)=>{
   const x=pageLayout.left+i*64,rate=m.interest+delta;doc.setFillColor(247,249,252);doc.roundedRect(x,65,62,36,3,3,'F');
-  doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(100,110,125);doc.text(label,x+3,72);
-  doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(23,32,51);doc.text(money(m.balance*(rate+m.repay)/1200),x+3,81);
+  doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(100,110,125);cardHeading(doc,label,x,72,62,3);
+  doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(23,32,51);cardValue(doc,reportAmount(m.balance*(rate+m.repay)/1200,'€/Mtl.',2),x,81,62,3);
   doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(100,110,125);doc.text('pro Monat · '+(delta>0?'+':'')+String(delta).replace('.',',')+' Prozentpunkte',x+3,88);doc.text(percent(rate)+' Sollzins p. a.',x+3,95);
  });
  doc.setFontSize(7.4);doc.setTextColor(148,163,184);doc.text(doc.splitTextToSize('Annuitätendarlehen mit konstantem Sollzins und gleichbleibender Monatsrate während der ersten Zinsbindung. Die Anschlussrate wird aus der Restschuld, dem Szenariozins und der gewählten neuen Anfangstilgung berechnet. Keine Sondertilgungen, Gebühren oder Zinsänderungen während der jeweiligen Bindung berücksichtigt.',pageLayout.contentWidth),pageLayout.left,108,{lineHeightFactor:1.3});
@@ -283,17 +349,18 @@ function financeDocument(values){
  doc.setFont('helvetica','normal');doc.setFontSize(8.2);doc.setTextColor(100,110,125);
  doc.text('Deine Finanzierung und die voraussichtliche Restschuld am Ende der Darlehenslaufzeit.',pageLayout.left,resultsY+6);
  const cardsY=resultsY+11;
- const boxes=[['Darlehenssumme',money(m.loan)],['Mtl. Kreditrate inkl. Tilgung',money(m.monthly)],['Restschuld am Ende der Laufzeit',money(m.balance)]];
- boxes.forEach(([label,value],i)=>{const x=pageLayout.left+i*64;doc.setFillColor(247,249,252);doc.roundedRect(x,cardsY,62,26,3,3,'F');doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(100,110,125);doc.text(doc.splitTextToSize(label,56),x+3,cardsY+7);doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(23,32,51);doc.text(value,x+3,cardsY+21);});
+ const boxes=[['Darlehenssumme',reportAmount(m.loan)],['Kreditrate inkl. Tilgung',reportAmount(m.monthly,'€/Mtl.',2)],['Restschuld am Ende der Laufzeit',reportAmount(m.balance)]];
+ boxes.forEach(([label,value],i)=>{const x=pageLayout.left+i*64;doc.setFillColor(247,249,252);doc.roundedRect(x,cardsY,62,26,3,3,'F');doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(100,110,125);doc.text(doc.splitTextToSize(label,56),x+3,cardsY+7);doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(23,32,51);cardValue(doc,value,x,cardsY+21,62,3);});
  doc.addPage();
  header(doc,'Finanzierungsrechner - Bericht','Übersicht der Einzelpositionen');
- let y=45;
+ let y=39;
+ columnHeader(doc,pageLayout.left,y);y+=6;
  const section=title=>{sectionHeading(doc,title,y);y+=8;};
- const row=(label,value)=>{doc.setFont('helvetica','normal');doc.setFontSize(8.2);doc.setTextColor(100,110,125);doc.text(label,pageLayout.left,y);doc.setFont('helvetica','bold');doc.setTextColor(23,32,51);doc.text(value,pageLayout.right,y,{align:'right'});y+=6;};
+ const row=(label,value)=>{doc.setFont('helvetica','normal');doc.setFontSize(8.2);doc.setTextColor(100,110,125);reportLabel(doc,label,pageLayout.left,y);doc.setFont('helvetica','bold');doc.setTextColor(23,32,51);valueColumns(doc,value,y);y+=6;};
  section('1. Deine Finanzierung');
- row('Darlehensbetrag',money(m.loan));row('Sollzins p. a.',percent(m.interest));row('Anfängliche Tilgung p. a.',percent(m.repay));row('Sondertilgung pro Jahr',money(m.annualExtra)+' ('+percent(m.extra)+')');row('Laufzeit für dein Darlehen',m.years+' Jahre');
+ row('Darlehensbetrag',reportAmount(m.loan));row('Sollzins p. a.',percent(m.interest));row('Anfängliche Tilgung p. a.',percent(m.repay));row('Sondertilgung ('+percent(m.extra)+')',reportAmount(m.annualExtra,'€/Jahr'));row('Laufzeit für dein Darlehen',m.years+' Jahre');
  y+=5;section('2. Monatliche Belastung und Ergebnis');
- row('Mtl. Kreditrate inkl. Tilgung',money(m.monthly));row('Zinsen zu Beginn pro Monat',money(m.interestMonthly));row('Tilgung zu Beginn pro Monat',money(m.repayMonthly));row('Gezahlte Zinsen während der Laufzeit',money(m.interestTotal));row('Getilgter Kreditbetrag inkl. Sondertilgung',money(m.paid));row('Restschuld am Ende der Zinsbindung',money(m.balance));
+ row('Kreditrate inkl. Tilgung',reportAmount(m.monthly,'€/Mtl.',2));row('Zinsen zu Beginn',reportAmount(m.interestMonthly,'€/Mtl.',2));row('Tilgung zu Beginn',reportAmount(m.repayMonthly,'€/Mtl.',2));row('Gezahlte Zinsen während der Laufzeit',reportAmount(m.interestTotal));row('Getilgter Kreditbetrag inkl. Sondertilgung',reportAmount(m.paid));row('Restschuld am Ende der Zinsbindung',reportAmount(m.balance));
  y+=6;section('3. Tilgungsverlauf');
  const top=y+2,bottom=top+34,left=22,right=190;doc.setDrawColor(225,229,236);doc.line(left,top,left,bottom);doc.line(left,bottom,right,bottom);doc.setDrawColor(13,148,136);doc.setLineWidth(.8);
  for(let i=1;i<m.balances.length;i++)doc.line(left+(i-1)/m.years*(right-left),bottom-m.balances[i-1]/Math.max(m.loan,1)*32,left+i/m.years*(right-left),bottom-m.balances[i]/Math.max(m.loan,1)*32);
@@ -305,9 +372,9 @@ function financeDocument(values){
   y+=20;section('Sondertilgung im Vergleich');
   const alternative=model({...values,extra:m.extra>0?0:1});
   const label=m.extra>0?'Ohne Sondertilgung':'Beispiel: Sondertilgung 1 % pro Jahr';
-  row(label+' - Restschuld',money(alternative.balance));
-  row('Dein Szenario - Restschuld',money(m.balance));
-  row('Differenz der gezahlten Zinsen',money(Math.abs(alternative.interestTotal-m.interestTotal)));
+  row(label+' - Restschuld',reportAmount(alternative.balance));
+  row('Dein Szenario - Restschuld',reportAmount(m.balance));
+  row('Differenz der gezahlten Zinsen',reportAmount(Math.abs(alternative.interestTotal-m.interestTotal)));
   doc.setFont('helvetica','normal');doc.setFontSize(7.4);doc.setTextColor(100,110,125);
   const note=m.extra>0?'Mit deiner gewählten Sondertilgung sinken Zinsen und Restschuld rechnerisch gegenüber einer Finanzierung ohne Sondertilgung.':'Bei jährlich 1 % der ursprünglichen Darlehenssumme als Sondertilgung sinken Zinsen und Restschuld rechnerisch. Das Beispiel lässt deine Eingaben unverändert.';
   doc.text(doc.splitTextToSize(note+' Prüfe Sondertilgungsrechte und Rücklagen.',pageLayout.contentWidth),pageLayout.left,y+2,{lineHeightFactor:1.2});
@@ -322,5 +389,5 @@ async function exportFinance(values,download){
  const blob=doc.output('blob'),file=new File([blob],name,{type:'application/pdf'});
  if(navigator.canShare?.({files:[file]})&&navigator.share)await navigator.share({files:[file],title:name.slice(0,-4),text:name.slice(0,-4)});else{if(window.NICAccess&&!await window.NICAccess.authorize('pdfDownload','finance'))return;doc.save(name);}
 }
-window.NICPDF={pageLayout,infoBoxSpacing,prepare,create,logo,header,footer,disclaimer,sectionHeading,wrapParagraph,drawParagraph,lineHeight,filename,financeDocument,exportFinance,model,legalBlocks};
+window.NICPDF={pageLayout,infoBoxSpacing,valueColumnLayout,reportAmount,splitReportValue,valueColumns,reportLabel,cardHeading,cardValue,columnHeader,prepare,create,logo,header,footer,disclaimer,sectionHeading,wrapParagraph,drawParagraph,lineHeight,filename,financeDocument,exportFinance,model,legalBlocks};
 })();

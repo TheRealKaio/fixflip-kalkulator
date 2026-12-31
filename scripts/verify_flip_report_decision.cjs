@@ -4,7 +4,7 @@ const {pathToFileURL}=require('node:url');
 const origin='http://localhost';
 const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.webp':'image/webp','.woff2':'font/woff2'};
 const money=n=>new Intl.NumberFormat('de-DE',{maximumFractionDigits:0}).format(n)+' EUR';
-const normal=text=>text.replace(/\s+/g,' ').replace(/-\s+/g,'').trim();
+const normal=text=>text.replace(/€/g,'EUR').replace(/\s+/g,' ').replace(/-\s+/g,'').trim();
 (async()=>{
  const options={headless:true};
  if(process.env.IMMO_CHROMIUM){options.executablePath=process.env.IMMO_CHROMIUM;options.args=['--no-sandbox','--disable-dev-shm-usage'];}
