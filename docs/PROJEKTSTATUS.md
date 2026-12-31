@@ -397,3 +397,6 @@ Abgestimmtes Layout für alle fünf Berichte: feste rechtsbündige Zahlenspalte,
 
 ### V8.470 – Freigabe von Sammelversionssprüngen (31.12.2026)
 Ausdrücklich abgestimmt: STRATO erlaubt eine strikt höhere Versionsnummer gegenüber dem ersten main-Elterncommit; Zwischenversionen aus Develop können übersprungen werden. Kein Downgrade, keine Wiederverwendung einer Live-Version für neue Commits. Exakter erfolgreicher Develop-Testlauf, Paketprüfung, atomare Aktivierung und Rückrollsicherung unverändert. Kein Backend- oder Datenbankeingriff.
+
+### V8.471 (31.12.2026) – eigenständige Break-even-Hilfe und Cashflow-Ampel
+Der Break-even-Begriff wird in Standardkatalog und vorhandenen eigenen ABC-Katalogen ergänzt; bereits bearbeitete Texte bleiben erhalten. Die Kachel verlinkt nur diesen Begriff, Titel und i öffnen dieselbe Erklärung. Der Katalogversionsstand wird beim nächsten Admin-Speichern übertragen, damit spätere Löschungen nicht rückgängig gemacht werden. Die Cashflow-Ampel unterscheidet kleine Defizite bis 50 € und 5 % als „Knapp“ (hellgelb) von „Zuschuss“; erst über 150 € und 15 % gleichzeitig „Kritisch“. Positiv ab 0, sehr gut ab 10 %; keine Änderung von Rechenformeln, Datenbank oder PDF.

@@ -1143,14 +1143,17 @@ button{color:#ffffff}
 #rentCashflowKpi,#rentFactorKpi{transition:border-color .18s ease,background .18s ease}
 .rent-grade-green{border-color:#86efac!important;background:#f0fdf4!important}
 .rent-grade-lime{border-color:#bef264!important;background:#f7fee7!important}
+.rent-grade-yellow{border-color:#e9d8a2!important;background:#fffbef!important}
 .rent-grade-orange{border-color:#fdba74!important;background:#fff7ed!important}
 .rent-grade-red{border-color:#fca5a5!important;background:#fef2f2!important}
 .rent-grade-green .value,.rent-grade-green .rent-kpi-rating{color:#15803d!important}
 .rent-grade-lime .value,.rent-grade-lime .rent-kpi-rating{color:#4d7c0f!important}
+.rent-grade-yellow .value,.rent-grade-yellow .rent-kpi-rating{color:#8a610b!important}
 .rent-grade-orange .value,.rent-grade-orange .rent-kpi-rating{color:#c2410c!important}
 .rent-grade-red .value,.rent-grade-red .rent-kpi-rating{color:#b91c1c!important}
 .rent-grade-green .rent-kpi-rating{background:#dcfce7}
 .rent-grade-lime .rent-kpi-rating{background:#ecfccb}
+.rent-grade-yellow .rent-kpi-rating{background:#fef3c7}
 .rent-grade-orange .rent-kpi-rating{background:#ffedd5}
 .rent-grade-red .rent-kpi-rating{background:#fee2e2}
 @media(max-width:520px){
@@ -2310,7 +2313,7 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
                 <div class="rent-comparison-rate" id="rentMarketRentSqm">–</div>
                 <div class="note" id="rentMarketResultDetails" aria-live="polite">Noch kein regionaler Richtwert</div>
               </div>
-              <div class="kpi rent-comparison-required" id="rentRequiredRentKpi" data-nic-abc-ids="break-even-miete cashflow" data-nic-abc-formula="Notwendige Nettokaltmiete = (laufende Eigentümerkosten + Kreditrate + erwarteter Ausfall der umlagefähigen Hausgeld-Erstattung) ÷ (1 − Mietausfallrisiko)." data-nic-abc-plain="Bei dieser monatlichen Nettokaltmiete ist der erwartete Cashflow vor Einkommensteuer null." data-nic-abc-know="Bei 100 % Einnahmeausfall kann keine Miete den Break-even erreichen.">
+              <div class="kpi rent-comparison-required" id="rentRequiredRentKpi" data-nic-abc-ids="break-even-miete" data-nic-abc-formula="Notwendige Nettokaltmiete = (laufende Eigentümerkosten + Kreditrate + erwarteter Ausfall der umlagefähigen Hausgeld-Erstattung) ÷ (1 − Mietausfallrisiko)." data-nic-abc-plain="Bei dieser monatlichen Nettokaltmiete ist der erwartete Cashflow vor Einkommensteuer null." data-nic-abc-know="Die Rechnung berücksichtigt 3 % Mietausfallrisiko. Bei 100 % Einnahmeausfall kann keine Miete den Break-even erreichen. Die Grenze ist keine Empfehlung für eine am Markt erzielbare oder rechtlich zulässige Miete.">
                 <div class="name">Erforderliche Break-even-Miete</div>
                 <div class="value" id="rentBreakEvenRentResult">–</div>
                 <div class="rent-comparison-rate" id="rentRequiredRentSqm">–</div>
@@ -2325,7 +2328,7 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
             <div class="rent-kpi-value-row"><div class="value" id="rentFactorResult">–</div><span class="rent-kpi-rating" id="rentFactorRating">–</span></div>
             <div class="note">Kaufpreis ÷ Jahresnettokaltmiete</div>
           </div>
-          <div class="kpi rent-kpi-half rent-cashflow-kpi" id="rentCashflowKpi" data-nic-abc-ids="cashflow" data-nic-abc-formula="Cashflow bei Vermietung = Nettokaltmiete − nicht umlagefähiges Hausgeld − zusätzliche Eigentümerkosten − Zins − Tilgung." data-nic-abc-plain="Die Kennzahl zeigt den monatlichen Cashflow bei laufender Vermietung vor persönlicher Einkommensteuer, ohne kalkulatorischen Mietausfallabschlag." data-nic-abc-know="Die Kreditrate enthält Zins und Tilgung. Tilgung baut Vermögen auf, geht aber vom Konto ab. Die Ampel bezieht sich auf den Cashflow bei Vermietung im Verhältnis zur Nettokaltmiete. Der PDF-Bericht zeigt zusätzlich den vollständigen Mietausfall, bei dem Miete und Kostenersatz entfallen.">
+          <div class="kpi rent-kpi-half rent-cashflow-kpi" id="rentCashflowKpi" data-nic-abc-ids="cashflow" data-nic-abc-formula="Cashflow bei Vermietung = Nettokaltmiete − nicht umlagefähiges Hausgeld − zusätzliche Eigentümerkosten − Zins − Tilgung." data-nic-abc-plain="Die Kennzahl zeigt den monatlichen Cashflow bei laufender Vermietung vor persönlicher Einkommensteuer, ohne kalkulatorischen Mietausfallabschlag." data-nic-abc-know="Die Kreditrate enthält Zins und Tilgung. Tilgung baut Vermögen auf, geht aber vom Konto ab. Bewertung: Sehr gut ab 10 % der Nettokaltmiete, Positiv von 0 bis unter 10 %. Knapp bei einem monatlichen Minus bis 50 € und höchstens 5 % der Miete. Kritisch bei mehr als 150 € Minus und zugleich mehr als 15 % der Miete; sonst Zuschuss. Auch kleine Defizite müssen finanziert werden. Der PDF-Bericht zeigt zusätzlich den vollständigen Mietausfall, bei dem Miete und Kostenersatz entfallen.">
             <div class="name">Cashflow</div>
             <div class="rent-kpi-value-row"><div class="value" id="rentCashflowResult">–</div><span class="rent-kpi-rating" id="rentCashflowRating">–</span></div>
             <div class="note">bei Vermietung</div>
@@ -8589,7 +8592,7 @@ if ("serviceWorker" in navigator) {
     const card=document.getElementById(cardId);
     const rating=document.getElementById(ratingId);
     if(!card || !rating) return;
-    ["rent-grade-green","rent-grade-lime","rent-grade-orange","rent-grade-red"].forEach(c=>card.classList.remove(c));
+    ["rent-grade-green","rent-grade-lime","rent-grade-yellow","rent-grade-orange","rent-grade-red"].forEach(c=>card.classList.remove(c));
     if(grade) card.classList.add("rent-grade-"+grade);
     rating.textContent=label||"–";
   }
@@ -8615,10 +8618,12 @@ if ("serviceWorker" in navigator) {
         applyRentGrade("rentCashflowKpi","rentCashflowRating","green","Sehr gut");
       }else if(ratio>=0){
         applyRentGrade("rentCashflowKpi","rentCashflowRating","lime","Positiv");
-      }else if(ratio>=-0.10){
-        applyRentGrade("rentCashflowKpi","rentCashflowRating","orange","Angespannt");
-      }else{
+      }else if(-m.monthlyCashflow<=50 && ratio>=-0.05){
+        applyRentGrade("rentCashflowKpi","rentCashflowRating","yellow","Knapp");
+      }else if(-m.monthlyCashflow>150 && ratio< -0.15){
         applyRentGrade("rentCashflowKpi","rentCashflowRating","red","Kritisch");
+      }else{
+        applyRentGrade("rentCashflowKpi","rentCashflowRating","orange","Zuschuss");
       }
     }
   }

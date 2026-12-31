@@ -73,6 +73,7 @@ async function load(settings){
  }
  if(values===null)values=await original();
  if(!Array.isArray(values)||values.length>500)throw Error('Ungültiger Immobilien-ABC-Datenbestand (maximal 500 Begriffe).');
+ if(stored&&(settings?.meta?.immobilienABCVersion||1)<window.NICSettings.abcCatalogVersion)values=window.NICSettings.mergeAbcCatalog(values,await original(),settings?.meta?.immobilienABCVersion||1);
  records=values.map(row=>({
   _editorId:'abc-'+(++sequence),id:String(row.id||''),
   term:String(row.term||''),category:String(row.category||''),

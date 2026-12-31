@@ -6,11 +6,11 @@ import subprocess
 import sys
 site=Path(sys.argv[1] if len(sys.argv)>1 else '_site')
 entries=json.loads((site/'immobilien-abc.json').read_text())
-assert len(entries)>=120
+assert len(entries)>=121
 assert len({e['id'] for e in entries})==len(entries)
 assert all(e['term'] and e['explanation'] and e['category'] for e in entries)
 original=json.loads(Path('assets/immobilien-abc.json').read_text())
-assert len(original)==120
+assert len(original)==121
 assert {e['id'] for e in original}.issubset({e['id'] for e in entries})
 contexts=json.loads((site/'immobilien-abc-context.json').read_text())
 audit=json.loads((site/'immobilien-abc-legacy-audit.json').read_text())
@@ -40,4 +40,4 @@ assert 'abcAdminRows' in admin and 'abcAdd' in admin
 settings=(site/'site-settings.js').read_text()
 assert 'immobilienABC' in settings
 assert 'Immobilien ABC' in (site/'immobilien-abc/index.html').read_text()
-print(f'Immobilien ABC contract: {len(entries)} terms, {len(contexts)} complete preserved info sheets, original 120 retained, shared shell and JS syntax OK')
+print(f'Immobilien ABC contract: {len(entries)} terms, {len(contexts)} complete preserved info sheets, 121 defaults retained, shared shell and JS syntax OK')

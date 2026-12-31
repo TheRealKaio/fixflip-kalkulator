@@ -578,6 +578,7 @@ function collect(){
  raw.access.paidFeatures={};for(const input of document.querySelectorAll('#contentSectionControls [id^="content-paid-"]'))if(input.checked)raw.access.paidFeatures[input.id.slice(13)]=true;
  raw.reporting={...(raw.reporting||{}),propertyId:$('statsPropertyId').value,clientId:$('statsClientId').value};raw.legal={...(raw.legal||{}),budgetStatisticsIntegrated:true};for(const key of Object.keys(S.legalLabels)){const value=$('legal-'+key).value;raw.legal[key]=value===legalDefaults[key]?(legalStored[key]||''):value;}
  raw.meta.immobilienABC=window.NICABCAdmin.serialize();
+ raw.meta.immobilienABCVersion=S.abcCatalogVersion;
  return S.normalize(raw);
 }
 function fill(s){renderMailAccess(s.access.mail);
@@ -735,7 +736,7 @@ async function persistAccessChanges(){
    if(JSON.stringify(actual.content)!==JSON.stringify(requested.content))throw Error('Server hat die Content-Texte nicht vollständig übernommen.');
    if(JSON.stringify(actual.mediaLibrary||{})!==JSON.stringify(requested.mediaLibrary||{}))throw Error('Das STRATO-Backend speichert die Medienbibliothek noch nicht. Bitte zuerst die Medien-API und Settings-Whitelist aktualisieren.');
    if(JSON.stringify(actual.navigationVisibility)!==JSON.stringify(requested.navigationVisibility))throw Error('Server hat die Menü-Sichtbarkeit nicht vollständig gespeichert.');
-    if(actual.meta.immobilienABC!==requested.meta.immobilienABC)throw Error('Der Server hat das Immobilien ABC nicht vollständig gespeichert.');
+    if(actual.meta.immobilienABC!==requested.meta.immobilienABC||actual.meta.immobilienABCVersion!==requested.meta.immobilienABCVersion)throw Error('Der Server hat das Immobilien ABC nicht vollständig gespeichert.');
    // Do not reset checkboxes while further changes are waiting.
    if(!accessSaveRequested){
     S.apply(actual);

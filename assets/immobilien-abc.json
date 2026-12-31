@@ -838,5 +838,12 @@
     "explanation": "Geldbetrag aus dem Immobilienverkauf vor oder nach Kosten je nach Definition.",
     "example": "Du verkaufst die Immobilie für 390.000 € vor Kosten.",
     "id": "verkaufserlos"
+  },
+  {
+    "term": "Break-even-Miete",
+    "category": "Vermietung & Betriebskosten",
+    "explanation": "Die Break-even-Miete ist die monatliche Nettokaltmiete, bei der die laufenden Einnahmen die nicht umlagefähigen Eigentümerkosten und die gesamte Kreditrate (Zins und Tilgung) rechnerisch decken. Der Vermietungsrechner berücksichtigt zusätzlich 3 % Mietausfallrisiko einschließlich des erwarteten Ausfalls umlagefähiger Hausgeld-Erstattungen. Der erwartete Cashflow vor persönlicher Einkommensteuer beträgt dann 0 €. Der Wert ist eine rechnerische Kostendeckungsgrenze und weder eine Marktpreisempfehlung noch ein Nachweis einer rechtlich zulässigen Miete.",
+    "example": "Bei 900 € monatlichen Eigentümerkosten einschließlich Kreditrate und 200 € umlagefähigem Hausgeld ergibt sich mit 3 % Risiko (900 € + 6 €) ÷ 0,97 = 934,02 € notwendige Nettokaltmiete pro Monat.",
+    "id": "break-even-miete"
   }
 ]

@@ -15,11 +15,21 @@ const fetchEntries=async()=>{
  if(saved){
   try{
    const items=JSON.parse(saved);
-   if(Array.isArray(items))return Promise.resolve(items.sort((a,b)=>a.term.localeCompare(b.term,'de')));
+   if(Array.isArray(items)){
+    const version=window.NICSettings?.current?.meta?.immobilienABCVersion||1;
+    let rows=items;
+    if(version<window.NICSettings.abcCatalogVersion){
+     try{rows=window.NICSettings.mergeAbcCatalog(items,await fetchDefaults(),version);}catch(error){console.warn('ABC-Ergänzung vorerst nicht verfügbar:',error);}
+    }
+    return rows.sort((a,b)=>a.term.localeCompare(b.term,'de'));
+   }
   }catch(error){console.warn('Ungültige gespeicherte ABC-Daten:',error);}
  }
- return entriesPromise||(entriesPromise=fetch(new URL('immobilien-abc.json',ROOT)).then(r=>{if(!r.ok)throw Error('Immobilien ABC konnte nicht geladen werden');return r.json();}).then(rows=>rows.sort((a,b)=>a.term.localeCompare(b.term,'de'))).catch(e=>{entriesPromise=null;throw e;}));
+ return fetchDefaults();
 };
+function fetchDefaults(){
+ return entriesPromise||(entriesPromise=fetch(new URL('immobilien-abc.json',ROOT)).then(r=>{if(!r.ok)throw Error('Immobilien ABC konnte nicht geladen werden');return r.json();}).then(rows=>rows.sort((a,b)=>a.term.localeCompare(b.term,'de'))).catch(e=>{entriesPromise=null;throw e;}));
+}
 const normalize=value=>String(value||'').toLocaleLowerCase('de').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 let contextPromise=null;
 const fetchContexts=()=>contextPromise||(contextPromise=fetch(new URL('immobilien-abc-context.json',ROOT))
