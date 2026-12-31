@@ -127,22 +127,36 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
    // narrow result cards must always place each badge below its number and
    // above its description, not merely wrap when an amount happens to be long.
    await page.locator('#rentPurchase').fill('285600');
-   assert.equal(await page.locator('#rentFactorRating').innerText(),'Mäßig / Teuer');
+   assert.equal(await page.locator('#rentFactorRating').innerText(),'Mäßig');
    assert.equal(await page.locator('#rentCashflowKpi .name').innerText(),'Cashflow');
    assert.equal(await page.locator('#rentCashflowKpi .note').innerText(),'bei Vermietung');
    const checkBadges=async mobile=>{
     const result=await page.locator('#rentFactorKpi,#rentCashflowKpi').evaluateAll(cards=>cards.map(card=>{
      const rect=selector=>{const r=card.querySelector(selector).getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};};
-     const cell=card.getBoundingClientRect();return {card:{left:cell.left,right:cell.right},value:rect('.value'),badge:rect('.rent-kpi-rating'),note:rect('.note'),direction:getComputedStyle(card.querySelector('.rent-kpi-value-row')).flexDirection};
+     const cell=card.getBoundingClientRect(),pill=card.querySelector('.rent-kpi-rating'),style=getComputedStyle(pill),row=rect('.rent-kpi-value-row'),glyph=document.createRange();glyph.selectNodeContents(pill);const text=glyph.getBoundingClientRect();return {card:{left:cell.left,right:cell.right},row,value:rect('.value'),badge:rect('.rent-kpi-rating'),note:rect('.note'),text:{left:text.left,right:text.right,top:text.top,bottom:text.bottom},radius:style.borderRadius,align:style.textAlign,direction:getComputedStyle(card.querySelector('.rent-kpi-value-row')).flexDirection};
     }));
-    for(const {card,value,badge,note,direction} of result){
+    const [a,b]=result.map(x=>x.badge);assert(Math.abs((a.right-a.left)-(b.right-b.left))<1&&Math.abs((a.bottom-a.top)-(b.bottom-b.top))<1,'Equal width and height: '+JSON.stringify(result));assert.equal(result[0].radius,result[1].radius);
+    for(const {card,row,value,badge,note,text,align,direction} of result){
+     assert.equal(align,'center');assert(Math.abs((text.left+text.right)-(badge.left+badge.right))<2,'Text horizontally centered');assert(Math.abs((text.top+text.bottom)-(badge.top+badge.bottom))<3,'Text vertically centered');assert(text.left>=badge.left&&text.right<=badge.right,'Text fits pill');
      assert(badge.left>=card.left-1&&badge.right<=card.right+1,'Rating inside tile '+JSON.stringify(result));
      assert(note.top>=Math.max(value.bottom,badge.bottom)-1,'Explanation follows value and rating');
-     if(mobile){assert.equal(direction,'column');assert(badge.top>=value.bottom+3&&Math.abs(badge.left-value.left)<=1,'Own left-aligned rating line '+JSON.stringify(result));}
+     if(mobile){assert.equal(direction,'column');assert(badge.top>=value.bottom+3&&Math.abs((badge.left+badge.right)-(row.left+row.right))<2,'Own centered rating line '+JSON.stringify(result));}
      else assert.equal(direction,'row','Desktop and tablet remain inline/wrapping');
     }
    };
    await checkBadges(width<=700);
+   // All factor labels retain exactly the same geometry and traffic thresholds.
+   for(const [purchase,label] of [['102000','Sehr gut'],['224400','Solide'],['285600','Mäßig'],['326400','Teuer']]){
+    await page.locator('#rentPurchase').fill(purchase);assert.equal(await page.locator('#rentFactorRating').innerText(),label);await checkBadges(width<=700);
+   }
+   await page.locator('#rentPurchase').fill('285600');
+   // Cashflow labels evaluate real amounts; especially check longest "Angespannt".
+   const oldCosts=await page.evaluate(()=>({ltv:document.getElementById('rentLtv').value,extra:document.getElementById('rentAdditionalCosts').value}));
+   async function cashInputs(ltv,extra){await page.evaluate(({ltv,extra})=>{
+    for(const [id,value] of [['rentLtv',ltv],['rentAdditionalCosts',extra]]){const el=document.getElementById(id);el.value=String(value);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));}
+   },{ltv,extra});}
+   for(const [extra,label] of [[0,'Sehr gut'],[800,'Positiv'],[900,'Angespannt'],[1000,'Kritisch']]){await cashInputs(0,extra);assert.equal(await page.locator('#rentCashflowRating').innerText(),label);await checkBadges(width<=700);}
+   await cashInputs(oldCosts.ltv,oldCosts.extra);
    if(width===390){await page.setViewportSize({width:844,height:390});await checkBadges(true);await page.setViewportSize({width,height:900});}
    if(width===1440){
     await page.evaluate(()=>{

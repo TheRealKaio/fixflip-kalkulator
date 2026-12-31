@@ -385,3 +385,6 @@ Vermietungsmaske folgt der Eigennutzungsmaske einschließlich Energieeffizienzkl
 
 ### V8.467 (31.12.2026) – Laufende Vermietung verschlankt
 Die manuellen Positionen Verwaltung, Instandhaltung und sonstige Kosten werden in einem optionalen Zusatzkostenbetrag gebündelt. Hausgeldanteil bleibt editierbar mit 40-%-Vorschlag inklusive Verwaltung/Rücklage. Alte manuelle Werte werden browserlokal einmalig übernommen, die bisherige automatische Instandhaltungsorientierung nicht als tatsächliche Zahlung angesetzt. Mietausfall fest 3 % ausschließlich in risikoangepassten Renditen/Break-even; PDF erläutert die Annahme, zeigt vollständigen Ausfall und Liquiditätsreserve für 1/3/6 Monate sowie separat unverbindliche Instandhaltungsvorsorge. Keine neue Kostenposition oder Änderung anderer Rechner.
+
+### V8.468 (31.12.2026) – einheitliche Bewertungsplaketten
+Kaufpreisfaktor und Cashflow verwenden kurze Bewertungstexte und identische, zentrierte Plakettengeometrie. Mobil eigene Zeile mittig unter der Zahl; Desktop/Tablet weiterhin inline. Keine Änderung der Bewertungsgrenzen, Ampelfarben, Rechenwerte oder Berichte.

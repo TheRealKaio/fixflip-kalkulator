@@ -2320,7 +2320,7 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
             <div class="rent-compare-summary mini" id="rentComparisonSummary" aria-live="polite" hidden></div>
           </div>
 
-          <div class="kpi rent-kpi-half" id="rentFactorKpi" data-nic-abc-ids="kaufpreisfaktor" data-nic-abc-formula="Kaufpreis ÷ Jahresnettokaltmiete." data-nic-abc-plain="Der Faktor gibt an, wie viele Jahresmieten rechnerisch dem Kaufpreis entsprechen." data-nic-abc-know="Unter 20: sehr gut; 20 bis 25: gut bis solide; über 25 bis 30: mäßig; über 30: teuer. Lage, Zustand und Kosten müssen zusätzlich geprüft werden.">
+          <div class="kpi rent-kpi-half" id="rentFactorKpi" data-nic-abc-ids="kaufpreisfaktor" data-nic-abc-formula="Kaufpreis ÷ Jahresnettokaltmiete." data-nic-abc-plain="Der Faktor gibt an, wie viele Jahresmieten rechnerisch dem Kaufpreis entsprechen." data-nic-abc-know="Unter 20: sehr gut; 20 bis 25: solide; über 25 bis 30: mäßig; über 30: teuer. Lage, Zustand und Kosten müssen zusätzlich geprüft werden.">
             <div class="name">Kaufpreisfaktor</div>
             <div class="rent-kpi-value-row"><div class="value" id="rentFactorResult">–</div><span class="rent-kpi-rating" id="rentFactorRating">–</span></div>
             <div class="note">Kaufpreis ÷ Jahresnettokaltmiete</div>
@@ -8642,11 +8642,11 @@ if ("serviceWorker" in navigator) {
     }else if(m.factor<20){
       applyRentGrade("rentFactorKpi","rentFactorRating","green","Sehr gut");
     }else if(m.factor<=25){
-      applyRentGrade("rentFactorKpi","rentFactorRating","lime","Gut bis solide");
+      applyRentGrade("rentFactorKpi","rentFactorRating","lime","Solide");
     }else if(m.factor<=30){
-      applyRentGrade("rentFactorKpi","rentFactorRating","orange","Mäßig / Teuer");
+      applyRentGrade("rentFactorKpi","rentFactorRating","orange","Mäßig");
     }else{
-      applyRentGrade("rentFactorKpi","rentFactorRating","red","Sehr teuer");
+      applyRentGrade("rentFactorKpi","rentFactorRating","red","Teuer");
     }
 
     if(!(m.coldRent>0) || !Number.isFinite(m.monthlyCashflow)){
@@ -9282,7 +9282,7 @@ if ("serviceWorker" in navigator) {
       title:"Kaufpreisfaktor",
       body:"Der Kaufpreisfaktor entspricht Kaufpreis geteilt durch Jahresnettokaltmiete und zeigt, wie viele Jahresmieten rechnerisch dem Kaufpreis entsprechen.",
       plain:"Je niedriger der Faktor, desto höher ist bei gleicher Kostenstruktur grundsätzlich die laufende Mietrendite.",
-      know:"Unter 20 gilt als sehr gut, 20 bis 25 als gut bis solide, über 25 bis 30 als mäßig beziehungsweise teuer und über 30 als sehr teuer. Lage, Zustand, Finanzierung und Entwicklungspotenzial müssen trotzdem separat geprüft werden."
+      know:"Unter 20 gilt als sehr gut, 20 bis 25 als solide, über 25 bis 30 als mäßig und über 30 als teuer. Lage, Zustand, Finanzierung und Entwicklungspotenzial müssen trotzdem separat geprüft werden."
     }
   };
 
