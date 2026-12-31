@@ -39,6 +39,17 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
     if(mobile)assert(order.sqm.y>=order.rent.bottom&&Math.abs(order.sqm.x-order.rent.x)<2,'Mobile: rent first, sqm below');
     else assert(Math.abs(order.rent.y-order.sqm.y)<2&&order.sqm.x>=order.rent.right,'Tablet/desktop: rent left, sqm right');
     assert(order.house.y>=Math.max(order.rent.bottom,order.sqm.bottom),'Housegeld follows both rent fields');
+    const costControls=await page.evaluate(()=>{
+     const r=id=>{const el=document.getElementById(id),b=el.getBoundingClientRect();return {x:b.x,y:b.y,right:b.right,bottom:b.bottom,width:b.width};};
+     return {house:r('rentHousegeld'),non:r('rentNonAlloc'),plus:r('rentCostToggle'),extraHidden:document.getElementById('rentCostDetails').hidden};
+    });
+    assert(costControls.extraHidden,'Optional additional costs initially hidden');
+    assert(costControls.non.right<=costControls.plus.x+1&&costControls.plus.right<=width+2,'Cost input and plus do not overlap');
+    if(mobile)assert(costControls.non.y>=costControls.house.bottom,'Phone cost fields stacked');
+    else assert(Math.abs(costControls.non.y-costControls.house.y)<2&&costControls.non.x>=costControls.house.right,'Tablet/desktop cost fields side by side');
+    await page.locator('#rentCostToggle').click();
+    assert(await page.locator('#rentAdditionalCosts').isVisible(),'Additional costs visible when expanded');
+
    }
    await page.evaluate(()=>{for(const d of document.querySelectorAll('main details'))if(d.getClientRects().length)d.open=true;
      for(const id of ['budgetIncomeToggle','budgetExpensesToggle','budgetAssumptionsToggle','openReno','rentOpenReno','rentRunningToggle','rentFinanceToggle']){

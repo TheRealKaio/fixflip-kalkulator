@@ -5,7 +5,7 @@ const selector=['#dealCalculatorContent .input-wrap','#budgetSection .input-wrap
 const units=new Set(['€','€/Mtl.','%','m²','m2','€/m²','€/m2','kWh/(m²·a)','kWh/m²','kWh/m²a']);
 // Actual recurring money values can contain cents. Purchase, sale, equity,
  // financing and one-off transaction/renovation amounts use whole euros.
-const recurringEuro=new Set(['holding','budgetNetIncome','budgetIncomeEmployment','budgetIncomePension','budgetIncomeSupport','budgetIncomeSide','budgetIncomeRent','budgetIncomeOther','budgetChildBenefit','budgetFood','budgetMobility','budgetInsurance','budgetTelecom','budgetLeisure','budgetChildCosts','budgetExistingLoans','budgetOther','budgetSafetyReserve','rentHousegeld','rentNonAlloc','rentManagement','rentMaintenance','rentOtherCosts']);
+const recurringEuro=new Set(['holding','budgetNetIncome','budgetIncomeEmployment','budgetIncomePension','budgetIncomeSupport','budgetIncomeSide','budgetIncomeRent','budgetIncomeOther','budgetChildBenefit','budgetFood','budgetMobility','budgetInsurance','budgetTelecom','budgetLeisure','budgetChildCosts','budgetExistingLoans','budgetOther','budgetSafetyReserve','rentHousegeld','rentNonAlloc','rentAdditionalCosts']);
 const formatters=[0,2].map(d=>({withGroups:new Intl.NumberFormat('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d}),noGroups:new Intl.NumberFormat('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d,useGrouping:false})}));
 const unitGap=5;
 function measureUnit(wrap,control,unit){

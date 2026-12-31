@@ -70,3 +70,8 @@ html body #rentSection .rent-kpis.rent-ordered>.rent-kpi-third{grid-column:span 
 @media (max-width:700px), (max-width:1024px) and (max-height:600px){
  html body main #rentRunningBody>.rent-income-grid{grid-template-columns:minmax(0,1fr)!important}
 }
+
+#rentSection #rentCostDetails[hidden]{display:none!important}
+#rentSection #rentCostDetails{margin-top:4px}
+#rentSection #rentCostWarning{color:#92572b!important}
+@media (max-width:700px), (max-width:1024px) and (max-height:600px){html body main #rentRunningBody>.rent-cost-grid{grid-template-columns:minmax(0,1fr)!important}}

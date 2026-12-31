@@ -2221,41 +2221,29 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
           </div>
         </div>
 
-        <div class="quick-grid">
+        <div class="quick-grid rent-cost-grid">
           <div class="field">
-            <label class="label-with-info"><span>Hausgeld gesamt pro Monat</span><button type="button" class="info-dot rent-info-dot" aria-label="Info zu Hausgeld gesamt pro Monat" data-info="Monatliche Zahlung an die Wohnungseigentümergemeinschaft. Nicht jeder Bestandteil kann auf den Mieter umgelegt werden.">i</button></label>
-            <div class="input-wrap"><input id="rentHousegeld" inputmode="decimal"><span class="unit">€</span></div>
+            <label class="label-with-info"><span>Hausgeld gesamt</span><button type="button" class="info-dot rent-info-dot" aria-label="Info zu Hausgeld gesamt" data-info="Monatliche Zahlung an die Wohnungseigentümergemeinschaft. Nicht jeder Bestandteil kann auf den Mieter umgelegt werden.">i</button></label>
+            <div class="input-wrap"><input id="rentHousegeld" inputmode="decimal" aria-label="Hausgeld gesamt pro Monat"><span class="unit">€/Mtl.</span></div>
             <div class="mini">z. B. Wasser, Heizung, Müllentsorgung · bei vollständigem Ausfall selbst zu tragen</div>
           </div>
           <div class="field">
-            <label class="label-with-info"><span>Davon nicht umlagefähig</span><button type="button" class="info-dot rent-info-dot" aria-label="Info zu Davon nicht umlagefähig" data-info="Teil des Hausgeldes, der beim Eigentümer verbleibt und deshalb den monatlichen Cashflow belastet.">i</button></label>
-            <div class="input-wrap"><input id="rentNonAlloc" inputmode="decimal"><span class="unit">€</span></div>
-            <div class="mini">z. B. Verwalterkosten, Instandhaltung/Instandsetzung, Erhaltungsrücklage</div>
+            <label class="label-with-info"><span>Nicht umlagefähige Kosten</span><button type="button" class="info-dot rent-info-dot" aria-label="Info zu Nicht umlagefähige Kosten" data-info="Nicht umlagefähiger Hausgeldanteil inklusive Verwaltung und Rücklagen. Weitere tatsächliche Kosten außerhalb des Hausgelds über das Plus erfassen.">i</button></label>
+            <div class="rent-reno-input-row rent-cost-input-row">
+              <div class="input-wrap"><input id="rentNonAlloc" inputmode="decimal" aria-label="Nicht umlagefähiger Hausgeldanteil pro Monat" aria-describedby="rentNonAllocStatus rentCostTotal"><span class="unit">€/Mtl.</span></div>
+              <button type="button" class="plus-btn" id="rentCostToggle" aria-expanded="false" aria-controls="rentCostDetails" aria-label="Zusätzliche Eigentümerkosten öffnen">+</button>
+            </div>
+            <div class="mini">Hausgeldanteil inkl. Verwaltung und Erhaltungsrücklage</div>
             <div class="mini rent-price-note" id="rentNonAllocStatus" hidden></div>
+            <div class="mini rent-price-note" id="rentCostTotal" role="status" hidden></div>
+            <div class="mini rent-price-note" id="rentCostWarning" role="status" hidden></div>
           </div>
         </div>
-
-        <div class="quick-grid">
+        <div id="rentCostDetails" hidden>
           <div class="field">
-            <label class="label-with-info"><span>Mietausfall / Leerstand</span><button type="button" class="info-dot rent-info-dot" aria-label="Info zu Mietausfall / Leerstand" data-info="Kalkulatorischer Abschlag für Renditen und Break-even, nicht für den Cashflow bei Vermietung. Er berücksichtigt den Ausfall von Kaltmiete und Kostenersatz.">i</button></label>
-            <div class="input-wrap"><input id="rentVacancy" inputmode="decimal" value="2.00"><span class="unit">%</span></div>
-          </div>
-          <div class="field">
-            <label class="label-with-info"><span>Verwaltung pro Monat</span><button type="button" class="info-dot rent-info-dot" aria-label="Info zu Verwaltung pro Monat" data-info="Kosten für externe oder interne Verwaltung der vermieteten Wohnung.">i</button></label>
-            <div class="input-wrap"><input id="rentManagement" inputmode="decimal"><span class="unit">€</span></div>
-          </div>
-        </div>
-
-        <div class="quick-grid">
-          <div class="field">
-            <label class="label-with-info"><span>Zusätzliche Instandhaltung</span><button type="button" class="info-dot rent-info-dot" aria-label="Info zu Zusätzliche Instandhaltung" data-info="Kalkulatorischer Vorschlag: 1,50 € pro m² Wohnfläche und Monat. Der Wert dient als Richtwert und kann individuell angepasst werden.">i</button></label>
-            <div class="input-wrap"><input id="rentMaintenance" inputmode="decimal"><span class="unit">€</span></div>
-            <div class="mini" id="rentMaintenanceStatus">pro Monat · kalkulatorischer Vorschlag</div>
-          </div>
-          <div class="field">
-            <label class="label-with-info"><span>Sonstige Vermieterkosten</span><button type="button" class="info-dot rent-info-dot" aria-label="Info zu Sonstige Vermieterkosten" data-info="Weitere laufende Kosten, die nicht auf den Mieter umgelegt werden können und in keiner anderen Position enthalten sind.">i</button></label>
-            <div class="input-wrap"><input id="rentOtherCosts" inputmode="decimal"><span class="unit">€</span></div>
-            <div class="mini">pro Monat</div>
+            <label for="rentAdditionalCosts">Weitere Eigentümerkosten</label>
+            <div class="input-wrap"><input id="rentAdditionalCosts" inputmode="decimal" aria-describedby="rentAdditionalCostsHint"><span class="unit">€/Mtl.</span></div>
+            <div class="mini" id="rentAdditionalCostsHint">Nur tatsächliche zusätzliche Ausgaben außerhalb des Hausgelds, z. B. separate Mietverwaltung oder Reparaturen. Bereits erfasste Rücklagen nicht doppelt ansetzen.</div>
           </div>
         </div>
       </div></section>
@@ -8420,10 +8408,7 @@ if ("serviceWorker" in navigator) {
     rentRenovation:"0",
     rentHousegeld:"0",
     rentNonAlloc:"0",
-    rentVacancy:"2.00",
-    rentManagement:"0",
-    rentMaintenance:"0",
-    rentOtherCosts:"0",
+    rentAdditionalCosts:"0",
     rentEquity:"0",
     rentLtv:"100.00",
     rentMonths:"120",
@@ -8436,10 +8421,8 @@ if ("serviceWorker" in navigator) {
 
   const fieldIds=Object.keys(defaults);
 
-  function numberValue(id){
-    const el=document.getElementById(id);
-    if(!el) return 0;
-    let raw=String(el.value??"").trim().replace(/\s/g,"");
+  function parseRentNumber(value){
+    let raw=String(value??"").trim().replace(/\s/g,"");
     if(raw.includes(",") && raw.includes(".")){
       raw=raw.lastIndexOf(",")>raw.lastIndexOf(".")
         ? raw.replace(/\./g,"").replace(",",".")
@@ -8450,6 +8433,25 @@ if ("serviceWorker" in navigator) {
     raw=raw.replace(/[^0-9.-]/g,"");
     const n=Number(raw);
     return Number.isFinite(n) ? n : 0;
+  }
+
+  function numberValue(id){
+    return parseRentNumber(document.getElementById(id)?.value);
+  }
+
+  // One-time migration: retain manually recorded outside-Hausgeld costs,
+  // but do not convert the old automatic 1.50 EUR/m² planning reserve into cash outflow.
+  function migrateRentCosts(){
+    const next=PREFIX+"rentAdditionalCosts";
+    const oldKeys=["rentManagement","rentMaintenance","rentOtherCosts","rentVacancy","maintenance_manual"].map(k=>PREFIX+k);
+    if(localStorage.getItem(next)===null && oldKeys.some(k=>localStorage.getItem(k)!==null)){
+      const positive=k=>Math.max(0,parseRentNumber(localStorage.getItem(PREFIX+k)));
+      const manualReserve=localStorage.getItem(PREFIX+"maintenance_manual")==="1"?positive("rentMaintenance"):0;
+      const total=positive("rentManagement")+manualReserve+positive("rentOtherCosts");
+      localStorage.setItem(next,String(Math.round(total*100)/100));
+    }
+    // Remove retired keys only after the combined value is present.
+    if(localStorage.getItem(next)!==null)oldKeys.forEach(k=>localStorage.removeItem(k));
   }
 
   function pctValue(id){
@@ -8525,12 +8527,15 @@ if ("serviceWorker" in navigator) {
     const area=Math.max(0,numberValue("rentArea"));
     const coldRent=Math.max(0,numberValue("rentColdRent"));
     const renovation=Math.max(0,numberValue("rentRenovation"));
-    const vacancy=Math.min(1,Math.max(0,pctValue("rentVacancy")));
+    const vacancy=0.03; // fixed planning assumption, never a cashflow deduction
     const housegeld=Math.max(0,numberValue("rentHousegeld"));
-    const nonAlloc=Math.max(0,numberValue("rentNonAlloc"));
-    const management=Math.max(0,numberValue("rentManagement"));
-    const maintenance=Math.max(0,numberValue("rentMaintenance"));
-    const otherCosts=Math.max(0,numberValue("rentOtherCosts"));
+    const enteredNonAlloc=Math.max(0,numberValue("rentNonAlloc"));
+    // An entered share above total Hausgeld cannot be an internal share.
+    // Preserve its amount as additional costs rather than silently discarding it.
+    const nonAlloc=Math.min(housegeld,enteredNonAlloc);
+    const enteredAdditionalCosts=Math.max(0,numberValue("rentAdditionalCosts"));
+    const excessNonAlloc=Math.max(0,enteredNonAlloc-housegeld);
+    const additionalCosts=enteredAdditionalCosts+excessNonAlloc;
     const equity=Math.max(0,numberValue("rentEquity"));
     const interest=Math.max(0,pctValue("rentInterest"));
     const repayment=Math.max(0,pctValue("rentRepayment"));
@@ -8562,7 +8567,7 @@ if ("serviceWorker" in navigator) {
     // actual variable consumption can be lower. Never count the same
     // non-allocable share twice or treat an unrecorded amount as reimbursable.
     const recoverableHousegeld=Math.max(0,housegeld-nonAlloc);
-    const ownerMonthlyCostsWithoutVacancy=nonAlloc+management+maintenance+otherCosts;
+    const ownerMonthlyCostsWithoutVacancy=nonAlloc+additionalCosts;
     const lostCostReimbursement=recoverableHousegeld*vacancy;
     const ownerMonthlyCosts=ownerMonthlyCostsWithoutVacancy+lostCostReimbursement;
     const effectiveMonthlyRent=coldRent*(1-vacancy);
@@ -8581,7 +8586,7 @@ if ("serviceWorker" in navigator) {
     const breakEvenRent=(1-vacancy)>0 ? (ownerMonthlyCosts+debtService)/(1-vacancy) : null;
 
     return {
-      purchase,area,coldRent,renovation,vacancy,housegeld,nonAlloc,management,maintenance,otherCosts,
+      purchase,area,coldRent,renovation,vacancy,housegeld,nonAlloc,additionalCosts,enteredAdditionalCosts,excessNonAlloc,
       equity,equityUsed,interest,repayment,state,transferTax,notaryAmount,brokerAmount,acquisitionCosts,
       financingMonths,remainingDebt,financingShare,financeAcquisition,financingBase,fundingGap,totalInvestment,loan,monthlyInterest,monthlyPrincipal,debtService,effectiveMonthlyRent,
       ownerMonthlyCosts,ownerMonthlyCostsWithoutVacancy,recoverableHousegeld,lostCostReimbursement,monthlyCashflow,riskAdjustedCashflow,cashflowVacant,annualGrossRent,noi,grossYield,netYield,cashOnCash,factor,
@@ -8668,6 +8673,10 @@ if ("serviceWorker" in navigator) {
 
     setText("rentPurchaseSqm",m.area>0 ? fieldNumber(m.purchase/m.area) : "–");
     setText("rentColdRentSqm",m.area>0 ? fieldNumber(m.coldRent/m.area) : "–");
+    const total=document.getElementById("rentCostTotal"),warning=document.getElementById("rentCostWarning");
+    if(total){total.hidden=m.additionalCosts<=0;total.textContent=m.additionalCosts>0?"Nicht umlagefähige Kosten gesamt: "+fieldNumber(m.ownerMonthlyCostsWithoutVacancy)+" €/Mtl.":"";}
+    if(warning){warning.hidden=m.excessNonAlloc<=0;warning.textContent=m.excessNonAlloc>0?"Der Betrag über dem Hausgeld ("+fieldNumber(m.excessNonAlloc)+" €) zählt als zusätzliche Eigentümerkosten. Prüfe die Aufteilung.":"";}
+
 
     setText("rentTransferTaxResult",euro(m.transferTax));
     setText("rentAcquisitionCostsResult",euro(m.acquisitionCosts));
@@ -8730,6 +8739,7 @@ if ("serviceWorker" in navigator) {
   }
 
   initState();
+  migrateRentCosts();
   loadRent();
 
   fieldIds.forEach(function(id){
@@ -8743,6 +8753,13 @@ if ("serviceWorker" in navigator) {
       });
     });
   });
+
+  const costToggle=document.getElementById("rentCostToggle"),costDetails=document.getElementById("rentCostDetails");
+  if(costToggle&&costDetails){
+    const showCosts=open=>{costDetails.hidden=!open;costToggle.setAttribute("aria-expanded",String(open));costToggle.textContent=open?"−":"+";costToggle.setAttribute("aria-label","Zusätzliche Eigentümerkosten "+(open?"schließen":"öffnen"));};
+    costToggle.addEventListener("click",()=>showCosts(costDetails.hidden));
+    window.addEventListener("nic-rent-reset",()=>showCosts(false));
+  }
 
   rentTab.addEventListener("click",function(){
     setRentMode(true);
@@ -8855,7 +8872,7 @@ if ("serviceWorker" in navigator) {
   function rn(id){return num($r(id)?.value)}
   function rentalModel(){
     const m=window.rentalCalculation();
-    return {...m,acquisition:m.acquisitionCosts,debt:m.debtService,effective:m.effectiveMonthlyRent,owner:m.ownerMonthlyCosts,cashflow:m.monthlyCashflow,other:m.otherCosts,principal:m.annualPrincipal,breakEven:m.breakEvenRent};
+    return {...m,acquisition:m.acquisitionCosts,debt:m.debtService,effective:m.effectiveMonthlyRent,owner:m.ownerMonthlyCosts,cashflow:m.monthlyCashflow,principal:m.annualPrincipal,breakEven:m.breakEvenRent};
   }
 
   function pct(v){return v==null||!Number.isFinite(v)?'–':new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v*100)+' %'}
@@ -9085,10 +9102,8 @@ if ("serviceWorker" in navigator) {
     }
     line('Hausgeld gesamt pro Monat',money(housegeld));
     line('Davon nicht umlagefähig',money(m.nonAlloc));
-    line('Verwaltung pro Monat',money(m.management));
-    line('Zusätzliche Instandhaltung',money(m.maintenance));
-    line('Sonstige Vermieterkosten',money(m.other));
-    line('Mietausfall / Leerstand',new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(m.vacancy*100)+' %');
+    line('Zusätzliche Eigentümerkosten außerhalb Hausgeld',exactMoney(m.additionalCosts));
+    line('Nicht umlagefähige Kosten gesamt',exactMoney(m.ownerMonthlyCostsWithoutVacancy),true);
 
     section('Finanzierung & Nebenkosten',62);
     line('Eigenkapital',money(m.equityUsed));
@@ -9139,26 +9154,29 @@ if ("serviceWorker" in navigator) {
       doc.text('Position',L,y);doc.text('Pro Monat',145,y,{align:'right'});doc.text('Pro Jahr',R,y,{align:'right'});y+=6;
       cashRow('Angesetzte Nettokaltmiete',m.coldRent,m.annualGrossRent);
       cashRow('− Nicht umlagefähiges Hausgeld',-m.nonAlloc,-m.nonAlloc*12);
-      cashRow('− Verwaltung',-m.management,-m.management*12);
-      cashRow('− Zusätzliche Instandhaltung',-m.maintenance,-m.maintenance*12);
-      cashRow('− Sonstige Vermieterkosten',-m.other,-m.other*12);
+      cashRow('− Zusätzliche Eigentümerkosten außerhalb Hausgeld',-m.additionalCosts,-m.additionalCosts*12);
       cashRow('Zwischensumme Eigentümeraufwand',-m.ownerMonthlyCostsWithoutVacancy,-m.ownerMonthlyCostsWithoutVacancy*12,true);
       cashRow('= Nettoertrag vor Finanzierung',monthlyNet,monthlyNet*12,true);
       cashRow('− Zinsbelastung (anfänglich)',-monthlyInterest,-monthlyInterest*12);
       cashRow('− Tilgung (anfänglich)',-monthlyRepayment,-monthlyRepayment*12);
       cashRow('= Cashflow bei Vermietung',m.cashflow,m.cashflow*12,true);
-      drawInfoBox('Lesebeispiel zur Rechnung','Bei regulärer Vermietung bleibt nach Erstattung der umlagefähigen Kosten der nicht umlagefähige Anteil. Der kalkulatorische Mietausfall wird nicht vom klassischen Cashflow abgezogen. Nur die risikoangepassten Renditen und die Break-even-Miete berücksichtigen den eingetragenen Ausfallsatz. Zusätzliche erstattungsfähige Betriebskosten außerhalb des Hausgelds sind nicht gesondert kalkuliert. Die Jahreswerte sind zwölf Monatswerte; Zins und Tilgung sind die anfänglichen Beträge. Die Tilgung bindet Liquidität, baut aber rechnerisch Vermögen auf. Rundungsdifferenzen sind möglich.',{bodySize:7.8,padding:4,tight:true});
+      drawInfoBox('Lesebeispiel zur Rechnung','Bei regulärer Vermietung bleibt nach Erstattung der umlagefähigen Kosten der nicht umlagefähige Anteil. Der kalkulatorische Mietausfall wird nicht vom klassischen Cashflow abgezogen. Nur die risikoangepassten Renditen und die Break-even-Miete berücksichtigen den festen Ausfallsatz von 3 %. Zusätzliche erstattungsfähige Betriebskosten außerhalb des Hausgelds sind nicht gesondert kalkuliert. Die Jahreswerte sind zwölf Monatswerte; Zins und Tilgung sind die anfänglichen Beträge. Die Tilgung bindet Liquidität, baut aber rechnerisch Vermögen auf. Rundungsdifferenzen sind möglich.',{bodySize:7.8,padding:4,tight:true});
 
       section('Vollständiger Mietausfall',30);
       cashRow('Keine Miet- oder Nebenkosteneinnahmen',0,0);
-      cashRow('− Gesamtes erfasstes Hausgeld',-(m.nonAlloc+m.recoverableHousegeld),-(m.nonAlloc+m.recoverableHousegeld)*12);
-      cashRow('− Zusätzliche Eigentümerkosten',-(m.management+m.maintenance+m.other),-(m.management+m.maintenance+m.other)*12);
+      cashRow('− Gesamtes erfasstes Hausgeld',-m.housegeld,-m.housegeld*12);
+      cashRow('− Zusätzliche Eigentümerkosten',-m.additionalCosts,-m.additionalCosts*12);
       cashRow('− Zins und Tilgung',-m.debt,-m.debt*12);
       cashRow('= Cashflow bei vollständigem Mietausfall',m.cashflowVacant,m.cashflowVacant*12,true);
       drawInfoBox('Liquiditätsbedarf ohne Einnahmen','Du musst in diesem Fall monatlich '+exactMoney(-m.cashflowVacant)+' aus anderen Mitteln tragen. Das vollständige Hausgeld wird konservativ weiter angesetzt, auch wenn verbrauchsabhängige Kosten im tatsächlichen Leerstand sinken können. Weitere umlagefähige Betriebskosten außerhalb des erfassten Hausgeldes sind nicht separat kalkuliert.',{bodySize:7.8,padding:4,tight:true});
 
+      line('Liquiditätsbedarf für 1 Monat Leerstand',exactMoney(-m.cashflowVacant));
+      line('Liquiditätsbedarf für 3 Monate Leerstand',exactMoney(-3*m.cashflowVacant));
+      line('Liquiditätsbedarf für 6 Monate Leerstand',exactMoney(-6*m.cashflowVacant));
+      if(m.area>0)drawInfoBox('Zusätzliche Instandhaltungsvorsorge','Als reine Orientierung: 1,50 EUR je m² Wohnfläche und Monat ergeben '+exactMoney(m.area*1.5)+' monatlich. Diese mögliche zusätzliche Vorsorge ist kein automatisch angesetzter Abfluss und wird nicht erneut von den bereits erfassten Kosten abgezogen. Prüfe den Wirtschaftsplan, die Erhaltungsrücklage und den Zustand des Sondereigentums.',{bodySize:7.8,padding:4,tight:true});
+
       section('Risikoangepasste Entscheidungsgrenzen',38);
-      line('Mietausfallrisiko für Renditen und Break-even',pct(m.vacancy));
+      line('Feste Mietausfallannahme für Renditen und Break-even',pct(m.vacancy));
       line('Notwendige Nettokaltmiete inkl. Risiko',m.breakEven==null?'Nicht erreichbar':exactMoney(m.breakEven)+' / Monat',true);
       if(m.breakEven!=null)line('Angesetzte Miete abzüglich dieser Grenze',exactMoney(m.coldRent-m.breakEven)+' / Monat');
       line('Nettoertrag / Kreditrate bei Vermietung',m.debt>0?new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(monthlyNet/m.debt)+' ×':'–');
@@ -9169,7 +9187,7 @@ if ("serviceWorker" in navigator) {
       else if(fundingSurplus>=.005) line('Darlehen und erfasste Eigenmittel über Investition',exactMoney(fundingSurplus),true);
       drawInfoBox('Was bedeutet das für dich?',
         (m.cashflow>=0?'Bei laufender Vermietung deckt die angesetzte Miete rechnerisch laufende Ausgaben und die Kreditrate. ':'Bei laufender Vermietung ist ein monatlicher eigener Zuschuss erforderlich. ')+
-        'Der vollständige Ausfall zeigt die notwendige Liquiditätsreserve bei fehlenden Einnahmen. Das eingetragene Mietausfallrisiko ist ausschließlich eine Annahme für Renditen und Break-even, kein tatsächlicher Geldabfluss im laufenden Cashflow. Persönliche Einkommensteuer, AfA, Preissteigerungen und Rücklagen außerhalb der erfassten Kosten bleiben unberücksichtigt.',
+        'Der vollständige Ausfall zeigt die notwendige Liquiditätsreserve bei fehlenden Einnahmen. Das feste Mietausfallrisiko von 3 % ist ausschließlich eine Annahme für Renditen und Break-even, kein tatsächlicher Geldabfluss im laufenden Cashflow. Persönliche Einkommensteuer, AfA, Preissteigerungen und Rücklagen außerhalb der erfassten Kosten bleiben unberücksichtigt.',
         {bodySize:7.8,padding:4,tight:true});
     }
 
@@ -9207,100 +9225,6 @@ if ("serviceWorker" in navigator) {
 </script>
 
 
-<script id="rental-ui-script-v8305">
-(function(){
-  const area=document.getElementById("rentArea");
-  const target=document.getElementById("rentMaintenanceSuggestion");
-  if(!area || !target) return;
-  const num=v=>{
-    let x=String(v??"").trim().replace(/\s/g,"");
-    if(x.includes(",")&&x.includes(".")){
-      x=x.lastIndexOf(",")>x.lastIndexOf(".")?x.replace(/\./g,"").replace(",","."):x.replace(/,/g,"");
-    }else{
-      x=x.replace(",",".");
-    }
-    x=x.replace(/[^0-9.-]/g,"");
-    const n=Number(x);
-    return Number.isFinite(n)?n:0;
-  };
-  const eur=n=>new Intl.NumberFormat("de-DE",{style:"currency",currency:"EUR",maximumFractionDigits:0}).format(n);
-  const render=()=>{
-    const sqm=Math.max(0,num(area.value));
-    target.textContent=sqm>0
-      ? "Vorschlag: "+eur(sqm)+" / Monat (1,00 €/m²)"
-      : "Vorschlag: ca. 1,00 €/m² Wohnfläche/Monat";
-  };
-  area.addEventListener("input",render);
-  render();
-})();
-</script>
-
-
-<script id="rental-ui-script-v8306">
-(function(){
-  const area=document.getElementById("rentArea");
-  const maintenance=document.getElementById("rentMaintenance");
-  const status=document.getElementById("rentMaintenanceStatus");
-  if(!area || !maintenance || !status) return;
-
-  const MANUAL_KEY="ff_rent_maintenance_manual";
-  const VALUE_KEY="ff_rent_rentMaintenance";
-  let syncing=false;
-
-  const num=v=>{
-    let x=String(v??"").trim().replace(/\s/g,"");
-    if(x.includes(",")&&x.includes(".")){
-      x=x.lastIndexOf(",")>x.lastIndexOf(".")
-        ?x.replace(/\./g,"").replace(",",".")
-        :x.replace(/,/g,"");
-    }else{
-      x=x.replace(",",".");
-    }
-    x=x.replace(/[^0-9.-]/g,"");
-    const n=Number(x);
-    return Number.isFinite(n)?n:0;
-  };
-
-  const isManual=()=>localStorage.getItem(MANUAL_KEY)==="1";
-
-  const setStatus=()=>{
-    status.textContent=isManual()
-      ?"pro Monat · geänderter Vorschlag"
-      :"pro Monat · kalkulatorischer Vorschlag";
-  };
-
-  const applyCalculated=()=>{
-    if(isManual()) {
-      setStatus();
-      return;
-    }
-    const sqm=Math.max(0,num(area.value));
-    const calculated=Math.round(sqm*1.5*100)/100;
-    syncing=true;
-    maintenance.value=String(calculated);
-    localStorage.setItem(VALUE_KEY,String(calculated));
-    maintenance.dispatchEvent(new Event("input",{bubbles:true}));
-    maintenance.dispatchEvent(new Event("change",{bubbles:true}));
-    syncing=false;
-    setStatus();
-  };
-
-  area.addEventListener("input",applyCalculated);
-
-  maintenance.addEventListener("input",()=>{
-    if(syncing) return;
-    localStorage.setItem(MANUAL_KEY,"1");
-    localStorage.setItem(VALUE_KEY,String(num(maintenance.value)));
-    setStatus();
-  });
-
-  // Bestehende Altwerte gelten nur dann als manuell, wenn der Nutzer sie ab jetzt ändert.
-  // Ohne manuellen Marker wird der kalkulatorische Standard aus der Wohnfläche gesetzt.
-  applyCalculated();
-})();
-</script>
-
-
 <script id="unified-rental-info-sheet-v8309">
 (function(){
   const $=id=>document.getElementById(id);
@@ -9312,41 +9236,41 @@ if ("serviceWorker" in navigator) {
       plain:"Hier zählt nur die eigentliche Miete für die Wohnung – ohne Nebenkosten.",
       know:"Eine unrealistisch hoch angesetzte Miete verbessert die Kennzahlen nur rechnerisch. Verwende möglichst die nachhaltig erzielbare Nettokaltmiete."
     },
-    "Hausgeld gesamt pro Monat":{
-      title:"Hausgeld gesamt pro Monat",
-      body:"Das Hausgeld ist die monatliche Zahlung an die Wohnungseigentümergemeinschaft und enthält sowohl umlagefähige als auch nicht umlagefähige Bestandteile.",
-      plain:"Das gesamte Hausgeld ist nicht automatisch deine tatsächliche Eigentümerbelastung.",
-      know:"Für den Cashflow wird der separat eingetragene nicht umlagefähige Anteil berücksichtigt. Typische Bestandteile des Hausgelds sind zum Beispiel Wasser, Heizung und Müllentsorgung."
+    "Hausgeld gesamt":{
+      title:"Hausgeld gesamt",
+      body:"Das Hausgeld ist die monatliche Zahlung an die Wohnungseigentümergemeinschaft und enthält umlagefähige und nicht umlagefähige Bestandteile.",
+      plain:"Bei laufender Vermietung belastet nur der nicht erstattete Anteil den Cashflow.",
+      know:"Bei vollständigem Mietausfall wird das gesamte erfasste Hausgeld berücksichtigt."
     },
-    "Davon nicht umlagefähig":{
-      title:"Davon nicht umlagefähig",
-      body:"Dieser Teil des Hausgeldes verbleibt beim Eigentümer und kann grundsätzlich nicht über die Betriebskostenabrechnung auf den Mieter übertragen werden.",
-      plain:"Diesen Betrag zahlst du als Vermieter selbst – deshalb reduziert er deinen monatlichen Cashflow.",
-      know:"Typische Beispiele sind Verwalterkosten, Instandhaltung beziehungsweise Instandsetzung und Zuführungen zur Erhaltungsrücklage."
+    "Nicht umlagefähige Kosten":{
+      title:"Nicht umlagefähige Kosten",
+      body:"Der nicht umlagefähige Anteil des Hausgeldes enthält insbesondere Verwaltung und die Erhaltungsrücklage. Über das Plus kannst du weitere tatsächliche Ausgaben außerhalb des Hausgelds ergänzen.",
+      plain:"Im Cashflow zählt die Summe aus dem Hausgeldanteil und den zusätzlichen Eigentümerkosten nur einmal.",
+      know:"Der 40-%-Vorschlag ist editierbar. Der Wirtschaftsplan ist maßgeblich; zusätzliche kalkulatorische Rücklagen werden nur im Bericht als Orientierung ausgewiesen."
     },
     "Mietausfall / Leerstand":{
       title:"Mietausfall / Leerstand",
-      body:"Der Abschlag berücksichtigt bei den risikoangepassten Renditen und der Break-even-Miete den erwarteten Ausfall von Nettokaltmiete und umlagefähiger Hausgeld-Erstattung.",
-      plain:"Der klassische Cashflow bei Vermietung ändert sich durch diesen Abschlag nicht. Der Bericht zeigt gesondert die volle Belastung bei vollständigem Mietausfall.",
-      know:"Auch bei gefragten Wohnungen kann ein kleiner Puffer sinnvoll sein, etwa für Mieterwechsel, Zahlungsrisiken oder vorübergehenden Leerstand."
+      body:"Der Rechner berücksichtigt fest 3 % erwarteten Miet- und Kostenersatzausfall bei den risikoangepassten Renditen und der Break-even-Miete.",
+      plain:"Der klassische Cashflow bei Vermietung bleibt ohne diesen kalkulatorischen Abschlag.",
+      know:"Der Bericht zeigt die feste Annahme und die Belastung bei vollständigem Ausfall."
     },
     "Verwaltung pro Monat":{
       title:"Verwaltung pro Monat",
-      body:"Hier können laufende Kosten für eine externe oder interne Verwaltung der vermieteten Wohnung berücksichtigt werden.",
-      plain:"Trage hier nur Verwaltungskosten ein, die zusätzlich bei dir als Eigentümer anfallen.",
-      know:"Sind Verwaltungsanteile bereits vollständig im nicht umlagefähigen Hausgeld enthalten, solltest du sie nicht doppelt erfassen."
+      body:"Verwaltungskosten gehören normalerweise zum nicht umlagefähigen Hausgeldanteil.",
+      plain:"Nur separat anfallende Verwaltungskosten zählen zu den weiteren Eigentümerkosten.",
+      know:"Erfasse sie nie zusätzlich, wenn sie im Hausgeld bereits enthalten sind."
     },
     "Zusätzliche Instandhaltung":{
       title:"Zusätzliche Instandhaltung",
-      body:"Der Kalkulator setzt als Richtwert 1,50 € pro m² Wohnfläche und Monat an. Der Wert bleibt vollständig editierbar.",
-      plain:"Das ist ein zusätzlicher kalkulatorischer Puffer für Reparaturen und laufende Instandhaltung.",
-      know:"Passe den Betrag an Alter, Zustand und Ausstattung des Objekts an. Bereits anderweitig berücksichtigte Rücklagen sollten nicht doppelt angesetzt werden."
+      body:"Der Bericht zeigt 1,50 EUR je m² Wohnfläche und Monat als unverbindliche zusätzliche Vorsorgeorientierung, nicht als automatischen Abfluss.",
+      plain:"Tatsächlich erwartete zusätzliche Ausgaben für Reparaturen außerhalb des Hausgelds können über das Plus erfasst werden.",
+      know:"Prüfe den Objektzustand und vorhandene Rücklagen, damit du keine Kosten doppelt ansetzt."
     },
     "Sonstige Vermieterkosten":{
       title:"Sonstige Vermieterkosten",
-      body:"Hier gehören weitere laufende Eigentümerkosten hinein, die weder umlagefähig noch bereits in einer anderen Position berücksichtigt sind.",
-      plain:"Nutze das Feld für regelmäßige Zusatzkosten, die sonst im Cashflow fehlen würden.",
-      know:"Achte darauf, Kosten nicht doppelt zu erfassen, wenn sie bereits im Hausgeld, in der Verwaltung oder bei der Instandhaltung enthalten sind."
+      body:"Hierzu gehören tatsächliche laufende Eigentümerkosten außerhalb des bereits erfassten Hausgeldes.",
+      plain:"Sie werden in einem einzigen optionalen Betrag mit anderen zusätzlichen Eigentümerkosten zusammengefasst.",
+      know:"Berücksichtige keine Kosten doppelt und trenne eine reine Vorsorgeannahme von tatsächlichen Zahlungen."
     },
     "Cashflow pro Monat":{
       title:"Cashflow pro Monat",

@@ -60,6 +60,14 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
    assert.deepEqual(await page.evaluate(()=>window.rentalCalculation()),originalModel,'Energy metadata does not change calculation');
    assert.deepEqual(await page.evaluate(()=>({c:document.getElementById('energyClass').value,d:document.getElementById('energyDemand').value})),ownEnergy,'Own-use metadata stays independent');
    assert.equal(await page.evaluate(()=>localStorage.getItem('ff_rent_rentEnergyDemand')),'97.5');
+   const extra=page.locator('#rentAdditionalCosts'),plus=page.locator('#rentCostToggle');
+   assert(!(await extra.isVisible()),'Only 4 fields initially, optional extras collapsed');
+   for(const id of ['rentVacancy','rentManagement','rentMaintenance','rentOtherCosts'])assert.equal(await page.locator('#'+id).count(),0,'Retired control '+id);
+   assert.equal(await page.locator('#rentRunningBody input:visible').count(),3,'Three editable fields plus calculated rent per sqm');
+   await plus.click();assert(await extra.isVisible());assert.equal(await plus.getAttribute('aria-expanded'),'true');
+   await extra.fill('50');assert.match(await page.locator('#rentCostTotal').innerText(),/50,00/);
+   await plus.click();assert(!(await extra.isVisible()));assert.equal(await page.evaluate(()=>window.rentalCalculation().additionalCosts),50);
+   await plus.click();await extra.fill('');await plus.click();
    const region=page.locator('#rentMarketRentKpi'),regionRate=page.locator('#rentMarketRentSqm'),regionAmount=page.locator('#rentMarketRentResult');
    const expectedOrder=['Deine Miete','Miete in der Region','Erforderliche Break-even-Miete','Kaufpreisfaktor','Cashflow','Bruttomietrendite','Nettomietrendite','Rendite auf dein Eigenkapital','Tilgung / Vermögensaufbau'];
    const cards=page.locator('#rentSection .rent-ordered .kpi');
@@ -138,30 +146,28 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
    if(width===390){await page.setViewportSize({width:844,height:390});await checkBadges(true);await page.setViewportSize({width,height:900});}
    if(width===1440){
     await page.evaluate(()=>{
-     const values={rentPurchase:'250000',rentRenovation:'10000',rentHousegeld:'350',rentVacancy:'2',rentManagement:'0',rentMaintenance:'105',rentOtherCosts:'0',rentEquity:'100000',rentLtv:'65',rentInterest:'4.00',rentRepayment:'1.50',rentNotary:'2.00',rentBroker:'0'};
+     const values={rentPurchase:'250000',rentRenovation:'10000',rentHousegeld:'350',rentAdditionalCosts:'105',rentEquity:'100000',rentLtv:'65',rentInterest:'4.00',rentRepayment:'1.50',rentNotary:'2.00',rentBroker:'0'};
      for(const [id,value] of Object.entries(values)){const e=document.getElementById(id);e.value=value;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}
     });
     await rent.fill('900');assert.match(await page.locator('#rentOwnRentResult').innerText(),/900/);assert.match(await page.locator('#rentMarketRentResult').innerText(),/848/);
-    const setVacancy=async v=>page.evaluate(v=>{const el=document.getElementById('rentVacancy');el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));},v);
     const near=(a,b)=>assert(Math.abs(a-b)<.000001,JSON.stringify({a,b}));
     const euro=n=>new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(n);
     const base=await page.evaluate(()=>window.rentalCalculation());
-    assert.equal(base.housegeld,350);assert.equal(base.nonAlloc,140);assert.equal(base.vacancy,.02);assert.equal(base.coldRent,900);
-    const costs=140+base.management+base.maintenance+base.otherCosts,owed=base.monthlyInterest+base.monthlyPrincipal;
-    const occupied=900-costs-owed,vacant=-costs-210-owed,expected=.98*occupied+.02*vacant;
-    near(base.recoverableHousegeld,210);near(base.lostCostReimbursement,4.2);near(base.monthlyCashflow,occupied);near(base.riskAdjustedCashflow,expected);near(base.cashflowVacant,vacant);
-    near(base.breakEvenRent,(costs+owed+4.2)/.98);
-    near(base.noi,(900*.98-costs-4.2)*12);near(base.netYield,base.noi/base.totalInvestment);near(base.cashOnCash,expected*12/base.equityUsed);
+    assert.equal(base.housegeld,350);assert.equal(base.nonAlloc,140);assert.equal(base.additionalCosts,105);assert.equal(base.vacancy,.03);assert.equal(base.coldRent,900);
+    const costs=140+105,owed=base.monthlyInterest+base.monthlyPrincipal;
+    const occupied=900-costs-owed,vacant=-costs-210-owed,expected=.97*occupied+.03*vacant;
+    near(base.recoverableHousegeld,210);near(base.lostCostReimbursement,6.3);near(base.monthlyCashflow,occupied);near(base.riskAdjustedCashflow,expected);near(base.cashflowVacant,vacant);
+    near(base.breakEvenRent,(costs+owed+6.3)/.97);
+    near(base.noi,(900*.97-costs-6.3)*12);near(base.netYield,base.noi/base.totalInvestment);near(base.cashOnCash,expected*12/base.equityUsed);
     assert((await page.locator('#rentBreakEvenRentResult').innerText()).includes(euro(base.breakEvenRent)));
     assert((await page.locator('#rentCashflowResult').innerText()).includes(euro(occupied)));
     assert.equal(await page.locator('#rentCashflowKpi .note').innerText(),'bei Vermietung');
     assert.equal(await page.locator('#rentCashflowScenarios').count(),0,'Only the classical Cashflow appears in the KPI; two cases are in PDF');
     assert((await page.locator('#rentComparisonSummary').innerText()).includes(euro(Math.round(base.breakEvenRent-900))));
-    await setVacancy(0);const zero=await page.evaluate(()=>window.rentalCalculation());near(zero.monthlyCashflow,occupied);near(zero.riskAdjustedCashflow,occupied);near(zero.lostCostReimbursement,0);
-    await setVacancy(100);const full=await page.evaluate(()=>window.rentalCalculation());near(full.monthlyCashflow,occupied);near(full.riskAdjustedCashflow,vacant);near(full.cashflowVacant,vacant);near(full.lostCostReimbursement,210);
-    assert((await page.locator('#rentCashflowResult').innerText()).includes(euro(occupied)),'Classical KPI independent of assumed risk');assert.equal(full.breakEvenRent,null);
-    assert.match(await page.locator('#rentBreakEvenRentResult').innerText(),/Nicht erreichbar/);
-    await setVacancy(2); near((await page.evaluate(()=>window.rentalCalculation())).monthlyCashflow,occupied);
+    await page.evaluate(()=>localStorage.setItem('ff_rent_rentVacancy','100'));
+    near((await page.evaluate(()=>window.rentalCalculation())).vacancy,.03);
+    near((await page.evaluate(()=>window.rentalCalculation())).monthlyCashflow,occupied);
+    await page.evaluate(()=>localStorage.removeItem('ff_rent_rentVacancy'));
     // Open the actual generated PDF, extract its text, and verify all three
     // two scenario values and full recorded Hausgeld.
     await page.evaluate(()=>{
@@ -181,7 +187,7 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
     }
     reportText=reportText.replace(/\s+/g,' ').replace(/-\s+/g,'-');
     const exact=n=>new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n)+' EUR';
-    for(const text of ['Energieeffizienzklasse','Energiebedarf','97,50','Cashflow bei Vermietung','Cashflow bei vollständigem Mietausfall','Gesamtes erfasstes Hausgeld',exact(occupied),exact(vacant),exact(-350)])assert(reportText.includes(text),'PDF missing '+text);
+    for(const text of ['Energieeffizienzklasse','Energiebedarf','97,50','Cashflow bei Vermietung','Cashflow bei vollständigem Mietausfall','Gesamtes erfasstes Hausgeld',exact(occupied),exact(vacant),exact(-350),'3,00 %','Liquiditätsbedarf für 1 Monat Leerstand','Liquiditätsbedarf für 3 Monate Leerstand','Liquiditätsbedarf für 6 Monate Leerstand','Zusätzliche Instandhaltungsvorsorge',exact(-vacant),exact(-3*vacant),exact(-6*vacant)])assert(reportText.includes(text),'PDF missing '+text);
     assert(!reportText.includes('Cashflow inkl. Mietausfallrisiko'),'No third calculated average Cashflow in report');
     await pdf.destroy();await page.evaluate(()=>document.querySelectorAll('a[download]').forEach(a=>a.remove()));
 
@@ -202,6 +208,31 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
     await page.waitForFunction(()=>document.getElementById('rentMarketRentSqm').textContent.includes('Sachsen'));assert.equal(await rent.inputValue(),'850');assert.equal(await energyClass.inputValue(),'C');assert.equal(await energyDemand.inputValue(),'97.5');
     // A subsequently cleared field is intentional. Only a calculator reset re-arms auto mode.
     await rent.fill('');await area.fill('90');await page.waitForTimeout(300);assert.equal(await rent.inputValue(),'');
+    // User-entered old fields are merged once; the automatic reserve is not.
+    for(const manual of [false,true]){
+     await page.evaluate(manual=>{
+      const k='ff_rent_';localStorage.removeItem(k+'rentAdditionalCosts');
+      localStorage.setItem(k+'rentManagement','30,50');localStorage.setItem(k+'rentOtherCosts','20');
+      localStorage.setItem(k+'rentMaintenance','63');localStorage.setItem(k+'maintenance_manual',manual?'1':'0');
+      localStorage.setItem(k+'rentVacancy','75');
+     },manual);
+     await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.NICSettings?.ready&&window.NICCalculators?.active==='rent');
+     const expected=manual?113.5:50.5;
+     assert.equal(await page.evaluate(()=>window.rentalCalculation().additionalCosts),expected);
+     assert.equal(await page.evaluate(()=>window.rentalCalculation().vacancy),.03);
+     assert.equal(await page.evaluate(()=>localStorage.getItem('ff_rent_rentManagement')),null);
+     assert.equal(await extra.inputValue(),String(expected));
+     assert(!(await extra.isVisible()),'Migrated cost is present without automatically expanding the details');
+     assert(await page.locator('#rentCostTotal').isVisible());
+    }
+    await page.locator('#rentHousegeld').fill('350');await page.locator('#rentNonAlloc').fill('400');
+    const excess=await page.evaluate(()=>window.rentalCalculation());
+    assert.equal(excess.nonAlloc,350);assert.equal(excess.excessNonAlloc,50);assert.equal(excess.additionalCosts,163.5);
+    assert.equal(excess.ownerMonthlyCostsWithoutVacancy,513.5);assert(await page.locator('#rentCostWarning').isVisible());
+    await page.locator('#recalc').click();await page.waitForFunction(()=>window.rentalCalculation().additionalCosts===0);
+    assert.equal(await page.evaluate(()=>window.rentalCalculation().vacancy),.03);
+    assert(!(await extra.isVisible()));assert(!(await page.locator('#rentCostTotal').isVisible()));
+
    }
    assert(requests.every(r=>!r.search&&!r.post),'No query or property data transmitted');
    assert.deepEqual(errors,[]);await page.screenshot({path:'/tmp/rent-ui-'+width+'.png',fullPage:false});

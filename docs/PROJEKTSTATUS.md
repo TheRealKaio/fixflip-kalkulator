@@ -382,3 +382,6 @@ Die Nettokaltmiete samt editierbarem Richtwert, Quellenhinweis und berechnetem Q
 
 ### V8.466 (31.12.2026) – gemeinsame Objektdatenerfassung
 Vermietungsmaske folgt der Eigennutzungsmaske einschließlich Energieeffizienzklasse und editierbarem Energiebedarf. Modernisierung und Standort stehen jeweils über die gesamte Zeile; keine zusätzlichen laufenden Kosten im ersten Abschnitt. Eigene Feld-IDs, Browserdaten, Berechnungen und Bericht erhalten; Energieangaben ergänzen die Objektübersicht im Vermietungs-PDF.
+
+### V8.467 (31.12.2026) – Laufende Vermietung verschlankt
+Die manuellen Positionen Verwaltung, Instandhaltung und sonstige Kosten werden in einem optionalen Zusatzkostenbetrag gebündelt. Hausgeldanteil bleibt editierbar mit 40-%-Vorschlag inklusive Verwaltung/Rücklage. Alte manuelle Werte werden browserlokal einmalig übernommen, die bisherige automatische Instandhaltungsorientierung nicht als tatsächliche Zahlung angesetzt. Mietausfall fest 3 % ausschließlich in risikoangepassten Renditen/Break-even; PDF erläutert die Annahme, zeigt vollständigen Ausfall und Liquiditätsreserve für 1/3/6 Monate sowie separat unverbindliche Instandhaltungsvorsorge. Keine neue Kostenposition oder Änderung anderer Rechner.

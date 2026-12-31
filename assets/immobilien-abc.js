@@ -112,7 +112,7 @@ function contextOpen(trigger,item,legacy,rich){
  }
  if(rich){
   // The Hausgeld field already has its explanation above; omit duplicate sections only here.
-  const compactHausgeld=normalize(rich.term||'')===normalize('Hausgeld gesamt pro Monat');
+  const compactHausgeld=['Hausgeld gesamt pro Monat','Hausgeld gesamt'].some(term=>normalize(rich.term||'')===normalize(term));
   if(!compactHausgeld&&rich.body?.trim()&&normalize(rich.body)!==normalize(item.explanation)&&normalize(rich.body)!==normalize(legacy)){
    const calculator=element('section','nic-abc-context-additional');
    calculator.append(element('h3','','Zum Rechner'),element('p','',rich.body));dialog.append(calculator);
