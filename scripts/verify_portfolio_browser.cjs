@@ -163,6 +163,7 @@ async function assertCompactPortfolioTiles(browser){
     assert(near(tile.valueTop,peer.valueTop)&&near(tile.avgTop,peer.avgTop),JSON.stringify({width,tile,peer}));
    }
    assert(layout.find(t=>t.key==='afterFinancing').positive,'positive cashflow in green');
+   assert.equal(await metrics.locator('[data-tile-key="afterFinancing"] .portfolio-tile-label').innerText(),'Cashflow');
    assert.match(layout.find(t=>t.key==='expenses').text,/Ausgaben gesamt\s+Ohne Finanzierung/);
    assert.doesNotMatch(layout.find(t=>t.key==='nonAllocatable').text,/Rücklage/);
    assert(layout.every(t=>/Ø .+ \/ Monat/.test(t.text.replace(/\n/g,' '))));
@@ -645,6 +646,7 @@ async function assertPortfolioDropdowns(browser){
      for(const period of ['year','month']){
       await stats.locator('#portfolioPeriod').selectOption(period);
       const cashflow=metrics.locator('[data-tile-key="afterFinancing"]');
+      assert.equal(await cashflow.locator('.portfolio-tile-label').innerText(),'Cashflow');
       const partial=await cashflow.getAttribute('data-metric')==='availableBalance';
       const labels=metrics.locator('.portfolio-cashflow-partial:not([aria-hidden])');
       assert.equal(await labels.count(),partial?1:0,JSON.stringify({mode,object,grouping,period}));
@@ -821,7 +823,7 @@ async function assertPortfolioDropdowns(browser){
   assert.match(await supplemental.first().locator('dd').getAttribute('title'),/ohne noch nicht abgerechnete Kosten/);
   const latestBalance=limitedMetrics.locator('.metric').nth(4);
   assert.match(await latestBalance.locator('b').innerText(),/^-528,24\s*€$/);
-  assert.match(await latestBalance.innerText(),/Cashflow bei Vermietung/);
+  assert.equal(await latestBalance.locator('.portfolio-tile-label').innerText(),'Cashflow');
   await limited.page.locator('#portfolioPeriod').selectOption('month');
   assert.match(await singleValue('Ergebnis vor Tilgung und AfA').innerText(),/^81,12\s*€$/);
   await limited.page.locator('#portfolioObject').selectOption('');
@@ -852,7 +854,7 @@ async function assertPortfolioDropdowns(browser){
   await limited.page.locator('#portfolioPeriod').selectOption('month');
   assert.equal(await limitedMetrics.locator('[data-metric="availableBalance"] .portfolio-cashflow-partial').innerText(),'Teilbetrag');
   const balanceTile=limitedMetrics.locator('.metric').nth(4);
-  assert.match(await balanceTile.innerText(),new Date().getFullYear()>2025?/Cashflow bei Vermietung\s*-194,02\s*€/:/Cashflow bei Vermietung\s*802,65\s*€/);
+  assert.match(await balanceTile.innerText(),new Date().getFullYear()>2025?/Cashflow\s*-194,02\s*€/:/Cashflow\s*802,65\s*€/);
   await balanceTile.locator('.portfolio-info-button').tap();
   const balanceHelp=limited.page.locator('dialog.portfolio-info-dialog');
   assert.match(await balanceHelp.innerText(),/Fehlende Beträge sind nicht enthalten/);
