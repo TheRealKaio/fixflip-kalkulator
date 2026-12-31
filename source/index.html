@@ -2287,23 +2287,20 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
           <div class="rent-comparison" aria-labelledby="rentComparisonHeading">
             <h3 id="rentComparisonHeading">Mietvergleich</h3>
             <div class="rent-comparison-grid">
-              <div class="kpi rent-comparison-own" id="rentOwnRentKpi">
+              <div class="kpi rent-comparison-own" id="rentOwnRentKpi" data-nic-abc-ids="nettokaltmiete" data-nic-abc-formula="Nettokaltmiete aus deiner Eingabe. Quadratmeterpreis = monatliche Nettokaltmiete ÷ Wohnfläche." data-nic-abc-plain="Diese Miete kommt ohne Betriebs- und Heizkosten zusammen." data-nic-abc-know="Ein regionaler Vorschlag bleibt editierbar. Ein manuell eingegebener Wert hat Vorrang.">
                 <div class="name">Deine Miete</div>
-              <button type="button" class="info-dot rent-kpi-info" data-nic-kpi-info="Deine Miete" aria-label="Info zu Deine Miete" data-info="Nettokaltmiete aus deiner Eingabe. Quadratmeterpreis = monatliche Nettokaltmiete ÷ Wohnfläche." data-info-plain="Diese Miete kommt ohne Betriebs- und Heizkosten zusammen." data-info-know="Ein regionaler Vorschlag bleibt editierbar. Ein manuell eingegebener Wert hat Vorrang.">i</button>
                 <div class="value"><span id="rentOwnRentResult">–</span> <small>/ Monat</small></div>
                 <div class="rent-comparison-rate" id="rentOwnRentSqm">–</div>
                 <div class="note">Deine angesetzte Nettokaltmiete</div>
               </div>
-              <div class="kpi rent-comparison-region" id="rentMarketRentKpi">
+              <div class="kpi rent-comparison-region" id="rentMarketRentKpi" data-nic-abc-ids="regionaler-mietrichtwert nettokaltmiete" data-nic-abc-formula="Regionaler Richtwert je Quadratmeter × Wohnfläche = vorgeschlagene monatliche Nettokaltmiete." data-nic-abc-plain="Der Wert vergleicht deine Miete mit verfügbaren regionalen Marktdaten." data-nic-abc-know="Quelle, Datenstand und räumliche Genauigkeit sind separat ausgewiesen. Kein individueller Mietspiegel oder garantierter erzielbarer Mietpreis.">
                 <div class="name">Miete in der Region</div>
-              <button type="button" class="info-dot rent-kpi-info" data-nic-kpi-info="Miete in der Region" aria-label="Info zu Miete in der Region" data-info="Regionaler Richtwert je Quadratmeter × Wohnfläche = vorgeschlagene monatliche Nettokaltmiete." data-info-plain="Der Wert vergleicht deine Miete mit verfügbaren regionalen Marktdaten." data-info-know="Quelle, Datenstand und räumliche Genauigkeit sind separat ausgewiesen. Kein individueller Mietspiegel oder garantierter erzielbarer Mietpreis.">i</button>
                 <div class="value"><span id="rentMarketRentResult">–</span> <small>/ Monat</small></div>
                 <div class="rent-comparison-rate" id="rentMarketRentSqm">–</div>
                 <div class="note" id="rentMarketResultDetails" aria-live="polite">Noch kein regionaler Richtwert</div>
               </div>
-              <div class="kpi rent-comparison-required" id="rentRequiredRentKpi">
+              <div class="kpi rent-comparison-required" id="rentRequiredRentKpi" data-nic-abc-ids="break-even-miete cashflow" data-nic-abc-formula="Notwendige Nettokaltmiete = (laufende Eigentümerkosten + Kreditrate + erwarteter Ausfall der umlagefähigen Hausgeld-Erstattung) ÷ (1 − Mietausfallrisiko)." data-nic-abc-plain="Bei dieser monatlichen Nettokaltmiete ist der erwartete Cashflow vor Einkommensteuer null." data-nic-abc-know="Bei 100 % Einnahmeausfall kann keine Miete den Break-even erreichen.">
                 <div class="name">Erforderliche Break-even-Miete</div>
-              <button type="button" class="info-dot rent-kpi-info" data-nic-kpi-info="Erforderliche Break-even-Miete" aria-label="Info zu Erforderliche Break-even-Miete" data-info="Notwendige Nettokaltmiete = (laufende Eigentümerkosten + Kreditrate + erwarteter Ausfall der umlagefähigen Hausgeld-Erstattung) ÷ (1 − Mietausfallrisiko)." data-info-plain="Bei dieser monatlichen Nettokaltmiete ist der erwartete Cashflow vor Einkommensteuer null." data-info-know="Bei 100 % Einnahmeausfall kann keine Miete den Break-even erreichen.">i</button>
                 <div class="value" id="rentBreakEvenRentResult">–</div>
                 <div class="rent-comparison-rate" id="rentRequiredRentSqm">–</div>
                 <div class="note">Notwendige Nettokaltmiete für Cashflow 0 €</div>
@@ -2312,40 +2309,34 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
             <div class="rent-compare-summary mini" id="rentComparisonSummary" aria-live="polite" hidden></div>
           </div>
 
-          <div class="kpi rent-kpi-half" id="rentFactorKpi">
+          <div class="kpi rent-kpi-half" id="rentFactorKpi" data-nic-abc-ids="kaufpreisfaktor" data-nic-abc-formula="Kaufpreis ÷ Jahresnettokaltmiete." data-nic-abc-plain="Der Faktor gibt an, wie viele Jahresmieten rechnerisch dem Kaufpreis entsprechen." data-nic-abc-know="Unter 20: sehr gut; 20 bis 25: gut bis solide; über 25 bis 30: mäßig; über 30: teuer. Lage, Zustand und Kosten müssen zusätzlich geprüft werden.">
             <div class="name">Kaufpreisfaktor</div>
-              <button type="button" class="info-dot rent-kpi-info" data-nic-kpi-info="Kaufpreisfaktor" aria-label="Info zu Kaufpreisfaktor" data-info="Kaufpreis ÷ Jahresnettokaltmiete." data-info-plain="Der Faktor gibt an, wie viele Jahresmieten rechnerisch dem Kaufpreis entsprechen." data-info-know="Unter 20: sehr gut; 20 bis 25: gut bis solide; über 25 bis 30: mäßig; über 30: teuer. Lage, Zustand und Kosten müssen zusätzlich geprüft werden.">i</button>
             <div class="rent-kpi-value-row"><div class="value" id="rentFactorResult">–</div><span class="rent-kpi-rating" id="rentFactorRating">–</span></div>
             <div class="note">Kaufpreis ÷ Jahresnettokaltmiete</div>
           </div>
-          <div class="kpi rent-kpi-half rent-cashflow-kpi" id="rentCashflowKpi">
+          <div class="kpi rent-kpi-half rent-cashflow-kpi" id="rentCashflowKpi" data-nic-abc-ids="cashflow" data-nic-abc-formula="Erwarteter Cashflow = Nettokaltmiete × (1 − Ausfallrisiko) − nicht umlagefähiges Hausgeld − (umlagefähiges Hausgeld × Ausfallrisiko) − zusätzliche Eigentümerkosten − Zins − Tilgung." data-nic-abc-plain="Die Kennzahl zeigt den erwarteten Monatsdurchschnitt vor persönlicher Einkommensteuer. Bei vollständigem Ausfall fallen sowohl die Miete als auch die Erstattung des umlagefähigen Hausgeldes weg." data-nic-abc-know="Die Kreditrate enthält Zins und Tilgung. Tilgung baut Vermögen auf, geht aber vom Konto ab. Die Ampel bezieht sich auf die berechnete Nettokaltmiete; der PDF-Bericht weist reguläre Vermietung, erwarteten Durchschnitt und vollständigen Ausfall getrennt aus.">
             <div class="name">Cashflow pro Monat</div>
-              <button type="button" class="info-dot rent-kpi-info" data-nic-kpi-info="Cashflow pro Monat" aria-label="Info zu Cashflow pro Monat" data-info="Erwarteter Cashflow = Nettokaltmiete × (1 − Ausfallrisiko) − nicht umlagefähiges Hausgeld − (umlagefähiges Hausgeld × Ausfallrisiko) − zusätzliche Eigentümerkosten − Zins − Tilgung." data-info-plain="Die Kennzahl zeigt den erwarteten Monatsdurchschnitt vor persönlicher Einkommensteuer. Bei vollständigem Ausfall fallen sowohl die Miete als auch die Erstattung des umlagefähigen Hausgeldes weg." data-info-know="Die Kreditrate enthält Zins und Tilgung. Tilgung baut Vermögen auf, geht aber vom Konto ab. Die Ampel bezieht sich auf die berechnete Nettokaltmiete; der PDF-Bericht weist reguläre Vermietung, erwarteten Durchschnitt und vollständigen Ausfall getrennt aus.">i</button>
             <div class="rent-kpi-value-row"><div class="value" id="rentCashflowResult">–</div><span class="rent-kpi-rating" id="rentCashflowRating">–</span></div>
             <div class="note" id="rentCashflowRiskNote">inkl. Mietausfallrisiko · vor Steuer</div>
           </div>
 
-          <div class="kpi rent-kpi-third">
+          <div class="kpi rent-kpi-third" data-nic-abc-ids="bruttomietrendite" data-nic-abc-formula="Jahresnettokaltmiete ÷ Kaufpreis × 100." data-nic-abc-plain="Die Kennzahl vergleicht die Netto-Kaltmiete vor Ausfall und Kosten mit dem Kaufpreis." data-nic-abc-know="Kaufnebenkosten, Modernisierung, laufende Kosten und Finanzierung sind hier nicht eingerechnet.">
             <div class="name">Bruttomietrendite</div>
-              <button type="button" class="info-dot rent-kpi-info" data-nic-kpi-info="Bruttomietrendite" aria-label="Info zu Bruttomietrendite" data-info="Jahresnettokaltmiete ÷ Kaufpreis × 100." data-info-plain="Die Kennzahl vergleicht die Netto-Kaltmiete vor Ausfall und Kosten mit dem Kaufpreis." data-info-know="Kaufnebenkosten, Modernisierung, laufende Kosten und Finanzierung sind hier nicht eingerechnet.">i</button>
             <div class="value" id="rentGrossYieldResult">–</div>
             <div class="note">Jahresnettokaltmiete ÷ Kaufpreis</div>
           </div>
-          <div class="kpi rent-kpi-third">
+          <div class="kpi rent-kpi-third" data-nic-abc-ids="nettomietrendite" data-nic-abc-formula="Erwarteter Jahresnettoertrag vor Finanzierung ÷ Gesamtinvestition × 100. Nettoertrag = erwartete Nettokaltmiete abzüglich dauerhafter Eigentümerkosten und ausfallender Hausgeld-Erstattung." data-nic-abc-plain="Die Kennzahl berücksichtigt die Nebenkosten des Kaufs, Modernisierung und laufende Kosten." data-nic-abc-know="Zins, Tilgung und persönliche Einkommensteuer werden hier bewusst nicht eingerechnet.">
             <div class="name">Nettomietrendite</div>
-              <button type="button" class="info-dot rent-kpi-info" data-nic-kpi-info="Nettomietrendite" aria-label="Info zu Nettomietrendite" data-info="Erwarteter Jahresnettoertrag vor Finanzierung ÷ Gesamtinvestition × 100. Nettoertrag = erwartete Nettokaltmiete abzüglich dauerhafter Eigentümerkosten und ausfallender Hausgeld-Erstattung." data-info-plain="Die Kennzahl berücksichtigt die Nebenkosten des Kaufs, Modernisierung und laufende Kosten." data-info-know="Zins, Tilgung und persönliche Einkommensteuer werden hier bewusst nicht eingerechnet.">i</button>
             <div class="value" id="rentNetYieldResult">–</div>
             <div class="note">Nettoertrag vor Finanzierung ÷ Gesamtinvestition</div>
           </div>
-          <div class="kpi rent-kpi-third">
+          <div class="kpi rent-kpi-third" data-nic-abc-ids="eigenkapitalrendite" data-nic-abc-formula="Erwarteter jährlicher Cashflow nach Zins und Tilgung ÷ eingesetztes Eigenkapital × 100." data-nic-abc-plain="Dieses Verhältnis zeigt laufende Liquidität im Verhältnis zum eigenen Kapitaleinsatz." data-nic-abc-know="Bei null Eigenkapital ist die Kennzahl nicht definiert. Wertsteigerung, AfA und persönliche Steuern sind nicht berücksichtigt.">
             <div class="name">Rendite auf dein Eigenkapital</div>
-              <button type="button" class="info-dot rent-kpi-info" data-nic-kpi-info="Rendite auf dein Eigenkapital" aria-label="Info zu Rendite auf dein Eigenkapital" data-info="Erwarteter jährlicher Cashflow nach Zins und Tilgung ÷ eingesetztes Eigenkapital × 100." data-info-plain="Dieses Verhältnis zeigt laufende Liquidität im Verhältnis zum eigenen Kapitaleinsatz." data-info-know="Bei null Eigenkapital ist die Kennzahl nicht definiert. Wertsteigerung, AfA und persönliche Steuern sind nicht berücksichtigt.">i</button>
             <div class="value" id="rentCashOnCashResult">–</div>
             <div class="note">jährlicher Cashflow ÷ eingesetztes Eigenkapital</div>
           </div>
-          <div class="kpi rent-kpi-full">
+          <div class="kpi rent-kpi-full" data-nic-abc-ids="tilgung" data-nic-abc-formula="Darlehenssumme × anfänglicher jährlicher Tilgungssatz." data-nic-abc-plain="Anfängliche rechnerische Tilgung pro Jahr; dadurch sinkt die Restschuld." data-nic-abc-know="Die tatsächliche Tilgung im Verlauf kann sich mit der Annuität ändern; Wertsteigerungen sind nicht enthalten.">
             <div class="name">Tilgung / Vermögensaufbau</div>
-              <button type="button" class="info-dot rent-kpi-info" data-nic-kpi-info="Tilgung / Vermögensaufbau" aria-label="Info zu Tilgung / Vermögensaufbau" data-info="Darlehenssumme × anfänglicher jährlicher Tilgungssatz." data-info-plain="Anfängliche rechnerische Tilgung pro Jahr; dadurch sinkt die Restschuld." data-info-know="Die tatsächliche Tilgung im Verlauf kann sich mit der Annuität ändern; Wertsteigerungen sind nicht enthalten.">i</button>
             <div class="value" id="rentPrincipalResult">–</div>
             <div class="note">rechnerische Tilgung im ersten Jahr</div>
           </div>
@@ -5569,6 +5560,15 @@ function buildPdf(){
     }
   }
 
+  if(!isOwnUse){
+    page2Section("Liquidität während der Haltedauer", 29);
+    const holdingCashNeed=Math.max(0,m.interest)+Math.max(0,m.repayment)+Math.max(0,m.holding);
+    page2Line("Liquiditätsbedarf ohne Einnahmen je Monat",m.p>0?pdfMoney(pdfMonthlyTotalBurden):"-",true);
+    page2Line("Zins, Tilgung und Haltekosten im Projekt",m.p>0?pdfMoney(holdingCashNeed):"-");
+    drawInfoBox("Ausfall von Mieteinnahmen / Leerstand",
+      "Fix & Flip setzt keine Mieteinnahmen während der Haltedauer voraus. Du musst die anfängliche Kreditrate (Zins und Tilgung) und sämtliche eingetragenen laufenden Kosten selbst tragen. Erfasse deshalb die vollständigen Kosten ohne Mietererstattung, z. B. Hausgeld, Grundsteuer, Versicherung und Energie, soweit sie nicht bereits enthalten sind. Ankauf, Sanierung und Verkauf sind separate Projektzahlungen. Ein verspäteter Verkauf kann zusätzlichen Liquiditätsbedarf verursachen. Die tatsächliche Belastung hängt von den erfassten Kosten und dem Finanzierungsverlauf ab.",
+      {bodySize:8.2,tight:true,justify:true});
+  }
   // Am Ende des Berichts: Kostenverteilung
   const purchaseAncillary = m.tax + m.notary + m.buyBroker;
   const interestCosts = m.interest;

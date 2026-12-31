@@ -136,14 +136,6 @@ function contextOpen(trigger,item,legacy,rich){
  if(inModal){wrap.addEventListener('cancel',event=>{event.preventDefault();contextClose();});wrap.showModal();}
  close.focus({preventScroll:true});
 }
-// Explicit calculator KPI information buttons open the same shared dialog
-// without transforming the heading into a second clickable help control.
-document.addEventListener('click',event=>{
- const trigger=event.target.closest?.('button[data-nic-kpi-info]');
- if(!trigger||!trigger.closest('#rentSection'))return;
- event.preventDefault();event.stopPropagation();
- contextOpen(trigger,{term:trigger.dataset.nicKpiInfo,explanation:trigger.dataset.info||''},'',{plain:trigger.dataset.infoPlain||'',know:trigger.dataset.infoKnow||''});
-});
 document.addEventListener('keydown',event=>{
  if(!contextDialog)return;
  if(event.key==='Escape'){event.preventDefault();contextClose();}
@@ -178,6 +170,7 @@ function findTermMatch(raw,term){
  }
  return null;
 }
+const termOpeners=new WeakMap();
 function markTerm(label,item,legacy,rich,displayTerm=item.term){
  const walker=document.createTreeWalker(label,NodeFilter.SHOW_TEXT,{
   acceptNode(node){
@@ -204,15 +197,18 @@ function markTerm(label,item,legacy,rich,displayTerm=item.term){
   }
   const button=element('button','nic-abc-term',original);
   button.type='button';button.setAttribute('aria-label',original+' erklären');
-  button.addEventListener('click',async event=>{
-   event.preventDefault();event.stopPropagation();
-   // Resolve the term on each opening, rather than keeping a stale editor-era object.
+  button.dataset.nicAbcId=item.id;
+  const open=async trigger=>{
+   const linkedKpi=button.closest('.kpi,.budget-result-card');
+   // Both controls resolve the same current editable ABC record on each opening.
    try{
-    const rows=await fetchEntries();
-    const latest=rows.find(row=>row.id===item.id)||item;
-    if(button.isConnected)contextOpen(button,latest,rich?'':(legacy?.isReference?'':legacy?.detail||''),rich);
-   }catch(error){console.warn('Aktuelle ABC-Erklärung nicht verfügbar:',error);if(button.isConnected)contextOpen(button,item,rich?'':(legacy?.isReference?'':legacy?.detail||''),rich);}
-  });
+    const rows=await fetchEntries(),latest=rows.find(row=>row.id===item.id);
+    if(linkedKpi&&!latest){queueHints();return;}
+    if(button.isConnected&&trigger.isConnected)contextOpen(trigger,latest||item,rich?'':(legacy?.isReference?'':legacy?.detail||''),rich);
+   }catch(error){console.warn('Aktuelle ABC-Erklärung nicht verfügbar:',error);if(button.isConnected&&trigger.isConnected)contextOpen(trigger,item,rich?'':(legacy?.isReference?'':legacy?.detail||''),rich);}
+  };
+  termOpeners.set(button,open);
+  button.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();open(button);});
   const before=document.createTextNode(raw.slice(0,pos)),after=document.createTextNode(raw.slice(pos+original.length));
   node.replaceWith(before,button,after);
   // A previously visible help control can be removed only if its complete
@@ -265,28 +261,53 @@ function showHints(){
     label.querySelectorAll('.nic-abc-help').forEach(button=>button.remove());
    }
   }
-  // Existing KPI information icons use the same structured legacy sheets.
-  // Attach the subtle term interaction to each KPI heading, not its value.
-  for(const card of main.querySelectorAll('.kpi')){
-   if(card.querySelector(':scope > button[data-nic-kpi-info]'))continue;
-   const control=card.querySelector(':scope > button.info-btn[data-info], :scope > .name button.rent-info-dot[data-info]');
-   const name=card.querySelector(':scope > .name');
+  // The actual linked ABC term is the single source of truth for both
+  // the dotted heading and its matching top-right information icon.
+  for(const card of main.querySelectorAll('.kpi,.budget-result-card')){
+   if(card.closest('#nicContentView,[data-nic-abc-ignore],.deal-type-card'))continue;
+   const name=card.querySelector(':scope > .name')||card.querySelector(':scope > span:first-child');
    const heading=name?.querySelector(':scope > span')||name;
-   if(!heading||heading.querySelector('.nic-abc-term'))continue;
-   // The rental KPI uses a descriptive label; the ABC entry is named
-   // "Eigenkapitalrendite". Link them without adding another help control.
-   const rentalEquityLabel='Rendite auf dein Eigenkapital';
-   if(card.closest('#rentSection')&&normalize(heading.textContent.trim())===normalize(rentalEquityLabel)){
-    const equityEntry=byId.get('eigenkapitalrendite');
-    if(equityEntry)markTerm(heading,equityEntry,null,null,rentalEquityLabel);
-    continue;
+   if(!heading)continue;
+   let linked=heading.querySelector('.nic-abc-term');
+   let icon=card.querySelector(':scope > .nic-abc-kpi-info');
+   if(linked&&(!byId.has(linked.dataset.nicAbcId)||!termOpeners.has(linked))){
+    linked.replaceWith(document.createTextNode(linked.textContent));linked=null;
+    const oldHelp=card.querySelector(':scope > button.info-btn[data-info], :scope > .name button.rent-info-dot[data-info]');
+    if(oldHelp){oldHelp.hidden=false;oldHelp.removeAttribute('aria-hidden');oldHelp.style.removeProperty('display');}
    }
-   if(!control)continue;
-   const info=byContextKey.get(control.dataset.info)||byContext.get(normalize(heading.textContent.trim()));
-   const entry=info&&byName.get(normalize(info.term));
-   if(!entry)continue;
-   markTerm(heading,entry,{control,detail:control.dataset.info,
-    isReference:/^[A-Za-z][A-Za-z0-9_]*$/.test(control.dataset.info)},info);
+   if(!linked){
+    const original=heading.cloneNode(true);
+    original.querySelectorAll('button,.info-btn,.info-dot').forEach(el=>el.remove());
+    const full=original.textContent.trim().replace(/\s+/g,' ');
+    const control=card.querySelector(':scope > button.info-btn[data-info], :scope > .name button.rent-info-dot[data-info]');
+    const legacy=control?{control,detail:control.dataset.info,isReference:/^[A-Za-z][A-Za-z0-9_]*$/.test(control.dataset.info)}:null;
+    const context=(control&&byContextKey.get(control.dataset.info))||byContext.get(normalize(full));
+    const explicit=(card.dataset.nicAbcIds||'').split(/\s+/).map(id=>byId.get(id)).find(Boolean);
+    const exact=byName.get(normalize(full));
+    const fromContext=context&&byName.get(normalize(context.term));
+    const match=terms.find(row=>findTermMatch(full,row.term));
+    const entry=card.dataset.nicAbcIds?explicit:(fromContext||exact||match);
+    if(entry){
+     const displayTerm=findTermMatch(full,entry.term)?entry.term:full;
+     const rich=card.dataset.nicAbcFormula?{term:entry.term,body:card.dataset.nicAbcFormula,plain:card.dataset.nicAbcPlain,know:card.dataset.nicAbcKnow}:
+      context||byContext.get(normalize(entry.term));
+     if((!legacy?.isReference||rich?.key===legacy.detail)&&markTerm(heading,entry,legacy,rich,displayTerm))linked=heading.querySelector('.nic-abc-term');
+    }
+   }
+   if(!linked||!termOpeners.has(linked)){
+    if(icon)icon.remove();card.classList.remove('nic-abc-kpi-linked');continue;
+   }
+   card.classList.add('nic-abc-kpi-linked');
+   if(!icon){
+    icon=element('button','info-dot nic-abc-kpi-info','i');icon.type='button';
+    card.append(icon);
+    icon.addEventListener('click',event=>{
+     event.preventDefault();event.stopPropagation();
+     const current=card.querySelector(':scope > .name .nic-abc-term,:scope > span:first-child .nic-abc-term');termOpeners.get(current)?.(icon);
+    });
+   }
+   icon.dataset.nicAbcId=linked.dataset.nicAbcId;
+   icon.setAttribute('aria-label','Info zu '+linked.textContent.trim());
   }
  }).catch(error=>console.warn('Kontexthilfe konnte nicht geladen werden:',error)).finally(()=>{hintRunning=false;if(hintAgain){hintAgain=false;queueHints();}});
 }

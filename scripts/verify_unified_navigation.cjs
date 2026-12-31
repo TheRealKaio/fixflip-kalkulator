@@ -179,6 +179,21 @@ async function checkAbcClose(popup){
    const {headerTitle,headerDescription}=await page.evaluate(k=>NICSettings.current.content[k],key);
    assert.equal((await page.locator('#heroTitle').innerText()).replace(/\u00ad/g,''),headerTitle,'Calculator uses the published heading: '+key);
    assert.equal((await page.locator('#heroText').innerText()).replace(/\u00ad/g,''),headerDescription,'Calculator uses the published description: '+key);
+   // Generic invariant on all five calculators: the icon only exists for a
+   // currently linked ABC heading and is connected to that very record.
+   const kpiCards=page.locator('.app>main :is(.kpi,.budget-result-card):visible');
+   await page.waitForFunction(()=>[...document.querySelectorAll('.app>main :is(.kpi,.budget-result-card)')].some(c=>c.getClientRects().length&&c.querySelector(':scope > .nic-abc-kpi-info')));
+   for(const card of await kpiCards.all()){
+    const term=card.locator(':scope > .name .nic-abc-term,:scope > span:first-child .nic-abc-term'),icon=card.locator(':scope > .nic-abc-kpi-info');
+    assert.equal(await icon.count(),(await term.count())?1:0,key+' icon iff ABC title link');
+    if(await term.count())assert.equal(await term.first().getAttribute('data-nic-abc-id'),await icon.getAttribute('data-nic-abc-id'),key+' matching ABC IDs');
+   }
+   const firstKpi=kpiCards.filter({has:page.locator('.nic-abc-kpi-info')}).first();
+   const firstTitle=firstKpi.locator(':scope > .name .nic-abc-term,:scope > span:first-child .nic-abc-term').first();
+   const firstIcon=firstKpi.locator(':scope > .nic-abc-kpi-info');
+   const abcDialog=page.locator('.nic-abc-context-dialog');
+   await firstTitle.click();await abcDialog.waitFor({state:'visible'});const titleExplanation=await abcDialog.innerText();await abcDialog.locator('.nic-abc-context-close').click();
+   await firstIcon.click();await abcDialog.waitFor({state:'visible'});assert.equal(await abcDialog.innerText(),titleExplanation,key+' title and info icon open identical current ABC explanation');await abcDialog.locator('.nic-abc-context-close').click();
    if(key==='own'){
     assert(await page.locator('#nicOwnIntro').isVisible(),'Eigenheim explanation must appear on internal navigation');
     assert((await page.locator('#nicOwnIntro').textContent()).includes('Hausgeld'),'House and apartment running costs explained');
@@ -236,17 +251,35 @@ async function checkAbcClose(popup){
     await popup.locator('.nic-abc-context-close').click();
     assert.equal(await page.locator('.nic-abc-context-dialog').count(),0,'Info closes without navigation');
     assert.deepEqual(await page.evaluate(()=>({url:location.pathname,origin:performance.timeOrigin,inputs:document.querySelector('#rentInterest')?.value})),before,'ABC info preserves route, document and calculator values');
-    const infoButtons=page.locator('#rentSection .rent-ordered .kpi > button[data-nic-kpi-info]');
+    const infoButtons=page.locator('#rentSection .rent-ordered .kpi > button.nic-abc-kpi-info');
     assert.equal(await infoButtons.count(),9,'One explicit information icon for each rental KPI');
     for(const button of await infoButtons.all()){
      assert(await button.isVisible(),'KPI information icon visible');
      const bounds=await button.evaluate(el=>{const b=el.getBoundingClientRect(),c=el.closest('.kpi').getBoundingClientRect(),name=el.closest('.kpi').querySelector('.name').getBoundingClientRect();return {b:{x:b.x,y:b.y,right:b.right,bottom:b.bottom},c:{x:c.x,y:c.y,right:c.right},nameRight:name.right};});
      assert(bounds.b.x>bounds.c.x&&bounds.c.right-bounds.b.right<=12&&bounds.b.y>=bounds.c.y&&bounds.b.y-bounds.c.y<=12,'Info icon top right '+JSON.stringify(bounds));
-     const formula=await button.getAttribute('data-info');
+     const formula=await button.evaluate(el=>el.closest('.kpi').dataset.nicAbcFormula);
+     const title=button.locator('xpath=..').locator(':scope > .name .nic-abc-term');
+     assert.equal(await title.getAttribute('data-nic-abc-id'),await button.getAttribute('data-nic-abc-id'));
+     await title.click();await popup.waitFor({state:'visible'});const fromTitle=await popup.innerText();
+     await popup.locator('.nic-abc-context-close').click();
      await button.click();await popup.waitFor({state:'visible'});
-     assert((await popup.innerText()).replace(/\s+/g,' ').includes(formula.replace(/\s+/g,' ')),'Exact KPI formula in shared information dialog');
+     assert.equal(await popup.innerText(),fromTitle,'Both open identical ABC record and calculator context');
+     assert(fromTitle.replace(/\s+/g,' ').includes(formula.replace(/\s+/g,' ')),'Exact KPI formula in shared information dialog');
      await popup.locator('.nic-abc-context-close').click();assert.equal(await popup.count(),0);
     }
+    const savedABC=await page.evaluate(async()=>{
+     const before=NICSettings.current.meta.immobilienABC;
+     const data=before?JSON.parse(before):await (await fetch('/immobilien-abc.json')).json();
+     const entry=data.find(row=>row.id==='cashflow');if(!entry)throw Error('Cashflow ABC missing');
+     entry.explanation='Individuell im ABC gespeicherte Cashflow-Erklärung für den Test.';
+     NICSettings.current.meta.immobilienABC=JSON.stringify(data);return before||'';
+    });
+    const cfTitle=page.locator('#rentCashflowKpi .name .nic-abc-term'),cfIcon=page.locator('#rentCashflowKpi .nic-abc-kpi-info');
+    for(const trigger of [cfTitle,cfIcon]){await trigger.click();await popup.waitFor();assert((await popup.innerText()).includes('Individuell im ABC gespeicherte Cashflow-Erklärung für den Test.'));await popup.locator('.nic-abc-context-close').click();}
+    await page.evaluate(()=>{NICSettings.current.meta.immobilienABC=JSON.stringify(JSON.parse(NICSettings.current.meta.immobilienABC).filter(row=>row.id!=='cashflow'));NICABC.showHints();});
+    await cfIcon.waitFor({state:'detached'});assert.equal(await cfTitle.count(),0,'No ghost link or icon after removal of ABC term');
+    await page.evaluate(saved=>{NICSettings.current.meta.immobilienABC=saved;NICABC.showHints();},savedABC);
+    await cfIcon.waitFor({state:'visible'});
     const remainingIcons=await page.locator('.app>main .info-btn[data-info]:visible, .app>main .rent-info-dot[data-info]:visible').count();
     assert.equal(remainingIcons,0,'Other migrated calculator information icons stay hidden');
    }
