@@ -53,7 +53,7 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
    await navigate('rent');
    const state=page.locator('#rentState'),plz=page.locator('#rentPostalCode'),rent=page.locator('#rentColdRent'),area=page.locator('#rentArea'),ref=page.locator('#rentMarketReference');
    const region=page.locator('#rentMarketRentKpi'),regionRate=page.locator('#rentMarketRentSqm'),regionAmount=page.locator('#rentMarketRentResult');
-   const expectedOrder=['Deine Miete','Miete in der Region','Erforderliche Break-even-Miete','Kaufpreisfaktor','Cashflow pro Monat','Bruttomietrendite','Nettomietrendite','Rendite auf dein Eigenkapital','Tilgung / Vermögensaufbau'];
+   const expectedOrder=['Deine Miete','Miete in der Region','Erforderliche Break-even-Miete','Kaufpreisfaktor','Cashflow','Bruttomietrendite','Nettomietrendite','Rendite auf dein Eigenkapital','Tilgung / Vermögensaufbau'];
    const cards=page.locator('#rentSection .rent-ordered .kpi');
    assert.equal(await cards.count(),9,'Exactly nine result tiles; no duplicate Break-even');
    assert.deepEqual((await cards.locator('.name').allTextContents()).map(x=>x.replace(/i$/,'').replace(/\u00ad/g,'').trim()),expectedOrder);
@@ -100,6 +100,27 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
    await rent.fill('850');await area.fill('70');await page.waitForTimeout(300);assert.equal(await rent.inputValue(),'850');assert.equal(await rent.getAttribute('data-nic-estimate'),null);assert.doesNotMatch(await page.evaluate(()=>window.NICRentPriceReference()),/^Automatisch angesetzter/);
    assert(!(await ref.isVisible()),'Source below the input is hidden for manual rent');
    assert.match(await regionAmount.innerText(),/848/);assert.match(await region.innerText(),/Quelle: Deutschlandatlas/);assert.match(await page.locator('#rentOwnRentResult').innerText(),/850/);
+   // Use actual calculated ratings, including the longer factor badge. The
+   // narrow result cards must always place each badge below its number and
+   // above its description, not merely wrap when an amount happens to be long.
+   await page.locator('#rentPurchase').fill('285600');
+   assert.equal(await page.locator('#rentFactorRating').innerText(),'Mäßig / Teuer');
+   assert.equal(await page.locator('#rentCashflowKpi .name').innerText(),'Cashflow');
+   assert.equal(await page.locator('#rentCashflowKpi .note').innerText(),'bei Vermietung');
+   const checkBadges=async mobile=>{
+    const result=await page.locator('#rentFactorKpi,#rentCashflowKpi').evaluateAll(cards=>cards.map(card=>{
+     const rect=selector=>{const r=card.querySelector(selector).getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};};
+     const cell=card.getBoundingClientRect();return {card:{left:cell.left,right:cell.right},value:rect('.value'),badge:rect('.rent-kpi-rating'),note:rect('.note'),direction:getComputedStyle(card.querySelector('.rent-kpi-value-row')).flexDirection};
+    }));
+    for(const {card,value,badge,note,direction} of result){
+     assert(badge.left>=card.left-1&&badge.right<=card.right+1,'Rating inside tile '+JSON.stringify(result));
+     assert(note.top>=Math.max(value.bottom,badge.bottom)-1,'Explanation follows value and rating');
+     if(mobile){assert.equal(direction,'column');assert(badge.top>=value.bottom+3&&Math.abs(badge.left-value.left)<=1,'Own left-aligned rating line '+JSON.stringify(result));}
+     else assert.equal(direction,'row','Desktop and tablet remain inline/wrapping');
+    }
+   };
+   await checkBadges(width<=700);
+   if(width===390){await page.setViewportSize({width:844,height:390});await checkBadges(true);await page.setViewportSize({width,height:900});}
    if(width===1440){
     await page.evaluate(()=>{
      const values={rentPurchase:'250000',rentRenovation:'10000',rentHousegeld:'350',rentVacancy:'2',rentManagement:'0',rentMaintenance:'105',rentOtherCosts:'0',rentEquity:'100000',rentLtv:'65',rentInterest:'4.00',rentRepayment:'1.50',rentNotary:'2.00',rentBroker:'0'};
