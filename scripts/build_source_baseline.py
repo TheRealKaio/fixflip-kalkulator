@@ -54,6 +54,7 @@ def publish_rent_data(site, repo):
             "--geography-policy", str(inputs / "geography-policy.json"),
             "--rent-policy", str(tools / "pilot-approved-rent-sources.json"),
             "--created-on", "2026-12-30", "--out", str(candidate), "--policy-out", str(policy)], check=True)
+        subprocess.run([sys.executable, str(tools / "add-local-markets.py"), str(candidate), str(policy), str(repo / "data" / "rent-data-local")], check=True)
         subprocess.run(["node", str(tools / "public-manifest.cjs"), str(candidate), str(policy), str(source)], check=True, stdout=subprocess.DEVNULL)
         copy_rent_manifest(site, source)
 

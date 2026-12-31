@@ -334,3 +334,9 @@ V8.452 hat den GitHub-Testlauf 52863764566 bestanden; Vorschau erreichbar und ST
 
 ### Ergebnislayout – Prüfkorrektur V8.454 (31.12.2026)
 Der V8.453-Testlauf 52866017964 hat zwei zusätzliche Layoutprüfungen nicht bestanden: Monats-Einheit folgte nicht einer der zentralen Admin-Schriftgrößen; die allgemeine Prüfung einzelner Restkacheln berücksichtigte die ausdrücklich gewünschte vollbreite Tilgungszeile und Vergleichsgruppe nicht. V8.454 ordnet die Einheit der Hinweisgröße zu und prüft die exakte bestätigte Mietvergleichsstruktur (3/2/3/1) mit vollständiger Breite der ersten und letzten Zeile. Keine Lockerung der übrigen Layoutregeln, keine Rechenänderung.
+
+### Lokale Mietdaten V8.455 (31.12.2026)
+Hamburg und Berlin erhalten unabhängige geografisch zugeordnete städtische
+Teilmärkte zusätzlich zur Kreis-/Landesbasis; siehe docs/MIETDATENMODUL.md.
+Keine Änderung anderer Kalkulatoren, Datenbank oder Produktionssystem.
+Weitere Großstädte und Ballungsräume werden bei geprüfter Quelle ergänzt.

@@ -1188,3 +1188,10 @@ Herunterladen und Teilen werden je Kalkulator separat unter Inhalte und Nutzerzu
   Eingabe verschwindet sie dort, nicht jedoch im Ergebnis oder Bericht.
 - Die Mietvergleichskacheln nutzen vorhandene Kalkulationen und Mietdaten;
   eigene Werte und Break-even bleiben unabhängig von der Marktorientierung.
+
+- 31.12.2026, Vermietung: Soweit belastbare lokale Angebotsmietdaten vorliegen,
+  wird die bestehende PLZ automatisch dem passenden Stadtteil/Teilmarkt
+  (ggf. gewichtete mehrere Teilmärkte) zugeordnet. „Abgeleiteter Richtwert“
+  in den Details, bei mehreren Teilmärkten deren veröffentlichte Werte als
+  Spanne, Quelle und Datenstand sichtbar; kein zusätzliches Eingabefeld,
+  keine individuelle Lagebewertung und keine Überschreibung manueller Mieten.

@@ -58,7 +58,7 @@
   function validateSnapshot(snapshot,policy,options={}){
     const testMode=options.testMode===true,asOf=dateAt(options.asOf||new Date().toISOString().slice(0,10));
     const approvals=validatePolicy(policy,{testMode});
-    exact(snapshot,['schemaVersion','id','createdOn','synthetic','coverageStates','geography','records'],['districtPartitions'],'snapshot');
+    exact(snapshot,['schemaVersion','id','createdOn','synthetic','coverageStates','geography','records'],['districtPartitions','localMarkets'],'snapshot');
     requireThat(snapshot.schemaVersion===1&&id(snapshot.id)&&snapshot.synthetic===testMode&&date(snapshot.createdOn)&&snapshot.createdOn<=asOf,'invalid snapshot metadata');
     requireThat(Array.isArray(snapshot.coverageStates)&&snapshot.coverageStates.length>0&&snapshot.coverageStates.every(state)&&new Set(snapshot.coverageStates).size===snapshot.coverageStates.length,'invalid coverage states');
     const coverage=new Set(snapshot.coverageStates),geo=snapshot.geography;
@@ -159,7 +159,45 @@
       }
       requireThat(row.regional.min===values[0]&&row.regional.max===values.at(-1)&&Math.abs(row.value-expectedValue)<=1e-9,'regional indicator is not the documented median or weighted mean of district means');
     }
-    return {snapshot,approvals,states,kreise,municipalities,postalCodes,coverage,rowsByGeo,partitions,asOf};
+    const localPostal=new Map();
+    if(snapshot.localMarkets!==undefined){
+      requireThat(Array.isArray(snapshot.localMarkets),'local markets must be an array');
+      for(const set of snapshot.localMarkets){
+        exact(set,['state','market','geography','markets','postal','inputSha256'],[],'local market dataset');
+        const meta=set.market, g=set.geography;
+        exact(meta,['name','sourceId','sourceUrl','license','licenseUrl','publishedOn','periodStart','periodEnd','stock','statistic','method'],[],'local market metadata');
+        exact(g,['sourceId','name','url','license','licenseUrl','asOf','weightMethod'],['weightUrl','postalUrl'],'local geography metadata');
+        const source=approvals.get(meta.sourceId),geoSource=approvals.get(g.sourceId);
+        requireThat(coverage.has(set.state)&&source?.role==='rent'&&geoSource?.role==='geography'&&source.name===meta.name&&source.url===meta.sourceUrl&&source.license===meta.license&&source.licenseUrl===meta.licenseUrl&&geoSource.name===g.name&&geoSource.url===g.url&&geoSource.license===g.license&&geoSource.licenseUrl===g.licenseUrl,'unapproved local market/geography source');
+        requireThat(date(meta.periodStart)&&date(meta.periodEnd)&&date(meta.publishedOn)&&meta.periodStart<=meta.periodEnd&&meta.periodEnd<=meta.publishedOn&&meta.publishedOn<=snapshot.createdOn&&date(g.asOf)&&g.asOf<=snapshot.createdOn&&['all','existing_stock','new_build'].includes(meta.stock)&&['mean','median'].includes(meta.statistic)&&string(meta.method,2000)&&string(g.weightMethod,1000)&&(!g.weightUrl||url(g.weightUrl))&&(!g.postalUrl||url(g.postalUrl)),'invalid local methodology or dates');
+        requireThat(object(set.inputSha256)&&Object.values(set.inputSha256).length>0&&Object.values(set.inputSha256).every(x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)),'local input hashes required');
+        const markets=new Map(),seenPostal=new Set();
+        requireThat(Array.isArray(set.markets)&&set.markets.length>0&&Array.isArray(set.postal),'local market rows required');
+        for(const m of set.markets){
+          exact(m,['id','name','value','sampleCount'],[],'local source market');
+          requireThat(id(m.id)&&!markets.has(m.id)&&string(m.name)&&amount(m.value)&&(m.sampleCount===null?source.allowUnknownSample:count(m.sampleCount)&&m.sampleCount>=source.minSample),'invalid local market or insufficient sample');
+          markets.set(m.id,m);
+        }
+        for(const row of set.postal){
+          exact(row,['plz','components','unmappedWeight'],[],'local postal mapping');
+          requireThat(postal(row.plz)&&!seenPostal.has(row.plz)&&Array.isArray(row.components)&&row.components.length>0&&Number.isSafeInteger(row.unmappedWeight)&&row.unmappedWeight>=0,'invalid local postal row');
+          seenPostal.add(row.plz);
+          const components=new Set();let total=0;
+          for(const c of row.components){
+            exact(c,['id','weight'],[],'local geographic weight');
+            requireThat(markets.has(c.id)&&!components.has(c.id)&&count(c.weight),'invalid local market weight');
+            components.add(c.id);total+=c.weight;
+          }
+          requireThat(Number.isSafeInteger(total+row.unmappedWeight),'local weight overflow');
+          const key=set.state+'|'+row.plz;
+          requireThat(!localPostal.has(key),'ambiguous local postal dataset');
+          // No invented market value for underrepresented or unmapped postal areas.
+          if(total<20||total/(total+row.unmappedWeight)<.8)continue;
+          localPostal.set(key,{meta,g,source,geoSource,markets,row,total});
+        }
+      }
+    }
+    return {snapshot,approvals,states,kreise,municipalities,postalCodes,coverage,rowsByGeo,partitions,localPostal,asOf};
   }
   function resolve(query,index){
     const {states,kreise,municipalities,postalCodes}=index;
@@ -215,7 +253,27 @@
       lex(b.publishedOn,a.publishedOn)||
       (b.sampleCount??0)-(a.sampleCount??0)||
       lex(a.id,b.id);
+    function localQuote(query){
+      if(query.metric!=='asking'||!query.state||!postal(query.plz)||query.municipality||query.kreis)return null;
+      const local=index.localPostal.get(query.state+'|'+query.plz);if(!local)return null;
+      // The selected state explicitly scopes an official local mapping, including
+      // postal areas on city/state borders. Validate all other user query fields.
+      const {plz,...rest}=query;try{resolve(rest,index);}catch(_){return null;}
+      const {meta,g,source,geoSource,markets,row,total}=local;
+      const ageDays=days(index.asOf,meta.periodEnd);
+      if(ageDays>source.freshDays||days(index.asOf,g.asOf)>geoSource.maxAgeDays||
+         (query.stock!==undefined&&meta.stock!=='all'&&query.stock!==meta.stock))return null;
+      const components=row.components.map(c=>({...markets.get(c.id),weight:c.weight})).sort((a,b)=>b.weight-a.weight);
+      const value=components.reduce((sum,c)=>sum+c.value*c.weight,0)/total;
+      return {status:'ok',metric:'asking',unit:UNIT,statistic:'local_market_weighted_values',value,quantiles:{},sampleCount:null,regionalExtent:null,
+        geography:{level:'plz',id:plz,name:plz},fallback:false,fallbackReason:null,
+        scope:{propertyType:'apartment',stock:meta.stock,area:null,constructionYear:null},period:{start:meta.periodStart,end:meta.periodEnd},publishedOn:meta.publishedOn,ageDays,stale:false,
+        localMarket:{components,min:Math.min(...components.map(c=>c.value)),max:Math.max(...components.map(c=>c.value)),totalWeight:total,unmappedWeight:row.unmappedWeight,weightMethod:g.weightMethod,geometryUrl:g.url,postalUrl:g.postalUrl??null,weightUrl:g.weightUrl??null,statistic:meta.statistic},
+        accuracy:{geographyResolution:'postal_to_local_markets',sampleKnown:false,areaMatched:false,constructionYearMatched:false,method:meta.method},
+        provenance:{snapshotId:index.snapshot.id,recordId:meta.sourceId+'-'+plz,dataset:meta.sourceId,sourceId:source.id,sourceName:source.name,sourceUrl:source.url,sourceReference:meta.sourceUrl,license:source.license,licenseUrl:source.licenseUrl,geographySourceId:g.sourceId,geographySourceName:g.name,geographyAsOf:g.asOf,geographyLicense:g.license,geographyLicenseUrl:g.licenseUrl}};
+    }
     function getQuote(query){
+      if(object(query)){const local=localQuote(query);if(local)return local;}
       let resolved;
       try{resolved=resolve(query,index);}catch(error){return {status:'invalid_query',reason:error.message};}
       const candidates=resolved.candidates;

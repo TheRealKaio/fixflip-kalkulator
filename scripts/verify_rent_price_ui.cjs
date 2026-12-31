@@ -70,6 +70,17 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
    await plz.fill('22846');await page.waitForFunction(()=>document.getElementById('rentMarketRentSqm').textContent.includes('12,12')&&document.getElementById('rentMarketRentSqm').textContent.includes('Segeberg'));
    await page.waitForFunction(()=>window.rentalCalculation().coldRent===848);assert.equal(await rent.inputValue(),'848');assert.match(await regionRate.innerText(),/Kreis Segeberg/);assert.match(await regionAmount.innerText(),/848/);
    assert.match(await ref.innerText(),/Quelle: Deutschlandatlas \/ BBSR/);
+   // Actual licensed city submarket snapshots and weighted geo joins.
+   await state.selectOption('Hamburg');await plz.fill('22765');
+   await page.waitForFunction(()=>document.getElementById('rentMarketRentSqm').textContent.includes('18,94'));
+   assert.equal(await rent.inputValue(),'1326');assert.match(await region.innerText(),/Teilmarkt/);assert.match(await ref.innerText(),/Hamburger Teilmärkte/);
+   await plz.fill('22457');await page.waitForFunction(()=>document.getElementById('rentMarketRentSqm').textContent.includes('15,04'));
+   assert.equal(await rent.inputValue(),'1053');assert.match(await page.evaluate(()=>window.NICRentPriceReference()),/Keine direkt erhobene PLZ-Miete/);
+   await state.selectOption('Berlin');await plz.fill('10115');await page.waitForFunction(()=>document.getElementById('rentMarketRentSqm').textContent.includes('22,83'));
+   assert.match(await ref.innerText(),/IBB Berlin/);assert.match(await region.innerText(),/Teilmarkt/);
+   await plz.fill('12679');await page.waitForFunction(()=>document.getElementById('rentMarketRentSqm').textContent.includes('9,34'));
+   await state.selectOption('Schleswig-Holstein');await plz.fill('22846');await page.waitForFunction(()=>document.getElementById('rentMarketRentSqm').textContent.includes('12,12'));
+   assert.equal(await rent.inputValue(),'848');
    const disclosure=region.locator('details.rent-price-provenance');assert.equal(await disclosure.getAttribute('open'),null);
    await disclosure.locator('summary').click();assert.match(await disclosure.innerText(),/OpenStreetMap/);assert(await disclosure.getAttribute('open')!==null);await disclosure.locator('summary').click();assert.equal(await rent.inputValue(),'848');
    assert.equal(await page.locator('#rentPriceUse').count(),0,'No extra takeover button');

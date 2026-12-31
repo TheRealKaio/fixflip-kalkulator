@@ -133,6 +133,17 @@
   const source=q.provenance?.sourceName||'Quelle nicht ausgewiesen';
   const type=q.metric==='asking'?'Angebotsmiete':q.metric==='contract'?'Neuvertragsmiete':'Bestandsmiete';
   const basis=q.statistic==='housing_stock_weighted_district_means'?'bestandsgewichteter Kreisrichtwert':q.statistic==='median_of_district_means'?'Median der Kreismittelwerte':q.statistic==='mean'?'Mittelwert':'Median';
+  if(q.localMarket){
+   const l=q.localMarket,dominant=l.components[0],localName=l.components.length===1?dominant.name:'gewichtete Teilmärkte';
+   const range=l.min!==l.max?' · Teilmarktwerte: '+decimal(l.min)+'–'+decimal(l.max)+' €/m²':'';
+   const stock=q.scope?.stock==='all'?' · Bestand/Neubau nicht getrennt':'';
+   const named=l.components.slice(0,3).map(c=>c.name+' '+decimal(c.value)+' €/m²').join('; ')+(l.components.length>3?'; weitere Teilmärkte':'');
+   const regionText='PLZ '+name+': '+decimal(q.value)+' €/m² (abgeleiteter Richtwert)';
+   const geo=q.provenance?.geographySourceName||'amtliche Geodaten';
+   const detail=regionText+range+' · '+type+' '+yr+stock+' · Teilmärkte: '+named+' · Quelle: '+source+' · Zuordnung: '+geo+' · '+l.weightMethod+' · '+(q.accuracy?.method||'')+' · Keine direkt erhobene PLZ-Miete.';
+   const resultNote=type+' '+yr+' · '+localName+range+stock;
+   return {detail,short:regionText+range+' · '+type+' '+yr,regionLabel:'PLZ '+name,period:yr,resultNote,source:source.includes('Investitionsbank Berlin')?'IBB Berlin':source.includes('Hamburger Mietwohnungsteilmärkte')?'Hamburger Teilmärkte':source};
+  }
   const regionText=`${level} ${name}: ${decimal(q.value)} €/m² (${basis})`;
   let range='';const lo=q.quantiles?.p25,hi=q.quantiles?.p75;if(Number.isFinite(lo)&&Number.isFinite(hi))range=` · mittlere 50 %: ${decimal(lo)}–${decimal(hi)} €/m²`;
   const e=q.regionalExtent;const min=e?.min??e?.low,max=e?.max??e?.high;if(!range&&Number.isFinite(min)&&Number.isFinite(max)&&min!==max)range=` · Kreismittel: ${decimal(min)}–${decimal(max)} €/m²`;
@@ -162,6 +173,7 @@
   const summary=document.createElement('summary');summary.textContent='Quelle: '+info.source+' · Details';
   const attribution=document.createElement('div');attribution.className='rent-price-attribution';attribution.textContent=info.detail;
   details.append(summary,attribution);resultDetails?.append(details);
+  if(q.localMarket){for(const [title,href] of [['Mietdatenquelle',q.provenance?.sourceUrl],['Mietdaten-Lizenz',q.provenance?.licenseUrl],['Geodaten-Lizenz',q.provenance?.geographyLicenseUrl],['Gebietszuordnung',q.localMarket.geometryUrl],['PLZ-Geometrien',q.localMarket.postalUrl],['Gewichte',q.localMarket.weightUrl]]){if(href){const a=document.createElement('a');a.textContent=title;a.href=href;a.target='_blank';a.rel='noopener noreferrer';a.className='rent-price-data-link';attribution.append(' · ',a);}}}
   if(q.provenance?.postalSourceName&&postalDownload){const link=document.createElement('a');link.href=postalDownload;link.download='';link.textContent='PLZ-Datendownload';link.className='rent-price-data-link';const osm=document.createElement('a');osm.href='https://www.openstreetmap.org/copyright';osm.target='_blank';osm.rel='noopener noreferrer';osm.textContent='© OpenStreetMap / ODbL';osm.className='rent-price-data-link';attribution.append(' · ',link,' · ',osm);if(postalAttributionUrl){const license=document.createElement('a');license.href=postalAttributionUrl;license.textContent='PLZ-Lizenz & Quellen';license.target='_blank';license.rel='noopener noreferrer';license.className='rent-price-data-link';attribution.append(' · ',license);}}
   paintAmount(q);updateSummary(window.rentalCalculation?.());
  }

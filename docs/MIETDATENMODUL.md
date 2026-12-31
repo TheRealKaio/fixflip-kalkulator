@@ -211,3 +211,72 @@ ImmoCheck behält 40 % ausdrücklich als konservative, überschreibbare
 Kalkulationsannahme bei; maßgeblich sind Wirtschaftsplan und tatsächliche
 Kostenverteilung der WEG. Keine Doppelzählung der WEG-Verwaltung oder
 gemeinschaftlichen Rücklage in gesonderten Kostenpositionen.
+
+## V8.455 – kleinräumige Angebotsmieten in Hamburg und Berlin (31.12.2026)
+
+Die bundesweite Kreis-/Landesbasis bleibt erhalten. Bei ausgewähltem Bundesland
+und fünfstelliger PLZ wird zuerst ein unabhängig lizenzierter, aktueller
+städtischer Teilmarkt-Richtwert geprüft. Keine zusätzlichen Eingabefelder.
+Die lokale Zuordnung und die Werte sind eine unabhängige Quelle, nicht ein
+Originalwert je Postleitzahl. Bestand/Neubau in den neuen veröffentlichten
+Tabellen nicht getrennt; die Anzeige und der Bericht kennzeichnen das.
+Die ursprünglichen Deutschlandatlas-Kreiswerte betreffen Wiedervermietungen
+im Bestand (andere Abgrenzung); ohne geeigneten lokalen Wert bleiben sie
+unverändert. Kein Nutzerstandort wird an externe Dienste übermittelt.
+
+- Hamburg: HmbGVBl. Nr. 41 vom 22.12.2026, S. 779–780, Tabellen 3/4:
+  31 amtlich veröffentlichte Teilmarkt-Mittelwerte 2025 (11,47–20,58 €/m²).
+  Nur aggregierte Fakten aus der amtlichen Verordnungsbegründung, keine
+  Drittanbieter-Rohdaten. Grundlage empirica AG, GEWOS, Analyse & Konzepte,
+  Statistisches Bundesamt. Amtliche PLZ-/Stadtteilpolygone LGV Mai 2026,
+  DL-DE-BY 2.0; Zensus 2022 veröffentlichte Anzahl Mietwohnungen je 100-m-Zelle,
+  Zuordnung der Zellmittelpunkte zu PLZ und Stadtteil in EPSG:3035.
+  100 PLZ mit zugeordneten Daten; nur mindestens 20 Gewichte und mindestens
+  80 % Abdeckung aktiviert. Für grenzüberschreitende PLZ gilt der gewählte
+  Hamburger Anteil, nicht der gesamte PLZ-Bereich. 22765: 18,94 €/m²;
+  22457: 15,04 €/m².
+- Berlin: IBB Wohnungsmarktbericht 2025, CC BY 4.0, veröffentlicht 06.03.2026.
+  434 von 542 Planungsräumen mit mindestens 21 Inseraten; sonst 12
+  veröffentlichte Bezirksmittel. Amtlicher RBS-Adressbestand (DL-DE-Zero 2.0,
+  30.06.2026) liefert 403.006 Adresspunkte nach PLZ/Planungsraum, aggregiert
+  (193 PLZ). Gewichte sind Hausnummern, nicht Mietwohnungs- oder Inseratzahlen.
+  10115: 22,83 €/m²; 12679: 9,34 €/m². Keine Einzeladressen im Datenbestand.
+- Quelle, Lizenz, Datenstand, Gewichte und Teile bleiben nachvollziehbar.
+  Die Spanne beschreibt lediglich die einbezogenen Teilmarktmittel, keine
+  Streuung einzelner Wohnungen, keine rechtlich zulässige Höchstmiete.
+  Zu wenig/zu alte Angaben führen zum Kreis-/Landeswert. Zulässige Quellen
+  und Hashes werden in `data/rent-data-local/approved-inputs.json` gepinnt.
+  Die lokalen Teilmarktdateien sind ein unabhängiger Bestandteil des
+  digest-geprüften, staatenweise bereitgestellten Snapshots.
+- München, Köln, Düsseldorf, Frankfurt, Dresden, Leipzig, Stuttgart und
+  Ballungsräume: weitere Datenprüfung offen. Bereits sichtbare kommunale
+  Teilmarkt-Publikationen sind nicht automatisch kommerziell weiterverwendbar;
+  ohne Nutzungsgrundlage und vollständige eindeutige Zuordnung kein Einbau.
+  Zensus-Bestandsmieten 2022 nicht als aktuelle Angebotsmiete ausgeben.
+
+### Bundesweite amtliche Suchpriorität (noch kein zusätzlicher Mietwert)
+
+Die BBSR-Raumreferenz 2025, Stand 11.09.2026 (DL-DE-BY 2.0, Quelle:
+Laufende Raumbeobachtung des BBSR), wurde offline normalisiert:
+10.949 Gemeinden; 48 Großstadtregionen mit 61 Zentren, 236 Ergänzungsgebieten,
+1.750 engeren und 2.609 weiteren Pendlerverflechtungsbereichen; 6.293 außerhalb.
+195 Gemeinden haben mindestens 50.000, 79 mindestens 100.000 Einwohner.
+Der Abgleich mit der bestehenden aktuellen amtlichen Ortsliste ergibt
+10.933 gemeinsame AGS von 10.936, also 99,97 %; die abweichenden Schlüssel
+werden nicht geraten. Daten und reproduzierbarer Import:
+`data/rent-geography/municipalities-2025.csv.gz`,
+`data/rent-geography/summary-2025.json`,
+`scripts/rent-data/import-urban-regions.py`. Quelle:
+https://www.bbsr.bund.de/BBSR/DE/forschung/raumbeobachtung/Raumabgrenzungen/downloads/download-referenzen.html
+Diese Klassifikation dient der Recherche und Priorisierung, ist kein
+Mietpreis und wird noch nicht im Frontend ausgeliefert. Kern- und Umland-
+Gebiete, Mittelstädte und ländliche Räume sind getrennt zu behandeln.
+Quellen in gleicher realer Mieten-Kennzahl und vergleichbarem Zeitraum
+bevorzugen; nicht pauschal einen Großstadt-Abschlag erfinden.
+
+Ein erster Hamburg-Backtest (99 PLZ) eines alternativen Modells,
+Zensus-Bestandsmiete 2022 relativ zum Stadtmittel, skaliert auf 2025
+Angebotsmiete, zeigt bei gleicher stadtweiter Angebotsbasis median 6,9 %
+absolute Abweichung, aber bis 32,6 % Abweichung (im Zentrum insbesondere).
+Mit Deutschlandatlas-Bestandsangebotsmittel als Anker median 8,5 %, maximal
+35,8 %. Deshalb kein solcher automatischer Ersatz in der aktuellen Version.

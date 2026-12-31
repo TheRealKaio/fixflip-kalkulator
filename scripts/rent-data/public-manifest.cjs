@@ -53,7 +53,7 @@ function partition(snapshot,state){
   return postalKeys.has(g.id);
  };
  const districtPartitions=snapshot.districtPartitions?.map(p=>({...p,states:p.states.filter(x=>x.state===state)})).filter(p=>p.states.length);
- return {...snapshot,...(districtPartitions?{districtPartitions}:{}),coverageStates:[state],geography:{...geo,states:geo.states.filter(s=>stateKeys.has(s.id)),kreise,municipalities,postalCodes,completeKreisStates:geo.completeKreisStates.filter(s=>s===state)},records:snapshot.records.filter(recordFilter)};
+ return {...snapshot,...(districtPartitions?{districtPartitions}:{}),...(snapshot.localMarkets?{localMarkets:snapshot.localMarkets.filter(x=>x.state===state)}:{}),coverageStates:[state],geography:{...geo,states:geo.states.filter(s=>stateKeys.has(s.id)),kreise,municipalities,postalCodes,completeKreisStates:geo.completeKreisStates.filter(s=>s===state)},records:snapshot.records.filter(recordFilter)};
 }
 function deriveRegional(snapshot,policy,options={}){
  core.validateSnapshot(snapshot,policy,options);

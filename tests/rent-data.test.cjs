@@ -153,3 +153,22 @@ test('historical district boundary and housing-stock weights are explicit and ve
  assert.equal(l.getQuote({metric:'asking',kreis:'01003'}).value,13.5);
  const invalid=clone(s);invalid.records.find(x=>x.id==='weighted-state').regional.weights[0].count=200;assert.throws(()=>lookup(invalid,p),/weighted mean/);
 });
+test('local market overlay uses state-scoped postal weights, honors sample and coverage limits, and falls back without fabricating a quote',()=>{
+ const s=fixture(),p=clone(policy);p.sources.push(approved('city-geo','geography'));
+ s.localMarkets=[{state:'DE-HH',market:{name:'Synthetic source-a',sourceId:'source-a',sourceUrl:'https://example.invalid/source-a',license:'TEST-ONLY',licenseUrl:'https://example.invalid/license',publishedOn:'2026-09-01',periodStart:'2026-01-01',periodEnd:'2026-06-30',stock:'all',statistic:'mean',method:'Test only'},
+ geography:{sourceId:'city-geo',name:'Synthetic city-geo',url:'https://example.invalid/city-geo',license:'TEST-ONLY',licenseUrl:'https://example.invalid/license',asOf:'2026-01-01',weightMethod:'Test only'},
+ markets:[{id:'m-a',name:'A',value:10,sampleCount:40},{id:'m-b',name:'B',value:20,sampleCount:40}],
+ postal:[{plz:'99991',components:[{id:'m-a',weight:30},{id:'m-b',weight:70}],unmappedWeight:0},{plz:'99993',components:[{id:'m-a',weight:30}],unmappedWeight:20},{plz:'99996',components:[{id:'m-a',weight:100}],unmappedWeight:0}],
+ inputSha256:{test:'a'.repeat(64)}}];
+ const l=lookup(s,p), q=l.getQuote({metric:'asking',state:'DE-HH',plz:'99991',stock:'existing_stock'});
+ assert.equal(q.value,17);assert.equal(q.statistic,'local_market_weighted_values');assert.equal(q.sampleCount,null);assert.equal(q.localMarket.min,10);assert.equal(q.localMarket.max,20);assert.equal(q.scope.stock,'all');assert.equal(q.localMarket.totalWeight,100);
+ assert.equal(l.getQuote({metric:'asking',state:'DE-HH',plz:'99996'}).value,10);
+ assert.equal(l.getQuote({metric:'asking',state:'DE-HH',plz:'99993'}).geography.level,'municipality');
+ assert.equal(l.getQuote({metric:'asking',state:'DE-SH',plz:'99991'}).status,'invalid_query');
+ assert.equal(l.getQuote({metric:'asking',state:'DE-HH',plz:'99991',area:-1}).status,'invalid_query');
+ assert.equal(l.getQuote({metric:'asking',state:'DE-HH'}).geography.level,'state');
+ assert.equal(l.getQuote({metric:'existing',state:'DE-HH',plz:'99991'}).value,8);
+ assert(!require('../scripts/rent-data/public-manifest.cjs').partition(s,'DE-SH').localMarkets.length);
+ const bad=clone(s);bad.localMarkets[0].markets[0].sampleCount=2;assert.throws(()=>lookup(bad,p),/sample/);
+ const broken=clone(s);broken.localMarkets[0].postal[0].components[0].id='missing';assert.throws(()=>lookup(broken,p),/weight/);
+});

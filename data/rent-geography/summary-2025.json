@@ -1,0 +1,946 @@
+{
+  "source": "Bundesinstitut für Bau-, Stadt- und Raumforschung: Laufende Raumbeobachtung des BBSR",
+  "sourceUrl": "https://www.bbsr.bund.de/BBSR/DE/forschung/raumbeobachtung/Raumabgrenzungen/downloads/download-referenzen.html",
+  "download": "https://www.bbsr.bund.de/BBSR/DE/forschung/raumbeobachtung/Raumabgrenzungen/downloads/raumgliederungen-referenzen-2025.xlsx?__blob=publicationFile&v=3",
+  "asOf": "2025-12-31",
+  "publishedOn": "2026-09-11",
+  "license": "Datenlizenz Deutschland – Namensnennung – Version 2.0",
+  "licenseUrl": "https://www.govdata.de/dl-de/by-2-0",
+  "inputSha256": "083f7740c3cf2d858c79482e63ca6c7e4680248c5bd6e207ebc9df6ede953525",
+  "normalizedSha256": "5fbf1f4dfe56a0ce0959f20edc32ba49698f85de1ea3f1b9fb3a64db9c7509c8",
+  "municipalities": 10949,
+  "zones": {
+    "0": 6293,
+    "1": 61,
+    "4": 2609,
+    "3": 1750,
+    "2": 236
+  },
+  "citiesPopulationAtLeast50000": 195,
+  "citiesPopulationAtLeast100000": 79,
+  "regionCount": 48,
+  "regions": [
+    {
+      "id": "110000000",
+      "population": 5252914,
+      "zones": {
+        "1": 2,
+        "4": 64,
+        "3": 46,
+        "2": 17
+      },
+      "centers": [
+        {
+          "ags": "11000000",
+          "name": "Berlin, Stadt",
+          "population": 3700577
+        },
+        {
+          "ags": "12054000",
+          "name": "Potsdam, Stadt",
+          "population": 185137
+        }
+      ],
+      "name": "Berlin-Potsdam"
+    },
+    {
+      "id": "064120000",
+      "population": 4640444,
+      "zones": {
+        "1": 4,
+        "2": 43,
+        "3": 123,
+        "4": 255
+      },
+      "centers": [
+        {
+          "ags": "06411000",
+          "name": "Darmstadt, Wissenschaftsstadt",
+          "population": 168253
+        },
+        {
+          "ags": "06412000",
+          "name": "Frankfurt am Main, Stadt",
+          "population": 760656
+        },
+        {
+          "ags": "06414000",
+          "name": "Wiesbaden, Landeshauptstadt",
+          "population": 288584
+        },
+        {
+          "ags": "07315000",
+          "name": "Mainz, Stadt",
+          "population": 223888
+        }
+      ],
+      "name": "Frankfurt-Wiesbaden-Mainz-Darmstadt"
+    },
+    {
+      "id": "059130000",
+      "population": 4465064,
+      "zones": {
+        "1": 3,
+        "3": 15,
+        "4": 17,
+        "2": 10
+      },
+      "centers": [
+        {
+          "ags": "05113000",
+          "name": "Essen, Stadt",
+          "population": 573618
+        },
+        {
+          "ags": "05911000",
+          "name": "Bochum, Stadt",
+          "population": 358880
+        },
+        {
+          "ags": "05913000",
+          "name": "Dortmund, Stadt",
+          "population": 600880
+        }
+      ],
+      "name": "Dortmund-Essen-Bochum"
+    },
+    {
+      "id": "051110000",
+      "population": 3786435,
+      "zones": {
+        "1": 3,
+        "3": 14,
+        "4": 15,
+        "2": 13
+      },
+      "centers": [
+        {
+          "ags": "05111000",
+          "name": "Düsseldorf, Stadt",
+          "population": 619444
+        },
+        {
+          "ags": "05114000",
+          "name": "Krefeld, Stadt",
+          "population": 230738
+        },
+        {
+          "ags": "05116000",
+          "name": "Mönchengladbach, Stadt",
+          "population": 267176
+        }
+      ],
+      "name": "Düsseldorf-Mönchengladbach-Krefeld"
+    },
+    {
+      "id": "020000000",
+      "population": 3588652,
+      "zones": {
+        "4": 214,
+        "3": 186,
+        "2": 14,
+        "1": 1
+      },
+      "centers": [
+        {
+          "ags": "02000000",
+          "name": "Hamburg, Freie und Hansestadt",
+          "population": 1869473
+        }
+      ],
+      "name": "Hamburg"
+    },
+    {
+      "id": "053150000",
+      "population": 3530879,
+      "zones": {
+        "3": 29,
+        "1": 2,
+        "2": 14,
+        "4": 103
+      },
+      "centers": [
+        {
+          "ags": "05314000",
+          "name": "Bonn, Stadt",
+          "population": 323587
+        },
+        {
+          "ags": "05315000",
+          "name": "Köln, Stadt",
+          "population": 1025523
+        }
+      ],
+      "name": "Köln-Bonn"
+    },
+    {
+      "id": "091620000",
+      "population": 3364949,
+      "zones": {
+        "1": 1,
+        "4": 113,
+        "3": 101,
+        "2": 28
+      },
+      "centers": [
+        {
+          "ags": "09162000",
+          "name": "München, Landeshauptstadt",
+          "population": 1505036
+        }
+      ],
+      "name": "München"
+    },
+    {
+      "id": "081110000",
+      "population": 2798108,
+      "zones": {
+        "1": 1,
+        "3": 59,
+        "2": 13,
+        "4": 102
+      },
+      "centers": [
+        {
+          "ags": "08111000",
+          "name": "Stuttgart, Landeshauptstadt",
+          "population": 609365
+        }
+      ],
+      "name": "Stuttgart"
+    },
+    {
+      "id": "032410001",
+      "population": 1723485,
+      "zones": {
+        "4": 49,
+        "3": 26,
+        "1": 1,
+        "2": 4
+      },
+      "centers": [
+        {
+          "ags": "03241001",
+          "name": "Hannover, Landeshauptstadt",
+          "population": 522803
+        }
+      ],
+      "name": "Hannover"
+    },
+    {
+      "id": "095640000",
+      "population": 1665861,
+      "zones": {
+        "4": 66,
+        "3": 96,
+        "2": 13,
+        "1": 2
+      },
+      "centers": [
+        {
+          "ags": "09562000",
+          "name": "Erlangen",
+          "population": 116450
+        },
+        {
+          "ags": "09564000",
+          "name": "Nürnberg",
+          "population": 531159
+        }
+      ],
+      "name": "Nürnberg-Erlangen"
+    },
+    {
+      "id": "082220000",
+      "population": 1556734,
+      "zones": {
+        "4": 118,
+        "3": 42,
+        "2": 7,
+        "1": 2
+      },
+      "centers": [
+        {
+          "ags": "07314000",
+          "name": "Ludwigshafen am Rhein, Stadt",
+          "population": 177355
+        },
+        {
+          "ags": "08222000",
+          "name": "Mannheim, Universitätsstadt",
+          "population": 319536
+        }
+      ],
+      "name": "Mannheim-Ludwigshafen"
+    },
+    {
+      "id": "057110000",
+      "population": 1224936,
+      "zones": {
+        "4": 15,
+        "1": 1,
+        "2": 3,
+        "3": 11
+      },
+      "centers": [
+        {
+          "ags": "05711000",
+          "name": "Bielefeld, Stadt",
+          "population": 331419
+        }
+      ],
+      "name": "Bielefeld"
+    },
+    {
+      "id": "040110000",
+      "population": 1178250,
+      "zones": {
+        "4": 47,
+        "3": 12,
+        "1": 1
+      },
+      "centers": [
+        {
+          "ags": "04011000",
+          "name": "Bremen, Stadt",
+          "population": 588413
+        }
+      ],
+      "name": "Bremen"
+    },
+    {
+      "id": "031010000",
+      "population": 1111053,
+      "zones": {
+        "1": 3,
+        "3": 89,
+        "4": 36,
+        "2": 1
+      },
+      "centers": [
+        {
+          "ags": "03101000",
+          "name": "Braunschweig, Stadt",
+          "population": 252811
+        },
+        {
+          "ags": "03102000",
+          "name": "Salzgitter, Stadt",
+          "population": 104433
+        },
+        {
+          "ags": "03103000",
+          "name": "Wolfsburg, Stadt",
+          "population": 129813
+        }
+      ],
+      "name": "Braunschweig-Wolfsburg-Salzgitter"
+    },
+    {
+      "id": "147130000",
+      "population": 1100614,
+      "zones": {
+        "1": 1,
+        "4": 30,
+        "3": 17,
+        "2": 1
+      },
+      "centers": [
+        {
+          "ags": "14713000",
+          "name": "Leipzig, Stadt",
+          "population": 615932
+        }
+      ],
+      "name": "Leipzig"
+    },
+    {
+      "id": "082120000",
+      "population": 1080971,
+      "zones": {
+        "4": 65,
+        "3": 26,
+        "1": 1,
+        "2": 3
+      },
+      "centers": [
+        {
+          "ags": "08212000",
+          "name": "Karlsruhe, Stadt",
+          "population": 309247
+        }
+      ],
+      "name": "Karlsruhe"
+    },
+    {
+      "id": "146120000",
+      "population": 1067785,
+      "zones": {
+        "4": 49,
+        "1": 1,
+        "3": 20,
+        "2": 4
+      },
+      "centers": [
+        {
+          "ags": "14612000",
+          "name": "Dresden, Stadt",
+          "population": 562764
+        }
+      ],
+      "name": "Dresden"
+    },
+    {
+      "id": "100410100",
+      "population": 898465,
+      "zones": {
+        "4": 21,
+        "1": 1,
+        "3": 13,
+        "2": 5
+      },
+      "centers": [
+        {
+          "ags": "10041100",
+          "name": "Saarbrücken, Landeshauptstadt",
+          "population": 182859
+        }
+      ],
+      "name": "Saarbrücken"
+    },
+    {
+      "id": "055150000",
+      "population": 884662,
+      "zones": {
+        "1": 1,
+        "3": 10,
+        "4": 17
+      },
+      "centers": [
+        {
+          "ags": "05515000",
+          "name": "Münster, Stadt",
+          "population": 306368
+        }
+      ],
+      "name": "Münster"
+    },
+    {
+      "id": "053340002",
+      "population": 764511,
+      "zones": {
+        "1": 1,
+        "3": 6,
+        "2": 3,
+        "4": 11
+      },
+      "centers": [
+        {
+          "ags": "05334002",
+          "name": "Aachen, Stadt",
+          "population": 263703
+        }
+      ],
+      "name": "Aachen"
+    },
+    {
+      "id": "097610000",
+      "population": 691735,
+      "zones": {
+        "4": 36,
+        "1": 1,
+        "3": 31,
+        "2": 3
+      },
+      "centers": [
+        {
+          "ags": "09761000",
+          "name": "Augsburg",
+          "population": 301786
+        }
+      ],
+      "name": "Augsburg"
+    },
+    {
+      "id": "010020000",
+      "population": 651825,
+      "zones": {
+        "1": 1,
+        "4": 86,
+        "3": 92,
+        "2": 3
+      },
+      "centers": [
+        {
+          "ags": "01002000",
+          "name": "Kiel, Landeshauptstadt",
+          "population": 251842
+        }
+      ],
+      "name": "Kiel"
+    },
+    {
+      "id": "083110000",
+      "population": 649393,
+      "zones": {
+        "1": 1,
+        "3": 33,
+        "4": 28,
+        "2": 7
+      },
+      "centers": [
+        {
+          "ags": "08311000",
+          "name": "Freiburg im Breisgau, Stadt",
+          "population": 238299
+        }
+      ],
+      "name": "Freiburg im Breisgau"
+    },
+    {
+      "id": "066110000",
+      "population": 597905,
+      "zones": {
+        "3": 21,
+        "1": 1,
+        "2": 3,
+        "4": 24
+      },
+      "centers": [
+        {
+          "ags": "06611000",
+          "name": "Kassel, documenta-Stadt",
+          "population": 196799
+        }
+      ],
+      "name": "Kassel"
+    },
+    {
+      "id": "081210000",
+      "population": 590044,
+      "zones": {
+        "1": 1,
+        "3": 25,
+        "4": 30,
+        "2": 3
+      },
+      "centers": [
+        {
+          "ags": "08121000",
+          "name": "Heilbronn, Universitätsstadt",
+          "population": 132516
+        }
+      ],
+      "name": "Heilbronn"
+    },
+    {
+      "id": "071110000",
+      "population": 573415,
+      "zones": {
+        "1": 1,
+        "4": 178,
+        "3": 30
+      },
+      "centers": [
+        {
+          "ags": "07111000",
+          "name": "Koblenz, Stadt",
+          "population": 113020
+        }
+      ],
+      "name": "Koblenz"
+    },
+    {
+      "id": "084210000",
+      "population": 558210,
+      "zones": {
+        "1": 1,
+        "4": 29,
+        "3": 31,
+        "2": 1
+      },
+      "centers": [
+        {
+          "ags": "08421000",
+          "name": "Ulm, Universitätsstadt",
+          "population": 130288
+        }
+      ],
+      "name": "Ulm"
+    },
+    {
+      "id": "093620000",
+      "population": 552420,
+      "zones": {
+        "4": 34,
+        "3": 43,
+        "1": 1,
+        "2": 1
+      },
+      "centers": [
+        {
+          "ags": "09362000",
+          "name": "Regensburg",
+          "population": 151517
+        }
+      ],
+      "name": "Regensburg"
+    },
+    {
+      "id": "160510000",
+      "population": 538962,
+      "zones": {
+        "1": 1,
+        "3": 28,
+        "4": 57
+      },
+      "centers": [
+        {
+          "ags": "16051000",
+          "name": "Erfurt, Stadt",
+          "population": 217159
+        }
+      ],
+      "name": "Erfurt"
+    },
+    {
+      "id": "034040000",
+      "population": 537442,
+      "zones": {
+        "1": 1,
+        "4": 15,
+        "3": 6,
+        "2": 1
+      },
+      "centers": [
+        {
+          "ags": "03404000",
+          "name": "Osnabrück, Stadt",
+          "population": 166257
+        }
+      ],
+      "name": "Osnabrück"
+    },
+    {
+      "id": "084150061",
+      "population": 530689,
+      "zones": {
+        "2": 6,
+        "3": 23,
+        "4": 10,
+        "1": 1
+      },
+      "centers": [
+        {
+          "ags": "08415061",
+          "name": "Reutlingen, Stadt",
+          "population": 119040
+        }
+      ],
+      "name": "Reutlingen"
+    },
+    {
+      "id": "150030000",
+      "population": 526946,
+      "zones": {
+        "1": 1,
+        "4": 29,
+        "3": 8
+      },
+      "centers": [
+        {
+          "ags": "15003000",
+          "name": "Magdeburg, Landeshauptstadt",
+          "population": 244494
+        }
+      ],
+      "name": "Magdeburg"
+    },
+    {
+      "id": "145110000",
+      "population": 497533,
+      "zones": {
+        "1": 1,
+        "3": 12,
+        "4": 33,
+        "2": 1
+      },
+      "centers": [
+        {
+          "ags": "14511000",
+          "name": "Chemnitz, Stadt",
+          "population": 247252
+        }
+      ],
+      "name": "Chemnitz"
+    },
+    {
+      "id": "010030000",
+      "population": 496151,
+      "zones": {
+        "1": 1,
+        "3": 61,
+        "4": 58,
+        "2": 1
+      },
+      "centers": [
+        {
+          "ags": "01003000",
+          "name": "Lübeck, Hansestadt",
+          "population": 217061
+        }
+      ],
+      "name": "Lübeck"
+    },
+    {
+      "id": "082210000",
+      "population": 494149,
+      "zones": {
+        "4": 26,
+        "3": 13,
+        "1": 1,
+        "2": 2
+      },
+      "centers": [
+        {
+          "ags": "08221000",
+          "name": "Heidelberg, Stadt",
+          "population": 156092
+        }
+      ],
+      "name": "Heidelberg"
+    },
+    {
+      "id": "091610000",
+      "population": 457391,
+      "zones": {
+        "1": 1,
+        "3": 30,
+        "4": 28,
+        "2": 1
+      },
+      "centers": [
+        {
+          "ags": "09161000",
+          "name": "Ingolstadt",
+          "population": 140799
+        }
+      ],
+      "name": "Ingolstadt"
+    },
+    {
+      "id": "096630000",
+      "population": 440786,
+      "zones": {
+        "4": 36,
+        "1": 1,
+        "3": 45,
+        "2": 4
+      },
+      "centers": [
+        {
+          "ags": "09663000",
+          "name": "Würzburg",
+          "population": 133753
+        }
+      ],
+      "name": "Würzburg"
+    },
+    {
+      "id": "031590016",
+      "population": 424075,
+      "zones": {
+        "3": 20,
+        "4": 43,
+        "1": 1
+      },
+      "centers": [
+        {
+          "ags": "03159016",
+          "name": "Göttingen, Stadt",
+          "population": 130521
+        }
+      ],
+      "name": "Göttingen"
+    },
+    {
+      "id": "034030000",
+      "population": 420944,
+      "zones": {
+        "1": 1,
+        "3": 6,
+        "4": 9
+      },
+      "centers": [
+        {
+          "ags": "03403000",
+          "name": "Oldenburg (Oldb), Stadt",
+          "population": 177055
+        }
+      ],
+      "name": "Oldenburg (Oldenburg)"
+    },
+    {
+      "id": "150020000",
+      "population": 396325,
+      "zones": {
+        "1": 1,
+        "4": 7,
+        "3": 6
+      },
+      "centers": [
+        {
+          "ags": "15002000",
+          "name": "Halle (Saale), Stadt",
+          "population": 226186
+        }
+      ],
+      "name": "Halle (Saale)"
+    },
+    {
+      "id": "130030000",
+      "population": 383539,
+      "zones": {
+        "1": 1,
+        "3": 45,
+        "4": 36,
+        "2": 1
+      },
+      "centers": [
+        {
+          "ags": "13003000",
+          "name": "Rostock, Hanse- und Universitätsstadt",
+          "population": 204929
+        }
+      ],
+      "name": "Rostock"
+    },
+    {
+      "id": "057740032",
+      "population": 365862,
+      "zones": {
+        "4": 6,
+        "3": 6,
+        "1": 1
+      },
+      "centers": [
+        {
+          "ags": "05774032",
+          "name": "Paderborn, Stadt",
+          "population": 155906
+        }
+      ],
+      "name": "Paderborn"
+    },
+    {
+      "id": "082310000",
+      "population": 333138,
+      "zones": {
+        "1": 1,
+        "4": 11,
+        "2": 2,
+        "3": 14
+      },
+      "centers": [
+        {
+          "ags": "08231000",
+          "name": "Pforzheim, Stadt",
+          "population": 134422
+        }
+      ],
+      "name": "Pforzheim"
+    },
+    {
+      "id": "073120000",
+      "population": 316632,
+      "zones": {
+        "1": 1,
+        "4": 165,
+        "3": 40
+      },
+      "centers": [
+        {
+          "ags": "07312000",
+          "name": "Kaiserslautern, Stadt",
+          "population": 100247
+        }
+      ],
+      "name": "Kaiserslautern"
+    },
+    {
+      "id": "072110000",
+      "population": 289116,
+      "zones": {
+        "1": 1,
+        "4": 108,
+        "3": 91
+      },
+      "centers": [
+        {
+          "ags": "07211000",
+          "name": "Trier, Stadt",
+          "population": 105054
+        }
+      ],
+      "name": "Trier"
+    },
+    {
+      "id": "040120000",
+      "population": 285663,
+      "zones": {
+        "4": 3,
+        "3": 4,
+        "1": 1
+      },
+      "centers": [
+        {
+          "ags": "04012000",
+          "name": "Bremerhaven, Stadt",
+          "population": 118502
+        }
+      ],
+      "name": "Bremerhaven"
+    },
+    {
+      "id": "059700040",
+      "population": 257181,
+      "zones": {
+        "4": 10,
+        "3": 3,
+        "1": 1
+      },
+      "centers": [
+        {
+          "ags": "05970040",
+          "name": "Siegen, Universitätsstadt",
+          "population": 102450
+        }
+      ],
+      "name": "Siegen"
+    },
+    {
+      "id": "160530000",
+      "population": 231252,
+      "zones": {
+        "1": 1,
+        "4": 67,
+        "3": 42
+      },
+      "centers": [
+        {
+          "ags": "16053000",
+          "name": "Jena, Stadt",
+          "population": 109353
+        }
+      ],
+      "name": "Jena"
+    }
+  ],
+  "zoneDefinitions": {
+    "0": "außerhalb Großstadtregion",
+    "1": "Zentrum",
+    "2": "Ergänzungsgebiet",
+    "3": "engerer Pendlerverflechtungsbereich",
+    "4": "weiterer Pendlerverflechtungsbereich"
+  }
+}
