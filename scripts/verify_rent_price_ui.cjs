@@ -113,19 +113,21 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
     assert.equal(base.housegeld,350);assert.equal(base.nonAlloc,140);assert.equal(base.vacancy,.02);assert.equal(base.coldRent,900);
     const costs=140+base.management+base.maintenance+base.otherCosts,owed=base.monthlyInterest+base.monthlyPrincipal;
     const occupied=900-costs-owed,vacant=-costs-210-owed,expected=.98*occupied+.02*vacant;
-    near(base.recoverableHousegeld,210);near(base.lostCostReimbursement,4.2);near(base.monthlyCashflow,expected);near(base.cashflowOccupied,occupied);near(base.cashflowVacant,vacant);
+    near(base.recoverableHousegeld,210);near(base.lostCostReimbursement,4.2);near(base.monthlyCashflow,occupied);near(base.riskAdjustedCashflow,expected);near(base.cashflowVacant,vacant);
     near(base.breakEvenRent,(costs+owed+4.2)/.98);
     near(base.noi,(900*.98-costs-4.2)*12);near(base.netYield,base.noi/base.totalInvestment);near(base.cashOnCash,expected*12/base.equityUsed);
     assert((await page.locator('#rentBreakEvenRentResult').innerText()).includes(euro(base.breakEvenRent)));
-    assert((await page.locator('#rentCashflowResult').innerText()).includes(euro(expected)));
-    assert.equal(await page.locator('#rentCashflowScenarios').count(),0,'Only the expected Cashflow appears in the KPI; three scenarios are in PDF');
+    assert((await page.locator('#rentCashflowResult').innerText()).includes(euro(occupied)));
+    assert.equal(await page.locator('#rentCashflowKpi .note').innerText(),'bei Vermietung');
+    assert.equal(await page.locator('#rentCashflowScenarios').count(),0,'Only the classical Cashflow appears in the KPI; two cases are in PDF');
     assert((await page.locator('#rentComparisonSummary').innerText()).includes(euro(Math.round(base.breakEvenRent-900))));
-    await setVacancy(0);const zero=await page.evaluate(()=>window.rentalCalculation());near(zero.monthlyCashflow,occupied);near(zero.lostCostReimbursement,0);
-    await setVacancy(100);const full=await page.evaluate(()=>window.rentalCalculation());near(full.monthlyCashflow,vacant);near(full.lostCostReimbursement,210);assert.equal(full.breakEvenRent,null);
+    await setVacancy(0);const zero=await page.evaluate(()=>window.rentalCalculation());near(zero.monthlyCashflow,occupied);near(zero.riskAdjustedCashflow,occupied);near(zero.lostCostReimbursement,0);
+    await setVacancy(100);const full=await page.evaluate(()=>window.rentalCalculation());near(full.monthlyCashflow,occupied);near(full.riskAdjustedCashflow,vacant);near(full.cashflowVacant,vacant);near(full.lostCostReimbursement,210);
+    assert((await page.locator('#rentCashflowResult').innerText()).includes(euro(occupied)),'Classical KPI independent of assumed risk');assert.equal(full.breakEvenRent,null);
     assert.match(await page.locator('#rentBreakEvenRentResult').innerText(),/Nicht erreichbar/);
-    await setVacancy(2); near((await page.evaluate(()=>window.rentalCalculation())).monthlyCashflow,expected);
+    await setVacancy(2); near((await page.evaluate(()=>window.rentalCalculation())).monthlyCashflow,occupied);
     // Open the actual generated PDF, extract its text, and verify all three
-    // scenario values and the separate lost Hausgeld reimbursement.
+    // two scenario values and full recorded Hausgeld.
     await page.evaluate(()=>{
      if(window.NICAccess)window.NICAccess.authorize=async()=>true;
      const create=URL.createObjectURL.bind(URL);window.__rentPdf=null;
@@ -143,7 +145,8 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
     }
     reportText=reportText.replace(/\s+/g,' ').replace(/-\s+/g,'-');
     const exact=n=>new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n)+' EUR';
-    for(const text of ['Cashflow bei Vermietung','Cashflow inkl. Mietausfallrisiko','Cashflow bei vollständigem Mietausfall','Ausfall umlagefähiger Hausgeld-Erstattung',exact(occupied),exact(expected),exact(vacant),exact(-4.2)])assert(reportText.includes(text),'PDF missing '+text);
+    for(const text of ['Cashflow bei Vermietung','Cashflow bei vollständigem Mietausfall','Gesamtes erfasstes Hausgeld',exact(occupied),exact(vacant),exact(-350)])assert(reportText.includes(text),'PDF missing '+text);
+    assert(!reportText.includes('Cashflow inkl. Mietausfallrisiko'),'No third calculated average Cashflow in report');
     await pdf.destroy();await page.evaluate(()=>document.querySelectorAll('a[download]').forEach(a=>a.remove()));
 
     assert(!(await ref.isVisible()));

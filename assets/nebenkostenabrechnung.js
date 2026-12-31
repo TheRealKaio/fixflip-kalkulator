@@ -10,7 +10,7 @@
   const portfolioTileCatalog=Object.freeze([
    ['income','Einnahmen gesamt'],['coldRent','Kaltmieteinnahmen'],['expenses','Ausgaben gesamt (ohne Finanzierung)','Ohne Finanzierung'],
    ['operatingAdvance','Betriebskostenvorauszahlungen'],['heatingAdvance','Heizkostenvorauszahlungen'],['rate','Finanzierungsraten'],
-   ['allocatable','Umlagefähige Kosten'],['nonAllocatable','Nicht umlagefähige Kosten'],['afterFinancing','Cashflow vor Steuern'],['rentPerSqm','Ø Kaltmiete']
+   ['allocatable','Umlagefähige Kosten'],['nonAllocatable','Nicht umlagefähige Kosten'],['afterFinancing','Cashflow bei Vermietung'],['rentPerSqm','Ø Kaltmiete']
   ]);
   const defaultPortfolioTiles=Object.freeze(['income','expenses','coldRent','rate','afterFinancing','rentPerSqm']);
   const portfolioTileLimit=9;
@@ -1691,15 +1691,15 @@ Mit freundlichen Grüßen
      coldRent:['Hinterlegte Kaltmieten aus den Mietverhältnissen und gültigen Mietkonditionen. Mietwechsel, Mietänderungen und Leerstand werden zeitanteilig berücksichtigt.','Summe der zeitanteiligen Hauptkaltmieten und der berücksichtigten Mehrerlöse aus Kurzzeitvermietung. Die Hauptmietkonditionen bleiben unverändert.'],
      shortTermSurplus:['Nur ausdrücklich berücksichtigte, dem Vermieter zufließende Mehrerlöse aus Kurzzeitvermietung. Die reguläre Kaltmiete wird je überlappendem Zeitraum einmal abgezogen; die Nebenkostenabrechnung bleibt unverändert.','Positiver Unterschied aus Kurzzeitmiete und regulärer Hauptkaltmiete im zugehörigen Zeitraum. Bei aktivierter Verrechnung werden zusätzlich die anteiligen Betriebs- und Heizkosten abgezogen. Der Mehrerlös ist bereits in den Kaltmieteinnahmen enthalten.'],
      rate:['Aktuell hinterlegte monatliche Kreditraten auf Objekt- und Einheitenebene. Objektfinanzierungen werden nicht doppelt gezählt; bei der Zuordnung zu Einheiten wird die Wohnfläche berücksichtigt. Ohne hinterlegte Finanzierung wird keine Rate angesetzt.','Summe der Kreditraten (Zinsen + Tilgung) im jeweils ausgewerteten Zeitraum.'],
-     afterFinancing:['Rechnerisches Ergebnis aus den erfassten Einnahmen, Abrechnungskosten und Kreditraten vor Steuern.','Einnahmen gesamt − Ausgaben gesamt (ohne Finanzierung) − Finanzierungsraten.'],
-     availableBalance:['Nur erfasste Soll-Einnahmen, Abrechnungskosten und Kreditraten. Fehlende Beträge sind nicht enthalten; der Saldo ist kein vollständiger Cashflow.','Erfasste Einnahmen − erfasste Ausgaben (ohne Finanzierung) − erfasste Finanzierungsraten.'],
+     afterFinancing:['Rechnerischer Cashflow vor Steuern im ausgewerteten Zeitraum: zeitanteilige Soll-Mieten und Vorauszahlungen (keine bestätigten Zahlungseingänge), vollständige erfasste Wohnungs- und Eigentümerkosten auch bei Leerstand sowie Kreditraten. Aktueller Stand ist eine Soll-Prognose für das gesamte laufende Kalenderjahr; letzte gültige Abrechnungen beziehen sich auf die jeweiligen Abrechnungszeiträume, Jahres- und Zeitraumfilter auf die ausgewerteten Zeiträume.','Einnahmen gesamt − Ausgaben gesamt (ohne Finanzierung) − Finanzierungsraten (Zinsen und Tilgung, einschließlich erfasster oder gekennzeichneter rechnerischer Sondertilgung).'],
+     availableBalance:['Teilbetrag aus erfassten Soll-Einnahmen (keine bestätigten Zahlungseingänge), Abrechnungskosten und Kreditraten vor Steuern. Fehlende Beträge sind nicht enthalten; der Saldo ist kein vollständiger Cashflow. Aktueller Stand ist eine Soll-Prognose für das gesamte laufende Kalenderjahr, nicht nur bis heute. Andere Filter verwenden die ausgewerteten Abrechnungs- bzw. Jahreszeiträume.','Erfasste Einnahmen − erfasste Ausgaben (ohne Finanzierung) − erfasste Finanzierungsraten.'],
      rentPerSqm:['Kaltmieten einschließlich berücksichtigter Kurzzeit-Mehrerlöse und Wohnflächen im gewählten Zeitraum; unterschiedliche Abrechnungszeiträume werden auf Monatswerte umgerechnet.','Summe der durchschnittlichen monatlichen Kaltmieteinnahmen einschließlich Mehrerlösen ÷ Summe der zugehörigen Wohnflächen in m².'],
      operatingExpenses:['Umlagefähige und nicht umlagefähige Kosten aus gültigen Abrechnungen oder geprüften zugeordneten Belegimporten. Rücklagenzuführungen sind in den nicht umlagefähigen Kosten enthalten. Gutschriften und Kreditraten sind nicht enthalten.','Umlagefähige Kosten + nicht umlagefähige Kosten.'],
      vacancyPercent:['Erfasste Mietverhältnisse im ausgewerteten Zeitraum. Die Quote wird nach verfügbaren Einheitentagen gewichtet.','Leerstandstage aller Einheiten ÷ verfügbare Einheitentage × 100.']
     };
     Object.assign(portfolioInfo,{
-     wealthTotal:['Erfasste Finanzierungsdaten, Soll-Mieten und auswertbare Kosten.', 'Tilgung + Cashflow vor Steuern.'],
-     wealthMonthly:['Erfasste Finanzierungsdaten, Soll-Mieten und auswertbare Kosten.', 'Monatliche Tilgung + monatlicher Cashflow vor Steuern.'],
+     wealthTotal:['Erfasste Finanzierungsdaten, Soll-Mieten und auswertbare Kosten.', 'Tilgung + Cashflow bei Vermietung.'],
+     wealthMonthly:['Erfasste Finanzierungsdaten, Soll-Mieten und auswertbare Kosten.', 'Monatliche Tilgung + monatlicher Cashflow bei Vermietung.'],
      wealthPrincipal:['Tilgung aus erfassten Finanzierungsdaten einschließlich gekennzeichneter, rechnerisch verteilter zusätzlicher Tilgung.', 'Kreditrate minus Zinsen, zuzüglich nicht in der Rate enthaltener Tilgung.'],
      wealthSurplus:['Soll-Miete, auswertbare Kosten und rechnerische Kreditrate.', 'Erfasste Einnahmen minus erfasste Kosten und Kreditraten.']
     });
@@ -1753,7 +1753,7 @@ Mit freundlichen Grüßen
      ]],
      ['Ergebnis',[
       ['beforeFinancing','Überschuss vor Finanzierung'],['beforePrincipalAndDepreciation','Ergebnis vor Tilgung und AfA'],
-      ['taxable','Steuerliches Ergebnis (vereinfacht)'],['afterFinancing','Cashflow vor Steuern']
+      ['taxable','Steuerliches Ergebnis (vereinfacht)'],['afterFinancing','Cashflow bei Vermietung']
      ]]
     ];
     function portfolioValue(key,row,monthly){
@@ -1822,7 +1822,7 @@ Mit freundlichen Grüßen
      const principal=monthly?recorded.monthlyPrincipal:recorded.principal;
      const surplus=monthly?recorded.monthlySurplus:recorded.surplus;
      const total=monthly?recorded.monthly:recorded.total;
-     const inputs=[['Tilgung:',format(principal)],['Cashflow vor Steuern:',format(surplus)]];
+     const inputs=[['Tilgung:',format(principal)],['Cashflow bei Vermietung:',format(surplus)]];
      const info=(key,label,value,values=inputs)=>portfolioInfoButton(key,label,{[key]:value,
       wealthInfo:[['Zeitraum:',periods||'Offen'],['Darstellung:',monthly?'Monatsdurchschnitt':'Gesamtzeitraum'],...values,...notes.map(note=>['Hinweis:',note])]});
      const hero=makeImportEl('div',undefined,'wealth-hero');
@@ -1846,7 +1846,7 @@ Mit freundlichen Grüßen
       const inferred=makeImportEl('div',undefined,'portfolio-wealth-line');inferred.dataset.key='estimatedAdditionalPrincipal';
       inferred.append(makeImportEl('dt','Davon Sondertilgung (zeitanteilig)','mini'),makeImportEl('dd',format(estimatedPrincipal),'mini'));list.append(inferred);
      }
-     line(list,'wealthSurplus','Cashflow vor Steuern',surplus);
+     line(list,'wealthSurplus','Cashflow bei Vermietung',surplus);
      panels.append(hero,list,makeImportEl('p',notes.join(' '),'mini wealth-footnote'));
      tile.append(panels);portfolioMetrics.append(tile);
     }
@@ -1945,11 +1945,11 @@ Mit freundlichen Grüßen
      const unbilled=report.totals?.unbilledUnits||0;
      const partialCurrent=report.totals?.partialCurrentUnits||0;
      const scopeNote=yearMode==='current'
-      ?'Aktueller Stand: '+report.currentYear+'. '+(unbilled
+      ?'Aktueller Stand: '+report.currentYear+'. Soll-Prognose für das gesamte Kalenderjahr (01.01.–31.12.). '+(unbilled
         ?(unbilled===1?'1 Einheit ohne Abrechnung. ':'Einheiten ohne Abrechnung: '+unbilled+'. '):'')+
        (partialCurrent?(partialCurrent===1?'1 Einheit teilweise abgerechnet. ':'Einheiten teilweise abgerechnet: '+partialCurrent+'. '):'')+
        (unbilled||partialCurrent?'Soll-Mieten und Finanzierung für das gesamte Kalenderjahr; nicht abgerechnete Kosten fehlen im Saldo.':'')
-      :yearMode==='latest'?'Letzte gültige Abrechnung je Einheit'+(scopeYears.length?': '+portfolioYearSpan(scopeYears):'')+'.'
+      :yearMode==='latest'?'Letzte gültige Abrechnung je Einheit'+(scopeYears.length?': '+portfolioYearSpan(scopeYears):'')+'. '+(report.units.some(row=>row.reportPeriodUnknown)?'Einheiten ohne Abrechnungszeitraum verwenden Soll-Miete und Finanzierung des laufenden Kalenderjahres; ihre Kosten bleiben offen. ':'')
       :yearMode==='range'?'Zeitraum: '+report.range.from+' bis '+report.range.to+'. '+
         'Für frühere Jahre werden nur die Finanzierungsdaten des jeweiligen Jahres berücksichtigt. '
       :'Zeitraum: '+yearMode+'.';
@@ -1964,6 +1964,7 @@ Mit freundlichen Grüßen
        :[id,label,hint,id==='rentPerSqm'&&yearMode==='current'&&report.currentRent?{...report.totals,currentRentSnapshot:report.currentRent}:report.totals,id];
      };
      const tiles=visibleTileOrder(selectedTiles).map(tileValue);
+     const cashflowPartialNote=showAvailableBalance&&tiles.some(([key])=>key==='availableBalance');
      portfolioMetrics.dataset.tileCount=String(tiles.length);
      const statusTiles=[...new Set([...defaultPortfolioTiles,...selectedTiles])].map(tileValue);
      const hasPartial=statusTiles.some(([key,,,source])=>portfolioCoverage(source,key));
@@ -1974,8 +1975,9 @@ Mit freundlichen Grüßen
       :mixedPeriods?'Die Abrechnungszeiträume können unterschiedlich sein. '
       :incomplete?'Die Daten können teilweise unvollständig sein. ':'';
      const basisNote=showAvailableBalance||incomplete
-      ?'Die angezeigten Summen'+(showAvailableBalance?' und der Cashflow vor Steuern':'')+' basieren '+(dataNote?'daher ':'')+'auf den verfügbaren Angaben. ':'';
+      ?'Die angezeigten Summen'+(showAvailableBalance?' und der Cashflow bei Vermietung':'')+' basieren '+(dataNote?'daher ':'')+'auf den verfügbaren Angaben. ':'';
      portfolioStatus.textContent=rangeHint+scopeNote.trimEnd()+' '+dataNote+basisNote+
+      (showAvailableBalance?'Der Cashflow bei Vermietung ist ein Teilbetrag, kein vollständiger Cashflow. ':'')+
       (monthly?'Monatswerte beziehen sich je Einheit auf den ausgewerteten Zeitraum. ':'')+
       (report.totals?.missingHeating?'Fehlende Heizkosten oder Heizkostenvorauszahlungen sind nicht eingerechnet. ':'')+
       (hasUnknown?'Nicht verfügbare Werte werden als „n.a.“ angezeigt.':'');
@@ -1989,8 +1991,15 @@ Mit freundlichen Grüßen
       if(key==='coldRent'&&source?.shortTermSurplus>0)heading.append(makeImportEl('span','Davon Mehrerlös aus Kurzzeitvermietung: '+portfolioValue('shortTermSurplus',source,monthly),'mini portfolio-tile-subtitle'));
       const mainValue=makeImportEl('b',portfolioValue(key,source,monthly),'portfolio-tile-value');
       const amount=monthly?source?.monthly?.[key]:source?.[key];
-      if(id==='afterFinancing'&&Number.isFinite(amount)&&amount>0)mainValue.classList.add('portfolio-positive-cashflow');
+      if(id==='afterFinancing'&&key==='afterFinancing'&&!source?.missingHeating&&Number.isFinite(amount)&&amount>0)mainValue.classList.add('portfolio-positive-cashflow');
       tile.append(heading,mainValue);
+      // A single short label distinguishes a partial balance at the point of
+      // reading. Empty, hidden spacers keep amounts and averages aligned.
+      if(cashflowPartialNote){
+       const note=makeImportEl('span',key==='availableBalance'?'Teilbetrag':'','mini portfolio-cashflow-partial');
+       if(key!=='availableBalance')note.setAttribute('aria-hidden','true');
+       tile.append(note);
+      }
       if(!monthly){
        const hasAverage=key!=='rentPerSqm'&&key!=='vacancyPercent'&&Number.isFinite(source?.[key])&&Number.isFinite(source?.monthly?.[key]);
        const average=makeImportEl('span',hasAverage?'Ø '+portfolioValue(key,source,true)+' / Monat':'',(hasAverage?'mini ':'')+'portfolio-tile-average');
@@ -18358,6 +18367,7 @@ ${form.elements.fromName.value}`;
       #statistik .portfolio-metrics [data-tile-key] .portfolio-tile-heading > span{min-width:0;max-width:100%;overflow-wrap:anywhere;word-break:normal}
       #statistik .portfolio-metrics > [data-tile-key] > b.portfolio-tile-value{font-size:clamp(15px,12cqi,24px);line-height:1.2;padding-inline-end:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
       #statistik .portfolio-metrics .portfolio-positive-cashflow{color:var(--nic-green)}
+      #statistik .portfolio-metrics .portfolio-cashflow-partial{font-size:clamp(11px,8cqi,13px);line-height:1.35;min-height:1.35em;overflow-wrap:anywhere}
       #statistik .portfolio-metrics .portfolio-tile-average{font-size:clamp(11px,8cqi,13px);line-height:1.35;min-height:1.35em;font-variant-numeric:tabular-nums}
       #statistik .portfolio-metrics [data-tile-key] .portfolio-tile-average{min-width:0;overflow-wrap:anywhere;hyphens:none}
       :host([data-settlement-phone]) #statistik .portfolio-metrics{grid-template-columns:repeat(2,minmax(0,1fr));--portfolio-tile-rows:3}

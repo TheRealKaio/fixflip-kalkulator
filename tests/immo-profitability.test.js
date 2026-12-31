@@ -170,7 +170,9 @@ test('portfolio filter uses IDs and incomplete selected rows do not turn into ze
  const all=buildOne({objects:[property(),second],units:[unit(),u2]});
  assert.equal(all.totals.costs,136000);
  assert.deepEqual(all.totals.coverage.costs,{known:1,total:2});
- assert.equal(all.totals.beforeFinancing,-136000);
+ assert.equal(all.totals.beforeFinancing,null);
+ assert.equal(all.totals.afterFinancing,null);
+ assert.equal(all.availableBalance.availableBalance,-136000);
  assert.deepEqual(all.totals.coverage.beforeFinancing,{known:1,total:2});
  const filtered=buildOne({objects:[property(),second],units:[unit(),u2],objectId:'o'});
  assert.equal(filtered.totals.costs,136000);
@@ -221,7 +223,8 @@ test('selection sums only available totals, identifies partial coverage, and res
  assert.equal(result.totals.rentPerSqm,500);
  assert.deepEqual(result.totals.coverage.income,{known:1,total:2});
  assert.deepEqual(result.totals.coverage.expenses,{known:1,total:2});
- assert.equal(result.totals.afterFinancing,206000);
+ assert.equal(result.totals.afterFinancing,null);
+ assert.equal(result.availableBalance.availableBalance,206000);
  assert.deepEqual(result.totals.coverage.afterFinancing,{known:1,total:2});
  const explicit=buildOne({year:2025,units:[unit()],archive:records,leases});
  assert.equal(explicit.totals.income,342000);
@@ -1249,5 +1252,45 @@ test('latest statistics exclude future statements, including a future end date a
   assert.deepEqual(old.totals.years,[2025]);assert.equal(old.totals.allocatable,100000);
   const next=buildOne({...input,asOf:'2027-01-01'});
   assert.deepEqual(next.totals.years,[2027]);assert.equal(next.totals.allocatable,200000);
+ }
+});
+
+test('cashflow for selected periods retains all vacancy costs and all credit payments, including full vacancy',()=>{
+ const costs=[row('umlagefaehig','Wasser','1.200,00'),row('nicht_umlagefaehig','Verwalter','120,00'),row('ruecklage','Erhaltungsrücklage','240,00')];
+ const archive=[record('u',costs)];
+ const units=[{...unit(),financingProfile:financing(30000,10000,50000)}];
+ const partial=lease('partial','2025-01-01','2025-06-30',[['2025-01-01','500','100','50']]);
+ for(const year of ['current','latest',2025]){
+  const input={objects:[property()],units,archive,year,asOf:'2025-09-30'};
+  for(const [leases,expected,income,vacancy] of [[[partial],-126000,390000,184/365*100],[[],-516000,0,100]]){
+   const report=build({...input,leases});
+   for(const r of [report.units[0],report.objects[0],report.totals]){
+    assert.equal(r.income,income);assert.equal(r.expenses,156000);assert.equal(r.nonAllocatable,36000);
+    assert.equal(r.rate,360000);assert.equal(r.interest,120000);assert.equal(r.principal,240000);
+    assert.equal(r.afterFinancing,expected);assert.equal(r.monthly.afterFinancing,expected/12);
+    assert(Math.abs(r.vacancyPercent-vacancy)<1e-8);
+   }
+   assert.equal(report.availableBalance,null);
+  }
+ }
+ const half=build({objects:[property()],units,archive:[record('u',costs,{periodStart:'2025-07-01'})],leases:[partial],year:'latest',asOf:'2025-12-31'});
+ assert.equal(half.totals.months,6);assert.equal(half.totals.vacancyPercent,100);assert.equal(half.totals.afterFinancing,-336000);assert.equal(half.totals.monthly.afterFinancing,-56000);
+});
+
+test('missing rent or cost must not become complete cashflow at any rollup',()=>{
+ const units=[{...unit(),financingProfile:financing(30000,10000)}];
+ const valid=lease('partial','2025-01-01','2025-06-30',[['2025-01-01','500','100','50']]);
+ const invalid=lease('partial','2025-01-01','2025-06-30',[['2025-01-01','','100','50']]);
+ for(const [leases,archive,expected] of [
+  [[invalid],[record('u',costRows('1.200,00'))],-426000],
+  [[valid],[record('u',[row('umlagefaehig','Wasser','1.200,00')])],-90000]
+ ]){
+  const report=build({objects:[property()],units,leases,archive,year:2025,asOf:'2025-12-31'});
+  for(const r of [report.units[0],report.objects[0],report.totals]){
+   assert.equal(r.afterFinancing,null);assert.equal(r.monthly.afterFinancing,null);
+   assert.deepEqual(r.coverage.afterFinancing,{known:0,total:1});
+  }
+  assert.equal(report.availableBalance.availableBalance,expected);
+  assert.equal(report.availableBalance.monthly.availableBalance,expected/12);
  }
 });

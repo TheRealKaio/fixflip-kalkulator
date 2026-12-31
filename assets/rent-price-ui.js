@@ -122,7 +122,7 @@
    pieces.push(diff===0?'Deine Miete entspricht dem regionalen Richtwert.':'Deine Miete liegt '+eur(Math.abs(diff))+' '+(diff>0?'über':'unter')+' dem regionalen Richtwert.');
   }
   const shortfall=Math.round(required-own);
-  pieces.push(shortfall>0?'Bis zum Break-even fehlen '+eur(shortfall)+' pro Monat.':'Der rechnerische Break-even ist erreicht.');
+  pieces.push(shortfall>0?'Bis zum risikoangepassten Break-even fehlen '+eur(shortfall)+' pro Monat.':'Der risikoangepasste Break-even ist erreicht.');
   resultSummary.textContent=pieces.join(' ');resultSummary.hidden=false;
  }
  window.NICRentMarketResults={current:currentMarket,updateSummary};

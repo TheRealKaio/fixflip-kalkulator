@@ -962,7 +962,10 @@
   for(const [key,income,cost] of [['beforeFinancing','income','expenses'],['afterFinancing','beforeFinancing','rate'],['beforePrincipalAndDepreciation','beforeFinancing','interest']]){
    // Do not turn missing statements into complete outcomes. The overview
    // tile can show a separately labeled balance from the amounts it has.
-   const completeFinance=!unbilledUnits&&!partialCurrentUnits&&(cost==='expenses'||coverage[cost].known===coverage[cost].total);
+   // The underlying outcomes must themselves be complete. Otherwise a
+   // partial sum of known income/costs would resurrect an unknown unit result
+   // at object or portfolio level. The separate availableBalance reports it.
+   const completeFinance=!unbilledUnits&&!partialCurrentUnits&&coverage[key].known===coverage[key].total&&(cost==='expenses'||coverage[cost].known===coverage[cost].total);
    for(const amounts of [values,monthly])
     amounts[key]=completeFinance&&finite(amounts[income])&&finite(amounts[cost])?amounts[income]-amounts[cost]:null;
   }
