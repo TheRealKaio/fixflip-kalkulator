@@ -255,7 +255,7 @@ async function assertPortfolioTileCustomization(browser){
   const tile=key=>metrics.locator('[data-tile-key="'+key+'"]');
   for(const [key,value] of [['operatingAdvance',1800],['heatingAdvance',240],['allocatable',2100],['nonAllocatable',440]]){
    assert.equal((await tile(key).locator('b').innerText()).replace(/\s/g,''),money(value));
-   assert.match(await tile(key).locator('b + .mini').innerText(),/Ø .+ \/ Monat/);
+   assert.match(await tile(key).locator('.portfolio-tile-average.mini').innerText(),/Ø .+ \/ Monat/);
    await tile(key).locator('.portfolio-info-button').click();
    const info=page.locator('dialog.portfolio-info-dialog');await info.waitFor();
    assert.match(await info.innerText(),/Herkunft:.*Formel:.*Angezeigter Wert:/s);
@@ -557,7 +557,7 @@ async function assertPortfolioDropdowns(browser){
   assert.match(await metrics.textContent(),/Ausgaben gesamt/);
   assert.match(await metrics.textContent(),/20\.040,00/);
   assert.match(await metrics.textContent(),/Ø 1\.670,00/);
-  const average=(index)=>metrics.locator('.metric').nth(index).locator('b + .mini');
+  const average=(index)=>metrics.locator('.metric').nth(index).locator('.portfolio-tile-average.mini');
   assert.match(await average(0).innerText(),/^Ø 1\.670,00/);
   assert.match(await average(1).innerText(),/^Ø 211,66/);
   assert.match(await average(2).innerText(),/^Ø 1\.500,00/);
@@ -633,7 +633,9 @@ async function assertPortfolioDropdowns(browser){
    assert.ok(displayedPeriods.includes('Ausgewerteter Zeitraum: 2024 bis 2025'));
   }
   await stats.locator('#portfolioGrouping').selectOption('objects');
-  // No per-value coverage labels in any filter or presentation.
+  // Only an incomplete but calculable cashflow may show the short coverage label.
+  // Complete and unavailable values remain unchanged, across every filter and presentation.
+  let partialCases=0,completeCases=0;
   for(const mode of ['current','latest','2024','2025','range']){
    await filters.selectOption(mode);
    for(const object of ['','one','two']){
@@ -642,12 +644,28 @@ async function assertPortfolioDropdowns(browser){
      await stats.locator('#portfolioGrouping').selectOption(grouping);
      for(const period of ['year','month']){
       await stats.locator('#portfolioPeriod').selectOption(period);
-      assert.doesNotMatch((await metrics.allTextContents()).join(' '),/Teilbetr(?:ag|äge)/);
+      const cashflow=metrics.locator('[data-tile-key="afterFinancing"]');
+      const partial=await cashflow.getAttribute('data-metric')==='availableBalance';
+      const labels=metrics.locator('.portfolio-cashflow-partial:not([aria-hidden])');
+      assert.equal(await labels.count(),partial?1:0,JSON.stringify({mode,object,grouping,period}));
+      if(partial){
+       partialCases++;
+       assert.equal(await cashflow.locator('.portfolio-cashflow-partial').innerText(),'Teilbetrag');
+       assert.notEqual(await cashflow.locator('b').innerText(),'n.a.');
+       assert.equal(await cashflow.locator('b').evaluate(el=>el.classList.contains('portfolio-positive-cashflow')),false);
+       assert.match(await stats.locator('.portfolio-status').innerText(),/Teilbetrag, kein vollständiger Cashflow/);
+      }else{
+       if(await cashflow.locator('b').innerText()!=='n.a.')completeCases++;
+       assert.doesNotMatch((await metrics.allTextContents()).join(' '),/Teilbetr(?:ag|äge)/);
+      }
+      if(mode==='2025'||mode==='latest')assert.equal(partial,false,'fully covered 2025 fixture');
+      if(mode==='current'&&new Date().getFullYear()>2025&&object==='one')assert.equal(partial,true,'current income but no current cost statement');
       assert.doesNotMatch((await stats.locator('.portfolio-record dl').allTextContents()).join(' '),/Teilbetr(?:ag|äge)/);
      }
     }
    }
   }
+  assert.ok(partialCases>0&&completeCases>0,'both partial and complete cashflows tested');
   await stats.locator('#portfolioObject').selectOption('');
   await stats.locator('#portfolioGrouping').selectOption('objects');
   await stats.locator('#portfolioPeriod').selectOption('year');
