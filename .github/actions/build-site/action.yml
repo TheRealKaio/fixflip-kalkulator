@@ -88,7 +88,7 @@ runs:
             "rental PDF report": "Vermietung - Deal Report" in index,
             "rental info icons": 'rent-info-dot' in index,
             "rental V8.303 alignment": 'id="rental-ui-v8301"' in index,
-            "rental housegeld wording": "nicht vollständig als Eigentümerkosten angesetzt" in index and "zur Orientierung · nicht vollständig als Eigentümerkosten angesetzt" not in index,
+            "rental housegeld wording": "bei vollständigem Ausfall selbst zu tragen" in index and "zur Orientierung · bei vollständigem Ausfall selbst zu tragen" not in index,
             "Fix & Flip subtitle": "Kauf, Sanierung und Verkauf prüfen" in index,
             "rental build year": 'id="rentBuildYear"' in index,
             "rental plot area": 'id="rentPlotArea"' in index,

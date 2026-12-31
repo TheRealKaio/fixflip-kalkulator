@@ -136,6 +136,14 @@ function contextOpen(trigger,item,legacy,rich){
  if(inModal){wrap.addEventListener('cancel',event=>{event.preventDefault();contextClose();});wrap.showModal();}
  close.focus({preventScroll:true});
 }
+// Explicit calculator KPI information buttons open the same shared dialog
+// without transforming the heading into a second clickable help control.
+document.addEventListener('click',event=>{
+ const trigger=event.target.closest?.('button[data-nic-kpi-info]');
+ if(!trigger||!trigger.closest('#rentSection'))return;
+ event.preventDefault();event.stopPropagation();
+ contextOpen(trigger,{term:trigger.dataset.nicKpiInfo,explanation:trigger.dataset.info||''},'',{plain:trigger.dataset.infoPlain||'',know:trigger.dataset.infoKnow||''});
+});
 document.addEventListener('keydown',event=>{
  if(!contextDialog)return;
  if(event.key==='Escape'){event.preventDefault();contextClose();}
@@ -260,6 +268,7 @@ function showHints(){
   // Existing KPI information icons use the same structured legacy sheets.
   // Attach the subtle term interaction to each KPI heading, not its value.
   for(const card of main.querySelectorAll('.kpi')){
+   if(card.querySelector(':scope > button[data-nic-kpi-info]'))continue;
    const control=card.querySelector(':scope > button.info-btn[data-info], :scope > .name button.rent-info-dot[data-info]');
    const name=card.querySelector(':scope > .name');
    const heading=name?.querySelector(':scope > span')||name;

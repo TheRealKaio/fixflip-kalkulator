@@ -2202,7 +2202,7 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
           <div class="field">
             <label class="label-with-info"><span>Hausgeld gesamt pro Monat</span><button type="button" class="info-dot rent-info-dot" aria-label="Info zu Hausgeld gesamt pro Monat" data-info="Monatliche Zahlung an die Wohnungseigentümergemeinschaft. Nicht jeder Bestandteil kann auf den Mieter umgelegt werden.">i</button></label>
             <div class="input-wrap"><input id="rentHousegeld" inputmode="decimal"><span class="unit">€</span></div>
-            <div class="mini">z. B. Wasser, Heizung, Müllentsorgung · nicht vollständig als Eigentümerkosten angesetzt</div>
+            <div class="mini">z. B. Wasser, Heizung, Müllentsorgung · bei vollständigem Ausfall selbst zu tragen</div>
           </div>
           <div class="field">
             <label class="label-with-info"><span>Davon nicht umlagefähig</span><button type="button" class="info-dot rent-info-dot" aria-label="Info zu Davon nicht umlagefähig" data-info="Teil des Hausgeldes, der beim Eigentümer verbleibt und deshalb den monatlichen Cashflow belastet.">i</button></label>
@@ -2214,7 +2214,7 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
 
         <div class="quick-grid">
           <div class="field">
-            <label class="label-with-info"><span>Mietausfall / Leerstand</span><button type="button" class="info-dot rent-info-dot" aria-label="Info zu Mietausfall / Leerstand" data-info="Sicherheitsabschlag für Zeiträume ohne Mieteinnahmen. Er reduziert die für die Kalkulation angesetzte Miete.">i</button></label>
+            <label class="label-with-info"><span>Mietausfall / Leerstand</span><button type="button" class="info-dot rent-info-dot" aria-label="Info zu Mietausfall / Leerstand" data-info="Sicherheitsabschlag für Zeiträume ohne Einnahmen. Er reduziert die erwartete Nettokaltmiete und die Erstattung des umlagefähigen Hausgelds.">i</button></label>
             <div class="input-wrap"><input id="rentVacancy" inputmode="decimal" value="2.00"><span class="unit">%</span></div>
           </div>
           <div class="field">
@@ -2289,18 +2289,21 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
             <div class="rent-comparison-grid">
               <div class="kpi rent-comparison-own" id="rentOwnRentKpi">
                 <div class="name">Deine Miete</div>
+              <button type="button" class="info-dot rent-kpi-info" data-nic-kpi-info="Deine Miete" aria-label="Info zu Deine Miete" data-info="Nettokaltmiete aus deiner Eingabe. Quadratmeterpreis = monatliche Nettokaltmiete ÷ Wohnfläche." data-info-plain="Diese Miete kommt ohne Betriebs- und Heizkosten zusammen." data-info-know="Ein regionaler Vorschlag bleibt editierbar. Ein manuell eingegebener Wert hat Vorrang.">i</button>
                 <div class="value"><span id="rentOwnRentResult">–</span> <small>/ Monat</small></div>
                 <div class="rent-comparison-rate" id="rentOwnRentSqm">–</div>
                 <div class="note">Deine angesetzte Nettokaltmiete</div>
               </div>
               <div class="kpi rent-comparison-region" id="rentMarketRentKpi">
                 <div class="name">Miete in der Region</div>
+              <button type="button" class="info-dot rent-kpi-info" data-nic-kpi-info="Miete in der Region" aria-label="Info zu Miete in der Region" data-info="Regionaler Richtwert je Quadratmeter × Wohnfläche = vorgeschlagene monatliche Nettokaltmiete." data-info-plain="Der Wert vergleicht deine Miete mit verfügbaren regionalen Marktdaten." data-info-know="Quelle, Datenstand und räumliche Genauigkeit sind separat ausgewiesen. Kein individueller Mietspiegel oder garantierter erzielbarer Mietpreis.">i</button>
                 <div class="value"><span id="rentMarketRentResult">–</span> <small>/ Monat</small></div>
                 <div class="rent-comparison-rate" id="rentMarketRentSqm">–</div>
                 <div class="note" id="rentMarketResultDetails" aria-live="polite">Noch kein regionaler Richtwert</div>
               </div>
               <div class="kpi rent-comparison-required" id="rentRequiredRentKpi">
                 <div class="name">Erforderliche Break-even-Miete</div>
+              <button type="button" class="info-dot rent-kpi-info" data-nic-kpi-info="Erforderliche Break-even-Miete" aria-label="Info zu Erforderliche Break-even-Miete" data-info="Notwendige Nettokaltmiete = (laufende Eigentümerkosten + Kreditrate + erwarteter Ausfall der umlagefähigen Hausgeld-Erstattung) ÷ (1 − Mietausfallrisiko)." data-info-plain="Bei dieser monatlichen Nettokaltmiete ist der erwartete Cashflow vor Einkommensteuer null." data-info-know="Bei 100 % Einnahmeausfall kann keine Miete den Break-even erreichen.">i</button>
                 <div class="value" id="rentBreakEvenRentResult">–</div>
                 <div class="rent-comparison-rate" id="rentRequiredRentSqm">–</div>
                 <div class="note">Notwendige Nettokaltmiete für Cashflow 0 €</div>
@@ -2310,40 +2313,46 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
           </div>
 
           <div class="kpi rent-kpi-half" id="rentFactorKpi">
-            <div class="name rent-kpi-name"><span>Kaufpreisfaktor</span><button type="button" class="info-dot rent-info-dot rent-kpi-info" aria-label="Info zu Kaufpreisfaktor" data-info="Kaufpreisfaktor = Kaufpreis ÷ Jahresnettokaltmiete. Unter 20: sehr gut, meist über 5,0 % Bruttomietrendite. 20 bis 25: gut bis solide, etwa 4,0–5,0 %. Über 25 bis 30: mäßig / teuer, etwa 3,3–3,9 %. Über 30: sehr teuer, meist unter 3,3 %. Ein niedriger Faktor spricht für höhere laufende Mietrendite. Lage, Zustand, Mietpotenzial, Finanzierung und Wertentwicklung müssen trotzdem separat geprüft werden.">i</button></div>
+            <div class="name">Kaufpreisfaktor</div>
+              <button type="button" class="info-dot rent-kpi-info" data-nic-kpi-info="Kaufpreisfaktor" aria-label="Info zu Kaufpreisfaktor" data-info="Kaufpreis ÷ Jahresnettokaltmiete." data-info-plain="Der Faktor gibt an, wie viele Jahresmieten rechnerisch dem Kaufpreis entsprechen." data-info-know="Unter 20: sehr gut; 20 bis 25: gut bis solide; über 25 bis 30: mäßig; über 30: teuer. Lage, Zustand und Kosten müssen zusätzlich geprüft werden.">i</button>
             <div class="rent-kpi-value-row"><div class="value" id="rentFactorResult">–</div><span class="rent-kpi-rating" id="rentFactorRating">–</span></div>
             <div class="note">Kaufpreis ÷ Jahresnettokaltmiete</div>
           </div>
           <div class="kpi rent-kpi-half rent-cashflow-kpi" id="rentCashflowKpi">
-            <div class="name rent-kpi-name"><span>Cashflow pro Monat</span><button type="button" class="info-dot rent-info-dot rent-kpi-info" aria-label="Info zu Cashflow pro Monat" data-info="Der monatliche Cashflow zeigt die laufende Liquidität nach Mietausfall, nicht umlagefähigen Eigentümerkosten, Verwaltung, Instandhaltung sowie Zins und Tilgung – vor persönlicher Einkommensteuer. Ampel relativ zur Nettokaltmiete: ab +10 % sehr gut, 0 bis unter +10 % positiv, unter 0 bis -10 % angespannt, unter -10 % kritisch. Eine mögliche AfA ist kein Geldzufluss, kann aber den steuerpflichtigen Überschuss mindern und damit das Ergebnis nach Steuer verbessern. Eine mögliche Wertsteigerung der Immobilie erhöht gegebenenfalls das Vermögen, ist aber kein monatlicher Cashflow und nicht garantiert.">i</button></div>
+            <div class="name">Cashflow pro Monat</div>
+              <button type="button" class="info-dot rent-kpi-info" data-nic-kpi-info="Cashflow pro Monat" aria-label="Info zu Cashflow pro Monat" data-info="Erwarteter Cashflow = Nettokaltmiete × (1 − Ausfallrisiko) − nicht umlagefähiges Hausgeld − (umlagefähiges Hausgeld × Ausfallrisiko) − zusätzliche Eigentümerkosten − Zins − Tilgung." data-info-plain="Die Kennzahl zeigt den erwarteten Monatsdurchschnitt vor persönlicher Einkommensteuer. Bei vollständigem Ausfall fallen sowohl die Miete als auch die Erstattung des umlagefähigen Hausgeldes weg." data-info-know="Die Kreditrate enthält Zins und Tilgung. Tilgung baut Vermögen auf, geht aber vom Konto ab. Die Ampel bezieht sich auf die berechnete Nettokaltmiete; der PDF-Bericht weist reguläre Vermietung, erwarteten Durchschnitt und vollständigen Ausfall getrennt aus.">i</button>
             <div class="rent-kpi-value-row"><div class="value" id="rentCashflowResult">–</div><span class="rent-kpi-rating" id="rentCashflowRating">–</span></div>
-            <div class="note">nach Mietausfall, Eigentümerkosten, Zins und Tilgung · vor Steuer</div>
+            <div class="note" id="rentCashflowRiskNote">inkl. Mietausfallrisiko · vor Steuer</div>
           </div>
 
           <div class="kpi rent-kpi-third">
             <div class="name">Bruttomietrendite</div>
+              <button type="button" class="info-dot rent-kpi-info" data-nic-kpi-info="Bruttomietrendite" aria-label="Info zu Bruttomietrendite" data-info="Jahresnettokaltmiete ÷ Kaufpreis × 100." data-info-plain="Die Kennzahl vergleicht die Netto-Kaltmiete vor Ausfall und Kosten mit dem Kaufpreis." data-info-know="Kaufnebenkosten, Modernisierung, laufende Kosten und Finanzierung sind hier nicht eingerechnet.">i</button>
             <div class="value" id="rentGrossYieldResult">–</div>
             <div class="note">Jahresnettokaltmiete ÷ Kaufpreis</div>
           </div>
           <div class="kpi rent-kpi-third">
             <div class="name">Nettomietrendite</div>
+              <button type="button" class="info-dot rent-kpi-info" data-nic-kpi-info="Nettomietrendite" aria-label="Info zu Nettomietrendite" data-info="Erwarteter Jahresnettoertrag vor Finanzierung ÷ Gesamtinvestition × 100. Nettoertrag = erwartete Nettokaltmiete abzüglich dauerhafter Eigentümerkosten und ausfallender Hausgeld-Erstattung." data-info-plain="Die Kennzahl berücksichtigt die Nebenkosten des Kaufs, Modernisierung und laufende Kosten." data-info-know="Zins, Tilgung und persönliche Einkommensteuer werden hier bewusst nicht eingerechnet.">i</button>
             <div class="value" id="rentNetYieldResult">–</div>
             <div class="note">Nettoertrag vor Finanzierung ÷ Gesamtinvestition</div>
           </div>
           <div class="kpi rent-kpi-third">
             <div class="name">Rendite auf dein Eigenkapital</div>
+              <button type="button" class="info-dot rent-kpi-info" data-nic-kpi-info="Rendite auf dein Eigenkapital" aria-label="Info zu Rendite auf dein Eigenkapital" data-info="Erwarteter jährlicher Cashflow nach Zins und Tilgung ÷ eingesetztes Eigenkapital × 100." data-info-plain="Dieses Verhältnis zeigt laufende Liquidität im Verhältnis zum eigenen Kapitaleinsatz." data-info-know="Bei null Eigenkapital ist die Kennzahl nicht definiert. Wertsteigerung, AfA und persönliche Steuern sind nicht berücksichtigt.">i</button>
             <div class="value" id="rentCashOnCashResult">–</div>
             <div class="note">jährlicher Cashflow ÷ eingesetztes Eigenkapital</div>
           </div>
           <div class="kpi rent-kpi-full">
             <div class="name">Tilgung / Vermögensaufbau</div>
+              <button type="button" class="info-dot rent-kpi-info" data-nic-kpi-info="Tilgung / Vermögensaufbau" aria-label="Info zu Tilgung / Vermögensaufbau" data-info="Darlehenssumme × anfänglicher jährlicher Tilgungssatz." data-info-plain="Anfängliche rechnerische Tilgung pro Jahr; dadurch sinkt die Restschuld." data-info-know="Die tatsächliche Tilgung im Verlauf kann sich mit der Annuität ändern; Wertsteigerungen sind nicht enthalten.">i</button>
             <div class="value" id="rentPrincipalResult">–</div>
             <div class="note">rechnerische Tilgung im ersten Jahr</div>
           </div>
         </div>
 
         <div class="budget-note neutral-note rent-note">
-          Hausgeld gesamt dient nur als Orientierung. Für die Renditeberechnung wird der eingetragene nicht umlagefähige Anteil angesetzt. Individuelle Einkommensteuer, Abschreibung, Mietsteigerungen und Wertentwicklung sind in dieser ersten Betrachtung nicht enthalten.
+          Das nicht umlagefähige Hausgeld und der erwartete Ausfall der Erstattung des umlagefähigen Anteils belasten den Cashflow. Bei vollständigem Ausfall wird das gesamte erfasste Hausgeld angesetzt. Individuelle Einkommensteuer, Abschreibung, Mietsteigerungen und Wertentwicklung sind in dieser ersten Betrachtung nicht enthalten.
         </div>
       </section>
     </div>
@@ -8500,7 +8509,7 @@ if ("serviceWorker" in navigator) {
     const area=Math.max(0,numberValue("rentArea"));
     const coldRent=Math.max(0,numberValue("rentColdRent"));
     const renovation=Math.max(0,numberValue("rentRenovation"));
-    const vacancy=Math.min(0.95,Math.max(0,pctValue("rentVacancy")));
+    const vacancy=Math.min(1,Math.max(0,pctValue("rentVacancy")));
     const housegeld=Math.max(0,numberValue("rentHousegeld"));
     const nonAlloc=Math.max(0,numberValue("rentNonAlloc"));
     const management=Math.max(0,numberValue("rentManagement"));
@@ -8532,9 +8541,18 @@ if ("serviceWorker" in navigator) {
     const monthlyPrincipal=loan*repayment/12;
     const debtService=monthlyInterest+monthlyPrincipal;
 
+    // A vacant month loses both cold rent and reimbursement of recoverable
+    // Hausgeld. Keep the assumed full advance payment in the stress case;
+    // actual variable consumption can be lower. Never count the same
+    // non-allocable share twice or treat an unrecorded amount as reimbursable.
+    const recoverableHousegeld=Math.max(0,housegeld-nonAlloc);
+    const ownerMonthlyCostsWithoutVacancy=nonAlloc+management+maintenance+otherCosts;
+    const lostCostReimbursement=recoverableHousegeld*vacancy;
+    const ownerMonthlyCosts=ownerMonthlyCostsWithoutVacancy+lostCostReimbursement;
     const effectiveMonthlyRent=coldRent*(1-vacancy);
-    const ownerMonthlyCosts=nonAlloc+management+maintenance+otherCosts;
     const monthlyCashflow=effectiveMonthlyRent-ownerMonthlyCosts-debtService;
+    const cashflowOccupied=coldRent-ownerMonthlyCostsWithoutVacancy-debtService;
+    const cashflowVacant=-ownerMonthlyCostsWithoutVacancy-recoverableHousegeld-debtService;
 
     const annualGrossRent=coldRent*12;
     const annualEffectiveRent=effectiveMonthlyRent*12;
@@ -8550,7 +8568,7 @@ if ("serviceWorker" in navigator) {
       purchase,area,coldRent,renovation,vacancy,housegeld,nonAlloc,management,maintenance,otherCosts,
       equity,equityUsed,interest,repayment,state,transferTax,notaryAmount,brokerAmount,acquisitionCosts,
       financingMonths,remainingDebt,financingShare,financeAcquisition,financingBase,fundingGap,totalInvestment,loan,monthlyInterest,monthlyPrincipal,debtService,effectiveMonthlyRent,
-      ownerMonthlyCosts,monthlyCashflow,annualGrossRent,noi,grossYield,netYield,cashOnCash,factor,
+      ownerMonthlyCosts,ownerMonthlyCostsWithoutVacancy,recoverableHousegeld,lostCostReimbursement,monthlyCashflow,cashflowOccupied,cashflowVacant,annualGrossRent,noi,grossYield,netYield,cashOnCash,factor,
       annualPrincipal,breakEvenRent
     };
   }
@@ -8646,6 +8664,7 @@ if ("serviceWorker" in navigator) {
     setText("rentDebtServiceResult",euro(m.debtService));
 
     setText("rentCashflowResult",euro(m.monthlyCashflow));
+    setText("rentCashflowRiskNote","inkl. "+new Intl.NumberFormat("de-DE",{maximumFractionDigits:2}).format(m.vacancy*100)+" % Mietausfallrisiko · vor Steuer");
     setText("rentGrossYieldResult",percent(m.grossYield));
     setText("rentNetYieldResult",percent(m.netYield));
     setText("rentCashOnCashResult",percent(m.cashOnCash));
@@ -8658,7 +8677,7 @@ if ("serviceWorker" in navigator) {
     const breakEvenReady=m.purchase>0&&m.breakEvenRent!==null&&Number.isFinite(m.breakEvenRent);
     const breakEvenValue=document.getElementById("rentBreakEvenRentResult");
     if(breakEvenValue){
-      breakEvenValue.textContent=breakEvenReady?euro(m.breakEvenRent):"–";
+      breakEvenValue.textContent=breakEvenReady?euro(m.breakEvenRent):(m.vacancy===1&&m.purchase>0?"Nicht erreichbar":"–");
       if(breakEvenReady){const unit=document.createElement("small");unit.textContent=" / Monat";breakEvenValue.append(unit);}
     }
     setText("rentRequiredRentSqm",breakEvenReady&&m.area>0 ? sqmFormat.format(m.breakEvenRent/m.area)+" €/m²" : "–");
@@ -9015,7 +9034,7 @@ if ("serviceWorker" in navigator) {
     y+=Math.max(7,overviewLines.length*4+2);
 
     drawKpiGrid([
-      {title:'Cashflow pro Monat',value:complete?exactMoney(m.cashflow):'–',note:'vor persönlicher Einkommensteuer'},
+      {title:'Cashflow pro Monat',value:complete?exactMoney(m.cashflow):'–',note:'inkl. Mietausfallrisiko, vor Einkommensteuer'},
       {title:'Bruttomietrendite',value:complete?pct(m.grossYield):'–',note:'Jahresnettokaltmiete ÷ Kaufpreis'},
       {title:'Nettomietrendite',value:complete?pct(m.netYield):'–',note:'Nettoertrag vor Finanzierung ÷ Gesamtinvestition'},
       {title:'Rendite auf dein Eigenkapital',value:complete?pct(m.cashOnCash):'–',note:'jährlicher Cashflow ÷ eingesetztes Eigenkapital'},
@@ -9102,6 +9121,7 @@ if ("serviceWorker" in navigator) {
       cashRow('− Mietausfall / Leerstand ('+pct(m.vacancy)+')',m.effective-m.coldRent,(m.effective-m.coldRent)*12);
       cashRow('= Erwartete Mieteinnahmen',m.effective,m.effective*12,true);
       cashRow('− Nicht umlagefähiges Hausgeld',-m.nonAlloc,-m.nonAlloc*12);
+      cashRow('− Ausfall umlagefähiger Hausgeld-Erstattung',-m.lostCostReimbursement,-m.lostCostReimbursement*12);
       cashRow('− Verwaltung',-m.management,-m.management*12);
       cashRow('− Zusätzliche Instandhaltung',-m.maintenance,-m.maintenance*12);
       cashRow('− Sonstige Vermieterkosten',-m.other,-m.other*12);
@@ -9110,17 +9130,20 @@ if ("serviceWorker" in navigator) {
       cashRow('− Zinsbelastung (anfänglich)',-monthlyInterest,-monthlyInterest*12);
       cashRow('− Tilgung (anfänglich)',-monthlyRepayment,-monthlyRepayment*12);
       cashRow('= Cashflow vor Einkommensteuer',m.cashflow,m.cashflow*12,true);
-      drawInfoBox('Lesebeispiel zur Rechnung','Das gesamte Hausgeld ist nicht nochmals abgezogen: Nur der erfasste nicht umlagefähige Anteil belastet diese Rechnung. Die Jahreswerte sind zwölf Monatswerte; Zins und Tilgung sind die anfänglichen Beträge. Die Tilgung bindet Liquidität, baut aber rechnerisch Vermögen auf. Rundungsdifferenzen sind möglich.',{bodySize:7.8,padding:4,tight:true});
+      drawInfoBox('Lesebeispiel zur Rechnung','Bei regulärer Vermietung bleibt nach Erstattung der umlagefähigen Kosten der nicht umlagefähige Anteil. Der durchschnittliche Ausfall wird auch auf den umlagefähigen Hausgeldanteil angewandt; bei vollständigem Ausfall trägt der Eigentümer das gesamte erfasste Hausgeld. Zusätzliche erstattungsfähige Betriebskosten außerhalb des Hausgelds sind nicht gesondert kalkuliert. Die Jahreswerte sind zwölf Monatswerte; Zins und Tilgung sind die anfänglichen Beträge. Die Tilgung bindet Liquidität, baut aber rechnerisch Vermögen auf. Rundungsdifferenzen sind möglich.',{bodySize:7.8,padding:4,tight:true});
 
       section('Entscheidung unter veränderten Annahmen',60);
-      const vacancyStress=Math.min(.95,m.vacancy+.05);
-      const stressVacancy=m.coldRent*(1-vacancyStress)-m.owner-m.debt;
+      const vacancyStress=Math.min(1,m.vacancy+.05);
+      const stressVacancy=m.coldRent*(1-vacancyStress)-m.ownerMonthlyCostsWithoutVacancy-m.recoverableHousegeld*vacancyStress-m.debt;
       const stressCosts=m.cashflow-100;
       const interestIncrease=m.loan*.02/12;
       const stressInterest=m.cashflow-interestIncrease;
       const combined=stressVacancy-100-interestIncrease;
-      line('Notwendige Nettokaltmiete (Cashflow 0)',exactMoney(m.breakEven)+' / Monat',true);
-      line('Angesetzte Miete abzüglich dieser Grenze',exactMoney(m.coldRent-m.breakEven)+' / Monat');
+      line('Cashflow bei Vermietung (0 % Ausfall)',exactMoney(m.cashflowOccupied)+' / Monat');
+      line('Cashflow inkl. Mietausfallrisiko ('+pct(m.vacancy)+')',exactMoney(m.cashflow)+' / Monat',true);
+      line('Cashflow bei vollständigem Mietausfall',exactMoney(m.cashflowVacant)+' / Monat');
+      line('Notwendige Nettokaltmiete (Cashflow 0)',m.breakEven==null?'Nicht erreichbar':exactMoney(m.breakEven)+' / Monat',true);
+      if(m.breakEven!=null)line('Angesetzte Miete abzüglich dieser Grenze',exactMoney(m.coldRent-m.breakEven)+' / Monat');
       line('Nettoertrag / Kreditrate',m.debt>0?new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(monthlyNet/m.debt)+' ×':'–');
       line('Leerstandsszenario: '+pct(vacancyStress),exactMoney(stressVacancy)+' / Monat');
       line('Eigentümerkosten + 100 EUR / Monat',exactMoney(stressCosts)+' / Monat');
@@ -9133,7 +9156,7 @@ if ("serviceWorker" in navigator) {
       drawInfoBox('Was bedeutet das für dich?',
         (m.cashflow>=0?'Die erwarteten Mieteinnahmen decken rechnerisch die laufenden Ausgaben und die Kreditrate. ':'Der Basis-Cashflow erfordert einen regelmäßigen eigenen Zuschuss. ')+
         (combined<0?'Im kombinierten Belastungsfall entsteht ein monatlicher Fehlbetrag von '+exactMoney(-combined)+'. ':'Im kombinierten Belastungsfall bleiben rechnerisch '+exactMoney(combined)+' monatlich übrig. ')+
-        'Die Szenarien zeigen den jeweiligen monatlichen Cashflow, sind frei gewählte Beispielbelastungen und keine Vorhersagen. Der Leerstand steigt dabei um bis zu fünf Prozentpunkte, höchstens auf 95 %. Der höhere Zins wird auf das heutige Darlehen bei gleichbleibender anfänglicher Tilgung angewandt; eine konkrete Anschlussfinanzierung kann davon abweichen. Persönliche Einkommensteuer, AfA, Preissteigerungen und Rücklagen außerhalb der erfassten Kosten bleiben unberücksichtigt.',
+        'Die Szenarien zeigen den jeweiligen monatlichen Cashflow, sind frei gewählte Beispielbelastungen und keine Vorhersagen. Der Leerstand steigt dabei um bis zu fünf Prozentpunkte, höchstens auf 100 %. Beim vollständigen Mietausfall entfallen Nettokaltmiete und Erstattung; das gesamte Hausgeld wird konservativ weiter angesetzt, auch wenn verbrauchsabhängige Kosten tatsächlich sinken können. Der höhere Zins wird auf das heutige Darlehen bei gleichbleibender anfänglicher Tilgung angewandt; eine konkrete Anschlussfinanzierung kann davon abweichen. Persönliche Einkommensteuer, AfA, Preissteigerungen und Rücklagen außerhalb der erfassten Kosten bleiben unberücksichtigt.',
         {bodySize:7.8,padding:4,tight:true});
     }
 
@@ -9290,8 +9313,8 @@ if ("serviceWorker" in navigator) {
     },
     "Mietausfall / Leerstand":{
       title:"Mietausfall / Leerstand",
-      body:"Der Sicherheitsabschlag berücksichtigt Zeiträume oder Situationen, in denen die kalkulierte Miete nicht vollständig eingeht.",
-      plain:"Der Rechner reduziert die erwartete Miete vorsichtshalber um diesen Prozentsatz.",
+      body:"Der Sicherheitsabschlag behandelt Mietausfall und Leerstand als Einnahmeausfall sowohl der Nettokaltmiete als auch der Erstattung des umlagefähigen Hausgeldanteils.",
+      plain:"Der Rechner reduziert die erwartete Nettokaltmiete und die erwartete Kostenerstattung um diesen Prozentsatz. Bei 100 % gibt es keine Einnahmen mehr, die erfassten Kosten laufen weiter.",
       know:"Auch bei gefragten Wohnungen kann ein kleiner Puffer sinnvoll sein, etwa für Mieterwechsel, Zahlungsrisiken oder vorübergehenden Leerstand."
     },
     "Verwaltung pro Monat":{
@@ -9314,7 +9337,7 @@ if ("serviceWorker" in navigator) {
     },
     "Cashflow pro Monat":{
       title:"Cashflow pro Monat",
-      body:"Der Cashflow zeigt die laufende Liquidität nach Mietausfall, nicht umlagefähigen Eigentümerkosten, Verwaltung, Instandhaltung sowie Zins und Tilgung – vor persönlicher Einkommensteuer.",
+      body:"Der Cashflow zeigt den erwarteten Monatsdurchschnitt nach Ausfall von Nettokaltmiete und umlagefähiger Hausgeld-Erstattung, laufenden Eigentümerkosten sowie Zins und Tilgung vor Einkommensteuer. Die zwei Vergleichswerte zeigen reguläre Vermietung und vollständigen Einnahmeausfall.",
       plain:"Positiver Cashflow bedeutet, dass nach den angesetzten laufenden Kosten und der Kreditrate monatlich Geld übrig bleibt.",
       know:"Eine mögliche AfA ist kein Geldzufluss, kann aber die persönliche Steuerbelastung reduzieren. Eine mögliche Wertsteigerung kann Vermögen aufbauen, ist jedoch kein laufender Cashflow und nicht garantiert."
     },

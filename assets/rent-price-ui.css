@@ -56,3 +56,8 @@ html body #rentSection .rent-kpis.rent-ordered>.rent-kpi-third{grid-column:span 
  html body #rentSection .rent-kpis.rent-ordered{grid-template-columns:minmax(0,1fr)!important}
  #rentSection .rent-comparison-grid{grid-template-columns:minmax(0,1fr)}
 }
+
+
+#rentSection .rent-ordered .kpi{position:relative}
+#rentSection .rent-ordered .kpi>.name{padding-right:25px;min-width:0}
+#rentSection .rent-ordered .kpi>.rent-kpi-info{position:absolute!important;top:10px!important;right:10px!important;z-index:1;margin:0!important}

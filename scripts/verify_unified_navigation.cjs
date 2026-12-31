@@ -236,20 +236,19 @@ async function checkAbcClose(popup){
     await popup.locator('.nic-abc-context-close').click();
     assert.equal(await page.locator('.nic-abc-context-dialog').count(),0,'Info closes without navigation');
     assert.deepEqual(await page.evaluate(()=>({url:location.pathname,origin:performance.timeOrigin,inputs:document.querySelector('#rentInterest')?.value})),before,'ABC info preserves route, document and calculator values');
-    const factor=page.locator('#rentFactorKpi .nic-abc-term');
-    await factor.waitFor({state:'visible'});
-    assert.equal(await page.locator('#rentFactorKpi .rent-kpi-info').isVisible(),false,'Original Kaufpreisfaktor badge is replaced by contextual title');
-    await factor.click();
-    const factorText=await popup.innerText();
-    assert(factorText.includes('Einfach gesagt')&&factorText.includes('Gut zu wissen'),'Complete Kaufpreisfaktor help is still available');
-    await popup.locator('.nic-abc-context-close').click();
-    const remainingIcons=await page.locator('.app>main .info-btn[data-info]:visible, .app>main .rent-info-dot[data-info]:visible').count();
-    assert.equal(remainingIcons,0,'Migrated calculator information icons must not remain visible in the rental view');
-    const spacing=await page.evaluate(()=>['rentCashflowKpi','rentFactorKpi'].map(id=>{const card=document.getElementById(id);const info=card?.querySelector('.rent-kpi-info'),badge=card?.querySelector('.rent-kpi-rating');return {infoHidden:!!info?.hidden,hasTerm:!!card?.querySelector('.nic-abc-term'),infoBottom:info?.getBoundingClientRect().bottom,badgeTop:badge?.getBoundingClientRect().top};}));
-    for(const pair of spacing){
-     if(pair.infoHidden)assert(pair.hasTerm,'New inline glossary term replaces hidden KPI information icon');
-     else if(pair.badgeTop!=null)assert(pair.infoBottom!=null&&pair.badgeTop>=pair.infoBottom+4,'Legacy badge has visible spacing below its info icon');
+    const infoButtons=page.locator('#rentSection .rent-ordered .kpi > button[data-nic-kpi-info]');
+    assert.equal(await infoButtons.count(),9,'One explicit information icon for each rental KPI');
+    for(const button of await infoButtons.all()){
+     assert(await button.isVisible(),'KPI information icon visible');
+     const bounds=await button.evaluate(el=>{const b=el.getBoundingClientRect(),c=el.closest('.kpi').getBoundingClientRect(),name=el.closest('.kpi').querySelector('.name').getBoundingClientRect();return {b:{x:b.x,y:b.y,right:b.right,bottom:b.bottom},c:{x:c.x,y:c.y,right:c.right},nameRight:name.right};});
+     assert(bounds.b.x>bounds.c.x&&bounds.c.right-bounds.b.right<=12&&bounds.b.y>=bounds.c.y&&bounds.b.y-bounds.c.y<=12,'Info icon top right '+JSON.stringify(bounds));
+     const formula=await button.getAttribute('data-info');
+     await button.click();await popup.waitFor({state:'visible'});
+     assert((await popup.innerText()).replace(/\s+/g,' ').includes(formula.replace(/\s+/g,' ')),'Exact KPI formula in shared information dialog');
+     await popup.locator('.nic-abc-context-close').click();assert.equal(await popup.count(),0);
     }
+    const remainingIcons=await page.locator('.app>main .info-btn[data-info]:visible, .app>main .rent-info-dot[data-info]:visible').count();
+    assert.equal(remainingIcons,0,'Other migrated calculator information icons stay hidden');
    }
    if(key==='finance'){
     const geometry=await page.locator('#nicFinanceModule').evaluate(host=>{
