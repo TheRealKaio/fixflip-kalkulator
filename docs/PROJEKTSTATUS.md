@@ -340,3 +340,7 @@ Hamburg und Berlin erhalten unabhängige geografisch zugeordnete städtische
 Teilmärkte zusätzlich zur Kreis-/Landesbasis; siehe docs/MIETDATENMODUL.md.
 Keine Änderung anderer Kalkulatoren, Datenbank oder Produktionssystem.
 Weitere Großstädte und Ballungsräume werden bei geprüfter Quelle ergänzt.
+
+### Standortfeld V8.456 (31.12.2026)
+Gemeinsames PLZ-Feld in Eigennutzung, Vermietung und Fix & Flip erhält mehr
+Platz und größere Löschtaste; nur Layout, keine Mietdaten- oder Rechenänderung.

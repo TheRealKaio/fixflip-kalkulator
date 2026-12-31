@@ -1195,3 +1195,9 @@ Herunterladen und Teilen werden je Kalkulator separat unter Inhalte und Nutzerzu
   in den Details, bei mehreren Teilmärkten deren veröffentlichte Werte als
   Spanne, Quelle und Datenstand sichtbar; kein zusätzliches Eingabefeld,
   keine individuelle Lagebewertung und keine Überschreibung manueller Mieten.
+
+- 31.12.2026: Im gemeinsamen Standortfeld der drei Objektrechner erhält die
+  Postleitzahl mehr Platz (bis mindestens sechs Ziffernbreiten plus
+  Innenabstand und Löschtaste, begrenzt auf 46 % bei schmaler Darstellung).
+  Alle fünf Ziffern vollständig lesbar, native Auswahl des Bundeslands und
+  bestehender Rahmen/Trenner unverändert; die PLZ bleibt optional.

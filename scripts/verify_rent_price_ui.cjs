@@ -35,6 +35,9 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
     const group=page.locator('#'+id);const [g,s,p]=await Promise.all([group.boundingBox(),state.boundingBox(),plz.boundingBox()]);
     assert(g.x>=0&&g.x+g.width<=width+1);assert(s.x+s.width<=p.x+3);assert(p.x+p.width<=g.x+g.width+1);
     assert.equal(await group.evaluate(el=>getComputedStyle(el).overflow),'hidden');
+    const capacity=await plz.evaluate(el=>{const style=getComputedStyle(el),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');ctx.font=style.font;const textWidth=ctx.measureText('88888').width;const usable=el.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);return {textWidth,usable};});
+    assert(capacity.usable>=capacity.textWidth+7,'Five PLZ digits have visible extra breathing room: '+JSON.stringify(capacity));
+
     assert((await page.evaluate(()=>document.documentElement.scrollWidth))<=width+2,'No horizontal overflow');
    }
    await navigate('own');await sharedState.selectOption('Sachsen');await checkGroup('dealLocationGroup',sharedState,sharedPlz);
