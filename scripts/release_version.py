@@ -30,9 +30,13 @@ def parse_version(text):
     return text.removesuffix("\n")
 
 
-def next_version(version):
+def version_number(version):
     major, minor = map(int, parse_version(version).split("."))
-    major, minor = divmod(major * 1000 + minor + 1, 1000)
+    return major * 1000 + minor
+
+
+def next_version(version):
+    major, minor = divmod(version_number(version) + 1, 1000)
     return f"{major}.{minor:03d}"
 
 
@@ -66,7 +70,7 @@ def read_version(repo, sha, *, missing_ok=False):
 
 
 def prepare(repo, main_base, main_ref="refs/remotes/origin/main"):
-    """Reserve the next version once; any repeated correction keeps it."""
+    """Reserve the next version if needed; retain any higher tested candidate."""
     base = exact_commit(repo, main_base)
     if not MAIN_REF_RE.fullmatch(main_ref):
         raise VersionError("Als Basis nur den expliziten main-Branch bzw. dessen Remote-Tracking-Ref verwenden.")
@@ -81,10 +85,10 @@ def prepare(repo, main_base, main_ref="refs/remotes/origin/main"):
     previous = read_version(repo, base)
     proposed = next_version(previous)
     candidate = parse_version(path.read_text(encoding="utf-8"))
-    if candidate == proposed:
+    if version_number(candidate) > version_number(previous):
         return candidate, False
-    if candidate != previous:
-        raise VersionError(f"Release-Kandidat {candidate} passt nicht zu main {previous}; erwartet {previous} oder {proposed}.")
+    if version_number(candidate) < version_number(previous):
+        raise VersionError(f"Release-Kandidat {candidate} ist aelter als main {previous}.")
     path.write_text(proposed + "\n", encoding="utf-8")
     return proposed, True
 
@@ -98,7 +102,10 @@ def first_parent(repo, sha):
 
 
 def guard(repo, candidate, action="publish"):
-    """Require the numerically next version on the main commit being published.
+    """Require a strictly higher version on the main commit being published.
+
+    A consolidated release may skip tested development versions. The
+    workflow still requires the exact source tree from a successful preview.
 
     Re-running this exact SHA checks the same immutable parent and succeeds
     without allocating anything. Rollback uses existing immutable releases and
@@ -125,9 +132,8 @@ def guard(repo, candidate, action="publish"):
         if git(repo, "rev-parse", "--is-shallow-repository").strip() != "false":
             raise VersionError("Vollstaendige main-Historie zur Initialfreigabe erforderlich.")
         return current
-    expected = next_version(previous)
-    if current != expected:
-        raise VersionError(f"main {sha} hat V{current}; nach V{previous} ist genau V{expected} erforderlich.")
+    if version_number(current) <= version_number(previous):
+        raise VersionError(f"main {sha} hat V{current}; neue Freigabe muss hoeher als V{previous} sein.")
     return current
 
 

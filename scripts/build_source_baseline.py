@@ -7,6 +7,11 @@ compiled JS/CSS into the baseline; changes in assets/ must still reach builds.
 from pathlib import Path
 import shutil
 import sys
+import json
+import re
+import hashlib
+import subprocess
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = (
@@ -15,6 +20,8 @@ ASSETS = (
     "statistics-core.js", "statistics.js", "statistics-admin.js", "statistics.css",
     "header-layout.css", "share-logo.png", "legal-views.js", "legal-views.css",
     "stable-header.css", "stable-header.js",
+    "rent-price-ui.css", "rent-data.js", "rent-price-ui.js",
+    "calculator-field-display.css", "calculator-field-display.js",
 )
 LOGO_HTML = "@@NIC_BRAND_LOGO_HTML@@"
 LOGO_JS = "@@NIC_BRAND_LOGO_JS@@"
@@ -34,12 +41,65 @@ def render_source(repo=ROOT):
     return source.replace(LOGO_HTML, svg, 1).replace(LOGO_JS, escaped, 1)
 
 
+def publish_rent_data(site, repo):
+    """Only copy manifest-approved immutable public files, not private/source inputs."""
+    inputs = repo / "data" / "rent-data-pilot"
+    # The canonical licensed inputs are separate from compiled website assets.
+    with tempfile.TemporaryDirectory(prefix="nic-rent-data-") as temp:
+        root = Path(temp)
+        candidate, policy, source = root / "candidate.json", root / "policy.json", root / "public"
+        tools = repo / "scripts" / "rent-data"
+        subprocess.run([sys.executable, str(tools / "build-pilot.py"),
+            "--rents", str(inputs / "kreise.csv"), "--weights", str(inputs / "weights.csv"),
+            "--geography", str(inputs / "geography.json"), "--postal", str(inputs / "postal-odbl.json"),
+            "--geography-policy", str(inputs / "geography-policy.json"),
+            "--rent-policy", str(tools / "pilot-approved-rent-sources.json"),
+            "--created-on", "2026-12-30", "--out", str(candidate), "--policy-out", str(policy)], check=True)
+        subprocess.run([sys.executable, str(tools / "add-local-markets.py"), str(candidate), str(policy), str(repo / "data" / "rent-data-local")], check=True)
+        subprocess.run(["node", str(tools / "public-manifest.cjs"), str(candidate), str(policy), str(source)], check=True, stdout=subprocess.DEVNULL)
+        copy_rent_manifest(site, source)
+
+def copy_rent_manifest(site, source):
+    manifest_path = source / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if manifest.get("schemaVersion") != 1 or not isinstance(manifest.get("states"), dict):
+        raise SystemExit("Invalid rent data manifest")
+    files = {}
+    def add(name, digest, prefix):
+        if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest) or name != f"{prefix}.{digest}.json":
+            raise SystemExit("Invalid rent data asset path")
+        f = source / name
+        if f.is_symlink() or not f.is_file() or hashlib.sha256(f.read_bytes()).hexdigest() != digest:
+            raise SystemExit("Rent data asset hash mismatch: " + name)
+        files[name] = f
+    if manifest["states"]:
+        add(manifest.get("policy"), manifest.get("policySha256"), "approved-sources")
+    for key, entry in manifest["states"].items():
+        if not re.fullmatch(r"DE-[A-Z]{2}", key):
+            raise SystemExit("Invalid rent state code")
+        add(entry.get("snapshot"), entry.get("sha256"), key)
+        add(entry.get("geography"), entry.get("geographySha256"), key + ".geo")
+        if entry.get("postal"):
+            add(entry.get("postal"), entry.get("postalSha256"), key + ".postal")
+    if manifest.get("postalDownload"):
+        add(manifest.get("postalDownload"), manifest.get("postalDownloadSha256"), "postal-crosswalk")
+    if manifest.get("postalAttribution"):
+        add(manifest.get("postalAttribution"), manifest.get("postalAttributionSha256"), "postal-attribution")
+    target = site / "rent-data"
+    target.mkdir(exist_ok=True)
+    for name, f in files.items():
+        shutil.copyfile(f, target / name)
+    shutil.copyfile(manifest_path, target / "manifest.json")
+
+
 def build(site, repo=ROOT):
     site = Path(site)
     site.mkdir(parents=True, exist_ok=True)
     (site / "index.html").write_text(render_source(repo), encoding="utf-8")
     for name in ASSETS:
         shutil.copyfile(repo / "assets" / name, site / name)
+    # Publish only the validated content-addressed public snapshot bundle.
+    publish_rent_data(site, repo)
     shutil.copyfile(repo / "service-worker.js", site / "service-worker.js")
     shutil.copyfile(repo / "server/webspace/immocheck-web/content-gate.php", site / "content-gate.php")
     shutil.copyfile(repo / "neustart-immocheck-logo.svg", site / "neustart-immocheck-logo.svg")

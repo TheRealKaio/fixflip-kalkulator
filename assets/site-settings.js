@@ -361,7 +361,8 @@ body:not(.nic-admin) .nic-brand-bar{border-radius:0!important}
 body:not(.nic-admin) .app>.hero{border-radius:0 0 var(--nic-brand-radius,22px) var(--nic-brand-radius,22px)!important}
 body:not(.nic-admin):not(.nic-embed) :is(.app>.footer-note,.app>.nic-shared-footer,.footer-note,.nic-shared-footer){border-radius:var(--nic-footer-radius,22px) var(--nic-footer-radius,22px) 0 0!important}
 body:not(.nic-admin) .kpi{border-radius:${scaledRadius(17)}px!important}
-body:not(.nic-admin) :is(.metric-box,.info-box,.info-card,.tip-box,.note-box){border-radius:${scaledRadius(14)}px!important}
+body:not(.nic-admin) :is(.info-box,.info-card,.tip-box,.note-box){border-radius:${scaledRadius(14)}px!important}
+body:not(.nic-admin) .metric-box{border-radius:var(--nic-control-radius,10px)!important}
 body:not(.nic-admin) .equity-capital-note{border-radius:${scaledRadius(12)}px!important}
 body:not(.nic-admin) :is(.finance-full-warning,.equity-shortfall-warning){border-radius:${scaledRadius(10)}px!important}
 body:not(.nic-admin) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea,button,.button,.btn,[role="button"],.import-label,.nic-clear-reno,.nic-login-button,.nic-account-link,.budget-apply-btn,.save-reno-btn,.nic-green-budget-transfer):where(:not(.nic-demo-indicator)){border-radius:${scaledRadius(10)}px!important}

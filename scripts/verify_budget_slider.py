@@ -63,7 +63,7 @@ required_implementation = {
     "remaining monthly surplus summary row": '<span>- Verbleibender Monatsüberschuss</span><strong id="budgetReserveResult">–</strong>',
     "remaining monthly surplus summary value": 'if($("budgetReserveResult")) $("budgetReserveResult").textContent=new Intl.NumberFormat("de-DE",{style:"currency",currency:"EUR",minimumFractionDigits:0,maximumFractionDigits:0}).format(m.remainingMonthlySurplus);',
     "personalized budget stress report": 'function budgetReportStress(m){',
-    "remaining monthly surplus PDF": 'line("Verbleibender Monatsüberschuss",pdfMoney(m.additionalBuffer));',
+    "remaining monthly surplus PDF": 'line("Verbleibender Monatsüberschuss",window.NICPDF.reportAmount(m.additionalBuffer,',
     "own budget import button": 'id="ownImportBudgetValues">Budgetwerte übernehmen</button>',
     "own imported income display": 'id="ownHouseholdIncome"',
     "own imported expenses display": 'id="ownHouseholdExpenses"',

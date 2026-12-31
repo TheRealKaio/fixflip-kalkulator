@@ -286,7 +286,7 @@ for page in SITE.rglob("*.html"):
  const numberZero=/^[+-]?(?:0+(?:[.,]0+)?|[.,]0+)$/;
  function allowed(el){
    if(!(el instanceof HTMLInputElement))return false;
-   if(el.disabled||el.readOnly||['hidden','checkbox','radio','range','date','email','password','search'].includes(el.type))return false;
+   if(el.disabled||el.readOnly||el.getAttribute('autocomplete')==='postal-code'||['hidden','checkbox','radio','range','date','email','password','search'].includes(el.type))return false;
    const wrap=el.closest('.input-wrap,.field,.budget-expense-row,.rent-field,.form-group');
    const unit=wrap?.querySelector('.unit')?.textContent?.trim()||'';
    const name=(el.id||'')+' '+(el.name||'');

@@ -4,7 +4,7 @@ const {pathToFileURL}=require('node:url');
 const origin='http://localhost';
 const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.webp':'image/webp','.woff2':'font/woff2'};
 const money=n=>new Intl.NumberFormat('de-DE',{maximumFractionDigits:0}).format(n)+' EUR';
-const normal=text=>text.replace(/\s+/g,' ').replace(/-\s+/g,'').trim();
+const normal=text=>text.replace(/€/g,'EUR').replace(/\s+/g,' ').replace(/-\s+/g,'').trim();
 (async()=>{
  const options={headless:true};
  if(process.env.IMMO_CHROMIUM){options.executablePath=process.env.IMMO_CHROMIUM;options.args=['--no-sandbox','--disable-dev-shm-usage'];}
@@ -74,6 +74,7 @@ const normal=text=>text.replace(/\s+/g,' ').replace(/-\s+/g,'').trim();
     return {combined:stress.profit,shown:a.stress.combinedProfit,extraMonth:m.profit-model({months:m.months+1}).profit,shownExtra:a.stress.extraMonthCosts,cost:m.total,goal:m.goalSale};});
    assert(Math.abs(computed.combined-computed.shown)<.01);assert(Math.abs(computed.extraMonth-computed.shownExtra)<.01);
    const fullReport=await report();
+   assert(!fullReport.includes('Ausfall von Mieteinnahmen / Leerstand')&&!fullReport.includes('Liquiditätsbedarf ohne Einnahmen je Monat'),'Fix & Flip is a sale model, not a rental cashflow report');
    for(const expected of ['Rechnerische Ziele erreicht','Entscheidungsgrenzen','Gewinn bei beiden Stressfällen','Ein Monat länger','Projektaufwand ohne Tilgung',money(computed.combined),money(computed.extraMonth),money(computed.cost)])assert(fullReport.includes(expected),expected+' missing from PDF');
    await field('stressSalePct',90);
    result=await state();assert.equal(result.assessment.ready,true);assert(result.assessment.stress.combinedProfit<0);

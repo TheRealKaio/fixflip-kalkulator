@@ -1,0 +1,58 @@
+/* Form-like calculated values share the control token; KPI tiles remain separate. */
+html body main.section :is(#dealCalculatorContent,#rentSection) .metric-box {
+ position:relative!important; box-sizing:border-box!important; height:50px!important;
+ min-height:50px!important; padding:0 62px 0 14px!important;
+ border-radius:var(--nic-control-radius,10px)!important;
+ display:flex!important; flex-direction:row!important; align-items:center!important; justify-content:flex-start!important;
+ min-width:0!important;
+}
+html body main.section :is(#dealCalculatorContent,#rentSection) .metric-box .metric-value{
+ margin:0!important; min-width:0; max-width:100%; overflow-wrap:normal; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+html body main.section :is(#dealCalculatorContent,#rentSection) .metric-box>.unit{
+ position:absolute!important; right:12.5px!important; top:50%!important; transform:translateY(-50%)!important;
+ font-size:var(--nic-hint-font-size,12px)!important; font-weight:700; color:var(--muted,#667085); white-space:nowrap;
+}
+/* Formatting is visual only, never rounds or writes the editable value.
+   Native control, caret, keyboard and accessibility remain authoritative. */
+.input-wrap>.nic-decimal-display{
+ position:absolute; pointer-events:none; display:flex; align-items:center; white-space:nowrap;
+ overflow:hidden; font-variant-numeric:tabular-nums; z-index:1;
+}
+.input-wrap>input[data-nic-decimal-display]:not(:focus){-webkit-text-fill-color:transparent!important;}
+.input-wrap:focus-within>.nic-decimal-display,.input-wrap>.nic-decimal-display[hidden]{display:none!important;}
+
+
+/* Preserve the previously approved right alignment on every screen, but
+   calculate the trailing space from the actual suffix instead of a fixed
+   76 px column. The visual number has exactly 5 CSS px of separation. */
+html body main.section :is(#dealCalculatorContent,#rentSection) .metric-box:has(>.metric-value:is(#purchaseSqm,#rentPurchaseSqm,#rentColdRentSqm)){
+ justify-content:flex-end!important;
+ padding-right:var(--nic-field-unit-inset,50px)!important;
+}
+html body main.section #rentSection .input-wrap>input#rentColdRent{
+ text-align:right!important;
+ padding-right:var(--nic-field-unit-inset,50px)!important;
+}
+/* Only the mobile form gets universal right alignment. Text fields, dropdowns
+   containing words, checkboxes, and the result tiles are intentionally exempt. */
+@media(max-width:700px), (max-width:1024px) and (max-height:600px){
+ html body main.section :is(#dealCalculatorContent,#budgetSection,#rentSection,#nicFinanceModule) input:is([inputmode="decimal"],[inputmode="numeric"],[type="number"]):not([type="range"],[type="hidden"]){
+  text-align:right!important;
+  font-variant-numeric:tabular-nums;
+ }
+ html body main.section :is(#dealCalculatorContent,#budgetSection,#rentSection,#nicFinanceModule) .input-wrap[data-nic-field-unit]>input{
+  padding-right:var(--nic-field-unit-inset,44px)!important;
+ }
+ html body main.section :is(#dealCalculatorContent,#budgetSection,#rentSection,#nicFinanceModule) .input-wrap:not(:has(>.unit))>input:is([inputmode="decimal"],[inputmode="numeric"],[type="number"]){
+  padding-right:14px!important;
+ }
+ html body main.section :is(#dealCalculatorContent,#budgetSection,#rentSection,#nicFinanceModule) input:is([inputmode="decimal"],[inputmode="numeric"],[type="number"])::placeholder{
+  text-align:right!important;
+ }
+ html body main.section :is(#dealCalculatorContent,#rentSection) .metric-box{
+  justify-content:flex-end!important;
+  padding-right:var(--nic-field-unit-inset,44px)!important;
+ }
+ html body main.section #budgetSection select:is(#budgetAdults,#budgetChildren){text-align-last:right!important}
+}

@@ -1,0 +1,1571 @@
+{
+  "state": "DE-HH",
+  "market": {
+    "name": "Hamburger Mietwohnungsteilmärkte (HmbGVBl. 41/2026, Tabellen 3–4)",
+    "sourceId": "hamburg-market-2025",
+    "sourceUrl": "https://www.luewu.de/wp-content/uploads/2026/12/GVBL_HH_2026-41.pdf#page=14",
+    "license": "Amtliche Verordnungsbegründung (§ 5 Abs. 1 UrhG); nur dort publizierte aggregierte Zahlen, keine Inseratsdaten. Quellenangabe.",
+    "licenseUrl": "https://www.gesetze-im-internet.de/urhg/__5.html",
+    "publishedOn": "2026-12-22",
+    "periodStart": "2025-01-01",
+    "periodEnd": "2025-12-31",
+    "stock": "all",
+    "statistic": "mean",
+    "method": "2025 veröffentlichte Mittelwerte der Angebots-Nettokaltmieten ohne separate Neubau-/Bestandsabgrenzung. Quellen: empirica AG, GEWOS, Analyse & Konzepte, Statistisches Bundesamt. Keine Angebotsanzahl veröffentlicht."
+  },
+  "geography": {
+    "sourceId": "hamburg-lgv-2026",
+    "name": "Freie und Hansestadt Hamburg, LGV: PLZ- und ALKIS-Stadtteilgeometrien; Zensus 2022 Mietwohnungsraster",
+    "url": "https://suche.transparenz.hamburg.de/dataset/alkis-verwaltungsgrenzen-hamburg31",
+    "license": "Datenlizenz Deutschland – Namensnennung 2.0; Zensus 2022 mit Quellenangabe",
+    "licenseUrl": "https://www.govdata.de/dl-de/by-2-0",
+    "asOf": "2026-05-20",
+    "weightMethod": "Zensus 2022: Anzahl veröffentlichter Mietwohnungen je 100-m-Raster, Gittermittelpunkt in amtlicher PLZ und Stadtteil; kein Angebotsgewicht. Stadtteile nach amtlicher Tabelle 3 gruppiert.",
+    "weightUrl": "https://www.destatis.de/static/DE/zensus/gitterdaten/Durchschnittliche_Nettokaltmiete_und_Anzahl_der_Wohnungen.zip",
+    "postalUrl": "https://suche.transparenz.hamburg.de/dataset/postleitzahlen-hamburg3"
+  },
+  "markets": [
+    {
+      "id": "hh-1",
+      "name": "Alsterdorf/Ohlsdorf",
+      "value": 16.08,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-2",
+      "name": "Altes Land",
+      "value": 11.47,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-3",
+      "name": "Altona/Bahrenfeld",
+      "value": 18,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-4",
+      "name": "Altona-West",
+      "value": 15.19,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-5",
+      "name": "City",
+      "value": 20.58,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-6",
+      "name": "Barmbek",
+      "value": 16.54,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-7",
+      "name": "Bergedorf/Lohbrügge",
+      "value": 14.68,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-8",
+      "name": "Billstedt",
+      "value": 14.14,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-9",
+      "name": "Eimsbüttel",
+      "value": 17.5,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-10",
+      "name": "Elbvororte",
+      "value": 18.2,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-11",
+      "name": "Eppendorf",
+      "value": 19.05,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-12",
+      "name": "Fuhlsbüttel/Langenhorn",
+      "value": 15.11,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-13",
+      "name": "Borgfelde/Hamm/Horn",
+      "value": 14.93,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-14",
+      "name": "Harburg",
+      "value": 13.35,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-15",
+      "name": "Lokstedt/Stellingen",
+      "value": 17.35,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-16",
+      "name": "Lurup/Osdorf",
+      "value": 15.87,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-17",
+      "name": "Neugraben",
+      "value": 13.3,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-18",
+      "name": "Niendorf",
+      "value": 15.59,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-19",
+      "name": "Östliche Alster",
+      "value": 18.62,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-20",
+      "name": "Ottensen",
+      "value": 19.64,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-21",
+      "name": "Rahlstedt",
+      "value": 14.28,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-22",
+      "name": "Schnelsen/Eidelstedt",
+      "value": 15.04,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-23",
+      "name": "St. Georg/Hohenfelde",
+      "value": 17.74,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-24",
+      "name": "Steilshoop/Bramfeld",
+      "value": 14.66,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-25",
+      "name": "St. Pauli",
+      "value": 18.45,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-26",
+      "name": "Vier- und Marschlande",
+      "value": 13.76,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-27",
+      "name": "Wandsbek-Nord",
+      "value": 15.61,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-28",
+      "name": "Wandsbek-Mitte",
+      "value": 15.29,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-29",
+      "name": "Wandsbek-Ost",
+      "value": 14.86,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-30",
+      "name": "Westliche Alster",
+      "value": 19.69,
+      "sampleCount": null
+    },
+    {
+      "id": "hh-31",
+      "name": "Wilhelmsburg",
+      "value": 14.49,
+      "sampleCount": null
+    }
+  ],
+  "postal": [
+    {
+      "plz": "20095",
+      "components": [
+        {
+          "id": "hh-5",
+          "weight": 488
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "20097",
+      "components": [
+        {
+          "id": "hh-23",
+          "weight": 251
+        },
+        {
+          "id": "hh-5",
+          "weight": 1925
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "20099",
+      "components": [
+        {
+          "id": "hh-13",
+          "weight": 21
+        },
+        {
+          "id": "hh-23",
+          "weight": 5138
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "20144",
+      "components": [
+        {
+          "id": "hh-11",
+          "weight": 23
+        },
+        {
+          "id": "hh-30",
+          "weight": 4160
+        },
+        {
+          "id": "hh-9",
+          "weight": 1602
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "20146",
+      "components": [
+        {
+          "id": "hh-30",
+          "weight": 5195
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "20148",
+      "components": [
+        {
+          "id": "hh-30",
+          "weight": 2141
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "20149",
+      "components": [
+        {
+          "id": "hh-30",
+          "weight": 2515
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "20249",
+      "components": [
+        {
+          "id": "hh-11",
+          "weight": 3887
+        },
+        {
+          "id": "hh-19",
+          "weight": 26
+        },
+        {
+          "id": "hh-30",
+          "weight": 188
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "20251",
+      "components": [
+        {
+          "id": "hh-11",
+          "weight": 11365
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "20253",
+      "components": [
+        {
+          "id": "hh-11",
+          "weight": 38
+        },
+        {
+          "id": "hh-15",
+          "weight": 65
+        },
+        {
+          "id": "hh-30",
+          "weight": 399
+        },
+        {
+          "id": "hh-9",
+          "weight": 7991
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "20255",
+      "components": [
+        {
+          "id": "hh-15",
+          "weight": 366
+        },
+        {
+          "id": "hh-9",
+          "weight": 7377
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "20257",
+      "components": [
+        {
+          "id": "hh-3",
+          "weight": 697
+        },
+        {
+          "id": "hh-9",
+          "weight": 7376
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "20259",
+      "components": [
+        {
+          "id": "hh-9",
+          "weight": 6698
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "20354",
+      "components": [
+        {
+          "id": "hh-30",
+          "weight": 412
+        },
+        {
+          "id": "hh-5",
+          "weight": 304
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "20355",
+      "components": [
+        {
+          "id": "hh-5",
+          "weight": 2403
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "20357",
+      "components": [
+        {
+          "id": "hh-25",
+          "weight": 4517
+        },
+        {
+          "id": "hh-9",
+          "weight": 3262
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "20359",
+      "components": [
+        {
+          "id": "hh-25",
+          "weight": 6736
+        },
+        {
+          "id": "hh-3",
+          "weight": 956
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "20457",
+      "components": [
+        {
+          "id": "hh-31",
+          "weight": 57
+        },
+        {
+          "id": "hh-5",
+          "weight": 2551
+        }
+      ],
+      "unmappedWeight": 30
+    },
+    {
+      "plz": "20459",
+      "components": [
+        {
+          "id": "hh-25",
+          "weight": 203
+        },
+        {
+          "id": "hh-5",
+          "weight": 4527
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "20535",
+      "components": [
+        {
+          "id": "hh-13",
+          "weight": 16245
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "20537",
+      "components": [
+        {
+          "id": "hh-13",
+          "weight": 9065
+        },
+        {
+          "id": "hh-5",
+          "weight": 37
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "20539",
+      "components": [
+        {
+          "id": "hh-31",
+          "weight": 6095
+        }
+      ],
+      "unmappedWeight": 449
+    },
+    {
+      "plz": "21029",
+      "components": [
+        {
+          "id": "hh-26",
+          "weight": 31
+        },
+        {
+          "id": "hh-7",
+          "weight": 7816
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "21031",
+      "components": [
+        {
+          "id": "hh-7",
+          "weight": 12806
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "21033",
+      "components": [
+        {
+          "id": "hh-26",
+          "weight": 253
+        },
+        {
+          "id": "hh-7",
+          "weight": 5967
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "21035",
+      "components": [
+        {
+          "id": "hh-26",
+          "weight": 6730
+        },
+        {
+          "id": "hh-7",
+          "weight": 2191
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "21037",
+      "components": [
+        {
+          "id": "hh-26",
+          "weight": 2935
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "21039",
+      "components": [
+        {
+          "id": "hh-26",
+          "weight": 1270
+        },
+        {
+          "id": "hh-7",
+          "weight": 20
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "21073",
+      "components": [
+        {
+          "id": "hh-14",
+          "weight": 15882
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "21075",
+      "components": [
+        {
+          "id": "hh-14",
+          "weight": 10815
+        },
+        {
+          "id": "hh-17",
+          "weight": 5
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "21077",
+      "components": [
+        {
+          "id": "hh-14",
+          "weight": 6502
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "21079",
+      "components": [
+        {
+          "id": "hh-14",
+          "weight": 7917
+        },
+        {
+          "id": "hh-2",
+          "weight": 243
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "21107",
+      "components": [
+        {
+          "id": "hh-31",
+          "weight": 10435
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "21109",
+      "components": [
+        {
+          "id": "hh-31",
+          "weight": 8840
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "21129",
+      "components": [
+        {
+          "id": "hh-2",
+          "weight": 5787
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "21147",
+      "components": [
+        {
+          "id": "hh-17",
+          "weight": 6592
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "21149",
+      "components": [
+        {
+          "id": "hh-14",
+          "weight": 26
+        },
+        {
+          "id": "hh-17",
+          "weight": 7307
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22041",
+      "components": [
+        {
+          "id": "hh-28",
+          "weight": 8768
+        },
+        {
+          "id": "hh-29",
+          "weight": 98
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22043",
+      "components": [
+        {
+          "id": "hh-28",
+          "weight": 3776
+        },
+        {
+          "id": "hh-29",
+          "weight": 2489
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22045",
+      "components": [
+        {
+          "id": "hh-29",
+          "weight": 10576
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22047",
+      "components": [
+        {
+          "id": "hh-24",
+          "weight": 246
+        },
+        {
+          "id": "hh-28",
+          "weight": 7333
+        },
+        {
+          "id": "hh-29",
+          "weight": 1614
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22049",
+      "components": [
+        {
+          "id": "hh-28",
+          "weight": 2921
+        },
+        {
+          "id": "hh-6",
+          "weight": 10491
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22081",
+      "components": [
+        {
+          "id": "hh-19",
+          "weight": 1131
+        },
+        {
+          "id": "hh-6",
+          "weight": 8023
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22083",
+      "components": [
+        {
+          "id": "hh-6",
+          "weight": 11544
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22085",
+      "components": [
+        {
+          "id": "hh-19",
+          "weight": 6191
+        },
+        {
+          "id": "hh-6",
+          "weight": 258
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22087",
+      "components": [
+        {
+          "id": "hh-13",
+          "weight": 109
+        },
+        {
+          "id": "hh-19",
+          "weight": 1687
+        },
+        {
+          "id": "hh-23",
+          "weight": 4850
+        },
+        {
+          "id": "hh-28",
+          "weight": 66
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22089",
+      "components": [
+        {
+          "id": "hh-13",
+          "weight": 383
+        },
+        {
+          "id": "hh-19",
+          "weight": 32
+        },
+        {
+          "id": "hh-23",
+          "weight": 54
+        },
+        {
+          "id": "hh-28",
+          "weight": 11818
+        },
+        {
+          "id": "hh-6",
+          "weight": 15
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22111",
+      "components": [
+        {
+          "id": "hh-13",
+          "weight": 12727
+        },
+        {
+          "id": "hh-8",
+          "weight": 2912
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22113",
+      "components": [
+        {
+          "id": "hh-26",
+          "weight": 265
+        },
+        {
+          "id": "hh-8",
+          "weight": 33
+        }
+      ],
+      "unmappedWeight": 165
+    },
+    {
+      "plz": "22115",
+      "components": [
+        {
+          "id": "hh-7",
+          "weight": 8
+        },
+        {
+          "id": "hh-8",
+          "weight": 7967
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22117",
+      "components": [
+        {
+          "id": "hh-8",
+          "weight": 9338
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22119",
+      "components": [
+        {
+          "id": "hh-13",
+          "weight": 5175
+        },
+        {
+          "id": "hh-8",
+          "weight": 5344
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22143",
+      "components": [
+        {
+          "id": "hh-21",
+          "weight": 5649
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22145",
+      "components": [
+        {
+          "id": "hh-21",
+          "weight": 6723
+        },
+        {
+          "id": "hh-29",
+          "weight": 128
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22147",
+      "components": [
+        {
+          "id": "hh-21",
+          "weight": 8398
+        },
+        {
+          "id": "hh-29",
+          "weight": 9
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22149",
+      "components": [
+        {
+          "id": "hh-21",
+          "weight": 9664
+        },
+        {
+          "id": "hh-29",
+          "weight": 13
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22159",
+      "components": [
+        {
+          "id": "hh-21",
+          "weight": 23
+        },
+        {
+          "id": "hh-24",
+          "weight": 45
+        },
+        {
+          "id": "hh-27",
+          "weight": 34
+        },
+        {
+          "id": "hh-29",
+          "weight": 13001
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22175",
+      "components": [
+        {
+          "id": "hh-24",
+          "weight": 5877
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22177",
+      "components": [
+        {
+          "id": "hh-24",
+          "weight": 6084
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22179",
+      "components": [
+        {
+          "id": "hh-24",
+          "weight": 8266
+        },
+        {
+          "id": "hh-28",
+          "weight": 8
+        },
+        {
+          "id": "hh-6",
+          "weight": 19
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22297",
+      "components": [
+        {
+          "id": "hh-1",
+          "weight": 3991
+        },
+        {
+          "id": "hh-19",
+          "weight": 3561
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22299",
+      "components": [
+        {
+          "id": "hh-19",
+          "weight": 7583
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22301",
+      "components": [
+        {
+          "id": "hh-19",
+          "weight": 5485
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22303",
+      "components": [
+        {
+          "id": "hh-19",
+          "weight": 11889
+        },
+        {
+          "id": "hh-6",
+          "weight": 258
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22305",
+      "components": [
+        {
+          "id": "hh-6",
+          "weight": 8876
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22307",
+      "components": [
+        {
+          "id": "hh-6",
+          "weight": 14048
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22309",
+      "components": [
+        {
+          "id": "hh-1",
+          "weight": 378
+        },
+        {
+          "id": "hh-24",
+          "weight": 8118
+        },
+        {
+          "id": "hh-6",
+          "weight": 1948
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22335",
+      "components": [
+        {
+          "id": "hh-1",
+          "weight": 3581
+        },
+        {
+          "id": "hh-12",
+          "weight": 4090
+        },
+        {
+          "id": "hh-18",
+          "weight": 18
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22337",
+      "components": [
+        {
+          "id": "hh-1",
+          "weight": 4835
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22339",
+      "components": [
+        {
+          "id": "hh-12",
+          "weight": 1149
+        },
+        {
+          "id": "hh-27",
+          "weight": 3744
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22359",
+      "components": [
+        {
+          "id": "hh-21",
+          "weight": 5
+        },
+        {
+          "id": "hh-27",
+          "weight": 4454
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22391",
+      "components": [
+        {
+          "id": "hh-1",
+          "weight": 4
+        },
+        {
+          "id": "hh-27",
+          "weight": 3432
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22393",
+      "components": [
+        {
+          "id": "hh-27",
+          "weight": 2687
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22395",
+      "components": [
+        {
+          "id": "hh-27",
+          "weight": 2202
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22397",
+      "components": [
+        {
+          "id": "hh-27",
+          "weight": 1738
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22399",
+      "components": [
+        {
+          "id": "hh-27",
+          "weight": 4248
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22415",
+      "components": [
+        {
+          "id": "hh-12",
+          "weight": 5066
+        },
+        {
+          "id": "hh-27",
+          "weight": 8
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22417",
+      "components": [
+        {
+          "id": "hh-12",
+          "weight": 4030
+        },
+        {
+          "id": "hh-27",
+          "weight": 4
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22419",
+      "components": [
+        {
+          "id": "hh-12",
+          "weight": 6338
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22453",
+      "components": [
+        {
+          "id": "hh-18",
+          "weight": 4653
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22455",
+      "components": [
+        {
+          "id": "hh-18",
+          "weight": 5502
+        },
+        {
+          "id": "hh-22",
+          "weight": 17
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22457",
+      "components": [
+        {
+          "id": "hh-18",
+          "weight": 3
+        },
+        {
+          "id": "hh-22",
+          "weight": 6039
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22459",
+      "components": [
+        {
+          "id": "hh-18",
+          "weight": 4171
+        },
+        {
+          "id": "hh-22",
+          "weight": 1883
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22523",
+      "components": [
+        {
+          "id": "hh-22",
+          "weight": 10877
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22525",
+      "components": [
+        {
+          "id": "hh-15",
+          "weight": 5377
+        },
+        {
+          "id": "hh-22",
+          "weight": 847
+        },
+        {
+          "id": "hh-3",
+          "weight": 161
+        },
+        {
+          "id": "hh-9",
+          "weight": 425
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22527",
+      "components": [
+        {
+          "id": "hh-15",
+          "weight": 6464
+        },
+        {
+          "id": "hh-22",
+          "weight": 847
+        },
+        {
+          "id": "hh-9",
+          "weight": 509
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22529",
+      "components": [
+        {
+          "id": "hh-11",
+          "weight": 618
+        },
+        {
+          "id": "hh-15",
+          "weight": 10191
+        },
+        {
+          "id": "hh-18",
+          "weight": 740
+        },
+        {
+          "id": "hh-9",
+          "weight": 92
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22547",
+      "components": [
+        {
+          "id": "hh-16",
+          "weight": 10056
+        },
+        {
+          "id": "hh-3",
+          "weight": 17
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22549",
+      "components": [
+        {
+          "id": "hh-16",
+          "weight": 9535
+        },
+        {
+          "id": "hh-3",
+          "weight": 110
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22559",
+      "components": [
+        {
+          "id": "hh-4",
+          "weight": 3832
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22587",
+      "components": [
+        {
+          "id": "hh-10",
+          "weight": 3355
+        },
+        {
+          "id": "hh-16",
+          "weight": 69
+        },
+        {
+          "id": "hh-4",
+          "weight": 281
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22589",
+      "components": [
+        {
+          "id": "hh-10",
+          "weight": 3
+        },
+        {
+          "id": "hh-16",
+          "weight": 310
+        },
+        {
+          "id": "hh-4",
+          "weight": 5847
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22605",
+      "components": [
+        {
+          "id": "hh-10",
+          "weight": 2258
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22607",
+      "components": [
+        {
+          "id": "hh-10",
+          "weight": 2396
+        },
+        {
+          "id": "hh-3",
+          "weight": 1710
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22609",
+      "components": [
+        {
+          "id": "hh-10",
+          "weight": 1307
+        },
+        {
+          "id": "hh-16",
+          "weight": 1353
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22761",
+      "components": [
+        {
+          "id": "hh-3",
+          "weight": 9763
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22763",
+      "components": [
+        {
+          "id": "hh-10",
+          "weight": 2079
+        },
+        {
+          "id": "hh-20",
+          "weight": 8073
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22765",
+      "components": [
+        {
+          "id": "hh-20",
+          "weight": 8304
+        },
+        {
+          "id": "hh-3",
+          "weight": 6219
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22767",
+      "components": [
+        {
+          "id": "hh-20",
+          "weight": 111
+        },
+        {
+          "id": "hh-25",
+          "weight": 2749
+        },
+        {
+          "id": "hh-3",
+          "weight": 12520
+        }
+      ],
+      "unmappedWeight": 0
+    },
+    {
+      "plz": "22769",
+      "components": [
+        {
+          "id": "hh-15",
+          "weight": 3
+        },
+        {
+          "id": "hh-25",
+          "weight": 866
+        },
+        {
+          "id": "hh-3",
+          "weight": 6922
+        },
+        {
+          "id": "hh-9",
+          "weight": 654
+        }
+      ],
+      "unmappedWeight": 0
+    }
+  ],
+  "inputSha256": {
+    "law.pdf": "12de01c584d5b3c4b78ae058b43ca40d3c56bf70cedb08913b6c89f97c5284c5",
+    "plz.zip": "3900d692111c996a24bb01fe2b20f2eec8b96e92dee53e1cec60d9f9dce7c94c",
+    "alkis.zip": "af2979e2b1b9f6d3dc29eef7c66fb45ec6f7f7d3ec6b1bce02ab9309a528bfb3",
+    "zensus.zip": "c1b20e9be697c659dbdd9778dea5c0b6acc76b9b9eb0b76f694b515c2f0e4fed"
+  }
+}

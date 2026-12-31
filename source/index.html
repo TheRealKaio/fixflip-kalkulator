@@ -9,6 +9,11 @@
 <meta name="apple-mobile-web-app-title" content="Neustart ImmoCheck">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="/rent-price-ui.css">
+<link rel="stylesheet" href="/calculator-field-display.css">
+<script defer src="/rent-data.js"></script>
+<script defer src="/rent-price-ui.js"></script>
+<script defer src="/calculator-field-display.js"></script>
 <title>Neustart ImmoCheck</title>
 <style>
 :root{
@@ -1409,15 +1414,15 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
           <div class="input-wrap"><input id="area" inputmode="decimal" value="85"><span class="unit">m²</span></div>
         </div>
         <div class="field">
-          <label>Preis pro m² <span class="hint">Kaufpreis</span></label>
-          <div class="metric-box"><div class="metric-value" id="purchaseSqm">–</div></div>
+          <label>Quadratmeterpreis <span class="hint">Kaufpreis</span></label>
+          <div class="metric-box"><div class="metric-value" id="purchaseSqm">–</div><span class="unit">€/m²</span></div>
         </div>
       </div>
 
       <div class="area-grid">
         <div class="field">
           <label>Baujahr</label>
-          <div class="input-wrap"><input id="buildYear" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="z. B. 1978"></div>
+          <div class="input-wrap"><input id="buildYear" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="z. B. 1978"><span class="unit">Jahr</span></div>
         </div>
         <div class="field">
           <label>Grundstück</label>
@@ -1484,9 +1489,15 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
         </div>
       </div>
 
-      <div class="field">
-        <label>Bundesland</label>
-        <select id="state"></select>
+      <div class="field nic-location-field">
+        <label for="state">Bundesland / Standort</label>
+        <div class="nic-property-location" id="dealLocationGroup" data-nic-location>
+          <select id="state" aria-describedby="stateLocationHint"></select>
+          <div class="nic-location-postal">
+            <input id="dealPostalCode" type="text" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" aria-label="PLZ (optional)" aria-describedby="stateLocationHint" autocomplete="postal-code" placeholder="PLZ">
+            <button type="button" class="nic-location-remove" id="dealPlzRemove" aria-label="PLZ entfernen" data-nic-plain-close>×</button>
+          </div>
+        </div>
         <div class="hint field-hint-below" id="stateLocationHint">Ort des Objekts</div>
       </div>
 
@@ -1495,7 +1506,7 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
         <div class="field" id="financedAmountField">
           <label>Finanzierte Summe</label>
           <div class="metric-box">
-            <div class="metric-value" id="financedAmount">–</div>
+            <div class="metric-value" id="financedAmount">–</div><span class="unit">€</span>
           </div>
           <div class="hint field-hint-below">automatisch berechnet</div>
         </div>
@@ -1535,7 +1546,7 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
                 <span class="label-left">Kaufnebenkosten gesamt <button class="info-btn inline-info" type="button" data-info="acquisitionCosts">i</button></span>
               </label>
               <div class="metric-box">
-                <div class="metric-value" id="acquisitionCostsTotal">–</div>
+                <div class="metric-value" id="acquisitionCostsTotal">–</div><span class="unit">€</span>
               </div>
             </div>
 
@@ -2095,60 +2106,67 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
     <div id="rentSection" class="mode-hidden">
       <section class="card">
         <h2>1. Deine Mietwohnung</h2>
-        <p class="sub">Trage Kaufpreis, Wohnfläche und die realistisch erzielbare Nettokaltmiete ein.</p>
+        <p class="sub">Trage Kaufpreis und die Daten deiner Immobilie ein.</p>
 
         <div class="field">
           <label>Kaufpreis <span class="hint">laut Angebot</span></label>
           <div class="input-wrap"><input id="rentPurchase" inputmode="decimal"><span class="unit">€</span></div>
         </div>
 
-        <div class="quick-grid">
+        <div class="area-grid">
           <div class="field">
             <label>Wohnfläche</label>
             <div class="input-wrap"><input id="rentArea" inputmode="decimal"><span class="unit">m²</span></div>
           </div>
           <div class="field">
-            <label>Preis pro m²</label>
-            <div class="metric-box"><div class="metric-value" id="rentPurchaseSqm">–</div></div>
+            <label>Quadratmeterpreis <span class="hint">Kaufpreis</span></label>
+            <div class="metric-box"><div class="metric-value" id="rentPurchaseSqm">–</div><span class="unit">€/m²</span></div>
           </div>
         </div>
 
-        <div class="quick-grid">
+        <div class="area-grid">
           <div class="field">
             <label>Baujahr</label>
-            <div class="input-wrap"><input id="rentBuildYear" inputmode="numeric"><span class="unit">Jahr</span></div>
+            <div class="input-wrap"><input id="rentBuildYear" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="z. B. 1978"><span class="unit">Jahr</span></div>
           </div>
           <div class="field">
-            <label>Grundstücksgröße</label>
-            <div class="input-wrap"><input id="rentPlotArea" inputmode="decimal"><span class="unit">m²</span></div>
+            <label>Grundstück</label>
+            <div class="input-wrap"><input id="rentPlotArea" inputmode="decimal" placeholder="z. B. 650"><span class="unit">m²</span></div>
           </div>
         </div>
 
-        <div class="quick-grid">
+        <div class="quick-grid energy-grid">
           <div class="field">
-            <label class="label-with-info"><span>Nettokaltmiete pro Monat</span><button type="button" class="info-dot rent-info-dot" aria-label="Info zu Nettokaltmiete pro Monat" data-info="Monatliche Miete ohne Betriebs- und Heizkosten. Sie ist die zentrale Einnahmegröße für die Renditeberechnung.">i</button></label>
-            <div class="input-wrap"><input id="rentColdRent" inputmode="decimal"><span class="unit">€</span></div>
+            <label>Energieeffizienzklasse</label>
+            <select id="rentEnergyClass" aria-label="Energieeffizienzklasse">
+              <option value="">–</option>
+              <option value="A+">A+</option>
+              <option value="A">A</option>
+              <option value="B">B</option>
+              <option value="C">C</option>
+              <option value="D">D</option>
+              <option value="E">E</option>
+              <option value="F">F</option>
+              <option value="G">G</option>
+              <option value="H">H</option>
+            </select>
           </div>
           <div class="field">
-            <label>Nettokaltmiete pro m²</label>
-            <div class="metric-box"><div class="metric-value" id="rentColdRentSqm">–</div></div>
-          </div>
-        </div>
-
-        <div class="quick-grid">
-          <div class="field">
-            <label>Bundesland</label>
-            <select id="rentState"></select>
-            <div class="hint field-hint-below" id="rentStateLocationHint">Ort des Objekts</div>
-          </div>
-          <div class="field rent-reno-field">
-            <label>Modernisierung</label>
-            <div class="rent-reno-input-row">
-              <div class="input-wrap"><input id="rentRenovation" inputmode="decimal"><span class="unit">€</span></div>
-              <button class="plus-btn" id="rentOpenReno" type="button" aria-label="Sanierungsgewerke öffnen" aria-expanded="false" aria-controls="rentRenoPanel">+</button>
+            <label>Energiebedarf</label>
+            <div class="input-wrap">
+              <input id="rentEnergyDemand" inputmode="decimal" placeholder="z. B. 145">
+              <span class="unit">kWh/(m²·a)</span>
             </div>
-            <div class="mini rental-modernization-sub">Anfangsinvestition inklusive Puffer</div>
           </div>
+        </div>
+
+        <div class="field rent-reno-field">
+          <label>Modernisierung</label>
+          <div class="rent-reno-input-row">
+            <div class="input-wrap"><input id="rentRenovation" inputmode="decimal"><span class="unit">€</span></div>
+            <button class="plus-btn" id="rentOpenReno" type="button" aria-label="Sanierungsgewerke öffnen" aria-expanded="false" aria-controls="rentRenoPanel">+</button>
+          </div>
+          <div class="mini rental-modernization-sub">Anfangsinvestition inklusive Puffer</div>
         </div>
         <div class="reno-inline-panel rent-reno-inline-panel" id="rentRenoPanel">
           <div class="reno-sheet">
@@ -2171,46 +2189,61 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
             </div>
           </div>
         </div>
+        <div class="field nic-location-field">
+          <label for="rentState">Bundesland / Standort</label>
+          <div class="nic-property-location" id="rentLocationGroup" data-nic-location>
+            <select id="rentState" aria-describedby="rentStateLocationHint"></select>
+            <div class="nic-location-postal">
+              <input id="rentPostalCode" type="text" inputmode="numeric" maxlength="5" pattern="[0-9]{5}" aria-label="PLZ (optional)" aria-describedby="rentStateLocationHint" autocomplete="postal-code" placeholder="PLZ">
+              <button type="button" class="nic-location-remove" id="rentPlzRemove" aria-label="PLZ entfernen" data-nic-plain-close>×</button>
+            </div>
+          </div>
+          <div class="hint field-hint-below" id="rentStateLocationHint">Ort des Objekts</div>
+        </div>
       </section>
 
       <section class="card" id="rentRunningCard">
-<div class="rent-running-head"><div><h2>2. Laufende Vermietung</h2><p class="sub">Für die Rendite zählen vor allem die Kosten, die dauerhaft bei dir als Eigentümer verbleiben.</p></div><button type="button" class="plus-btn" id="rentRunningToggle" aria-label="Laufende Vermietung öffnen" aria-controls="rentRunningBody" aria-expanded="false">+</button></div>
-<div id="rentRunningBody" hidden>
+<div class="rent-running-head"><div><h2>2. Laufende Vermietung</h2><p class="sub">Trage die Nettokaltmiete und deine laufenden Eigentümerkosten ein.</p></div><button type="button" class="plus-btn" id="rentRunningToggle" aria-label="Laufende Vermietung schließen" aria-controls="rentRunningBody" aria-expanded="true">−</button></div>
+<div id="rentRunningBody">
 
-        <div class="quick-grid">
+        <div class="quick-grid rent-income-grid">
           <div class="field">
-            <label class="label-with-info"><span>Hausgeld gesamt pro Monat</span><button type="button" class="info-dot rent-info-dot" aria-label="Info zu Hausgeld gesamt pro Monat" data-info="Monatliche Zahlung an die Wohnungseigentümergemeinschaft. Nicht jeder Bestandteil kann auf den Mieter umgelegt werden.">i</button></label>
-            <div class="input-wrap"><input id="rentHousegeld" inputmode="decimal"><span class="unit">€</span></div>
-            <div class="mini">z. B. Wasser, Heizung, Müllentsorgung · nicht vollständig als Eigentümerkosten angesetzt</div>
+            <label class="label-with-info"><span>Nettokaltmiete</span><button type="button" class="info-dot rent-info-dot" aria-label="Info zu Nettokaltmiete" data-info="Monatliche Miete ohne Betriebs- und Heizkosten. Sie ist die zentrale Einnahmegröße für die Renditeberechnung.">i</button></label>
+            <div class="input-wrap"><input id="rentColdRent" inputmode="decimal" aria-label="Nettokaltmiete in Euro pro Monat" aria-describedby="rentPriceSuggestionNote"><span class="unit">€/Mtl.</span></div>
+            <div id="rentPriceSuggestionNote" class="rent-price-note mini" hidden>
+              <span id="rentPriceSuggestionText"></span>
+            </div>
+            <div class="rent-price-note mini" id="rentMarketReference" role="status" aria-live="polite" hidden></div>
           </div>
           <div class="field">
-            <label class="label-with-info"><span>Davon nicht umlagefähig</span><button type="button" class="info-dot rent-info-dot" aria-label="Info zu Davon nicht umlagefähig" data-info="Teil des Hausgeldes, der beim Eigentümer verbleibt und deshalb den monatlichen Cashflow belastet.">i</button></label>
-            <div class="input-wrap"><input id="rentNonAlloc" inputmode="decimal"><span class="unit">€</span></div>
-            <div class="mini">z. B. Verwalterkosten, Instandhaltung/Instandsetzung, Erhaltungsrücklage</div>
+            <label>Nettokaltmietpreis</label>
+            <div class="metric-box"><div class="metric-value" id="rentColdRentSqm">–</div><span class="unit">€/m²</span></div>
           </div>
         </div>
 
-        <div class="quick-grid">
+        <div class="quick-grid rent-cost-grid">
           <div class="field">
-            <label class="label-with-info"><span>Mietausfall / Leerstand</span><button type="button" class="info-dot rent-info-dot" aria-label="Info zu Mietausfall / Leerstand" data-info="Sicherheitsabschlag für Zeiträume ohne Mieteinnahmen. Er reduziert die für die Kalkulation angesetzte Miete.">i</button></label>
-            <div class="input-wrap"><input id="rentVacancy" inputmode="decimal" value="2.00"><span class="unit">%</span></div>
+            <label class="label-with-info"><span>Hausgeld gesamt</span><button type="button" class="info-dot rent-info-dot" aria-label="Info zu Hausgeld gesamt" data-info="Monatliche Zahlung an die Wohnungseigentümergemeinschaft. Nicht jeder Bestandteil kann auf den Mieter umgelegt werden.">i</button></label>
+            <div class="input-wrap"><input id="rentHousegeld" inputmode="decimal" aria-label="Hausgeld gesamt pro Monat"><span class="unit">€/Mtl.</span></div>
+            <div class="mini">z. B. Wasser, Heizung, Müllentsorgung · bei vollständigem Ausfall selbst zu tragen</div>
           </div>
           <div class="field">
-            <label class="label-with-info"><span>Verwaltung pro Monat</span><button type="button" class="info-dot rent-info-dot" aria-label="Info zu Verwaltung pro Monat" data-info="Kosten für externe oder interne Verwaltung der vermieteten Wohnung.">i</button></label>
-            <div class="input-wrap"><input id="rentManagement" inputmode="decimal"><span class="unit">€</span></div>
+            <label class="label-with-info"><span>Nicht umlagefähige Kosten</span><button type="button" class="info-dot rent-info-dot" aria-label="Info zu Nicht umlagefähige Kosten" data-info="Nicht umlagefähiger Hausgeldanteil inklusive Verwaltung und Rücklagen. Weitere tatsächliche Kosten außerhalb des Hausgelds über das Plus erfassen.">i</button></label>
+            <div class="rent-reno-input-row rent-cost-input-row">
+              <div class="input-wrap"><input id="rentNonAlloc" inputmode="decimal" aria-label="Nicht umlagefähiger Hausgeldanteil pro Monat" aria-describedby="rentNonAllocStatus rentCostTotal"><span class="unit">€/Mtl.</span></div>
+              <button type="button" class="plus-btn" id="rentCostToggle" aria-expanded="false" aria-controls="rentCostDetails" aria-label="Zusätzliche Eigentümerkosten öffnen">+</button>
+            </div>
+            <div class="mini">Hausgeldanteil inkl. Verwaltung und Erhaltungsrücklage</div>
+            <div class="mini rent-price-note" id="rentNonAllocStatus" hidden></div>
+            <div class="mini rent-price-note" id="rentCostTotal" role="status" hidden></div>
+            <div class="mini rent-price-note" id="rentCostWarning" role="status" hidden></div>
           </div>
         </div>
-
-        <div class="quick-grid">
+        <div id="rentCostDetails" hidden>
           <div class="field">
-            <label class="label-with-info"><span>Zusätzliche Instandhaltung</span><button type="button" class="info-dot rent-info-dot" aria-label="Info zu Zusätzliche Instandhaltung" data-info="Kalkulatorischer Vorschlag: 1,50 € pro m² Wohnfläche und Monat. Der Wert dient als Richtwert und kann individuell angepasst werden.">i</button></label>
-            <div class="input-wrap"><input id="rentMaintenance" inputmode="decimal"><span class="unit">€</span></div>
-            <div class="mini" id="rentMaintenanceStatus">pro Monat · kalkulatorischer Vorschlag</div>
-          </div>
-          <div class="field">
-            <label class="label-with-info"><span>Sonstige Vermieterkosten</span><button type="button" class="info-dot rent-info-dot" aria-label="Info zu Sonstige Vermieterkosten" data-info="Weitere laufende Kosten, die nicht auf den Mieter umgelegt werden können und in keiner anderen Position enthalten sind.">i</button></label>
-            <div class="input-wrap"><input id="rentOtherCosts" inputmode="decimal"><span class="unit">€</span></div>
-            <div class="mini">pro Monat</div>
+            <label for="rentAdditionalCosts">Weitere Eigentümerkosten</label>
+            <div class="input-wrap"><input id="rentAdditionalCosts" inputmode="decimal" aria-describedby="rentAdditionalCostsHint"><span class="unit">€/Mtl.</span></div>
+            <div class="mini" id="rentAdditionalCostsHint">Nur tatsächliche zusätzliche Ausgaben außerhalb des Hausgelds, z. B. separate Mietverwaltung oder Reparaturen. Bereits erfasste Rücklagen nicht doppelt ansetzen.</div>
           </div>
         </div>
       </div></section>
@@ -2219,7 +2252,7 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
 <div class="rent-finance-head"><div><h2>3. Finanzierung und Nebenkosten</h2><p class="sub">Trage hier die Bedingungen deiner Finanzierung ein.</p></div><button type="button" class="plus-btn" id="rentFinanceToggle" aria-label="Finanzierung und Nebenkosten öffnen" aria-controls="rentFinanceBody" aria-expanded="false">+</button></div>
 <div id="rentFinanceBody" hidden>
 
-        <div class="field"><label>Finanzierte Summe <span class="hint">automatisch berechnet</span></label><div class="metric-box"><div class="metric-value" id="rentCreditAmount">–</div></div></div>
+        <div class="field"><label>Finanzierte Summe <span class="hint">automatisch berechnet</span></label><div class="metric-box"><div class="metric-value" id="rentCreditAmount">–</div><span class="unit">€</span></div></div>
 <div class="field"><label for="rentEquity">Eigenkapital <span class="hint">Vermietung</span></label><div class="input-wrap"><input id="rentEquity" inputmode="decimal"><span class="unit">€</span></div></div>
 <div class="finance-rate-grid">
   <div class="field"><label for="rentInterest">Zins p.a. <button class="info-btn inline-info rent-info-dot" type="button" data-info="Jährlicher Sollzins des Darlehens. Zusammen mit der Tilgung bestimmt er die anfängliche Monatsrate.">i</button></label><div class="input-wrap"><input id="rentInterest" inputmode="decimal" value="4.00"><span class="unit">%</span></div></div>
@@ -2239,7 +2272,7 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
   <div class="finance-acq-row">
     <div class="field finance-acq-total">
       <label class="label-split"><span class="label-left">Kaufnebenkosten gesamt <button class="info-btn inline-info rent-info-dot" type="button" data-info="Summe aus Grunderwerbsteuer, Notar- und Grundbuchkosten sowie Maklerkosten beim Kauf.">i</button></span></label>
-      <div class="metric-box"><div class="metric-value" id="rentAcquisitionDisplay">–</div></div>
+      <div class="metric-box"><div class="metric-value" id="rentAcquisitionDisplay">–</div><span class="unit">€</span></div>
     </div>
     <div class="field finance-acq-option">
       <label class="finance-check-label" for="rentFinanceAcquisition"><span>Mitfinanzieren</span><button class="info-btn inline-info rent-info-dot" type="button" data-info="Wenn aktiviert, gehören die Kaufnebenkosten zur Finanzierungsbasis. Andernfalls müssen sie zusätzlich aus eigenen Mitteln bezahlt werden.">i</button></label>
@@ -2261,47 +2294,67 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
           </div>
         </div>
 
-        <div class="kpis rent-kpis">
-          <div class="kpi wide rent-cashflow-kpi" id="rentCashflowKpi">
-            <div class="name rent-kpi-name"><span>Monatlicher Cashflow</span><button type="button" class="info-dot rent-info-dot rent-kpi-info" aria-label="Info zu Monatlicher Cashflow" data-info="Der monatliche Cashflow zeigt die laufende Liquidität nach Mietausfall, nicht umlagefähigen Eigentümerkosten, Verwaltung, Instandhaltung sowie Zins und Tilgung – vor persönlicher Einkommensteuer. Ampel relativ zur Nettokaltmiete: ab +10 % sehr gut, 0 bis unter +10 % positiv, unter 0 bis -10 % angespannt, unter -10 % kritisch. Eine mögliche AfA ist kein Geldzufluss, kann aber den steuerpflichtigen Überschuss mindern und damit das Ergebnis nach Steuer verbessern. Eine mögliche Wertsteigerung der Immobilie erhöht gegebenenfalls das Vermögen, ist aber kein monatlicher Cashflow und nicht garantiert.">i</button></div>
-            <div class="rent-kpi-value-row"><div class="value" id="rentCashflowResult">–</div><span class="rent-kpi-rating" id="rentCashflowRating">–</span></div>
-            <div class="note">nach Mietausfall, Eigentümerkosten, Zins und Tilgung · vor Steuer</div>
+        <div class="kpis rent-kpis rent-ordered">
+          <div class="rent-comparison" aria-labelledby="rentComparisonHeading">
+            <h3 id="rentComparisonHeading">Mietvergleich</h3>
+            <div class="rent-comparison-grid">
+              <div class="kpi rent-comparison-own" id="rentOwnRentKpi" data-nic-abc-ids="nettokaltmiete" data-nic-abc-formula="Nettokaltmiete aus deiner Eingabe. Quadratmeterpreis = monatliche Nettokaltmiete ÷ Wohnfläche." data-nic-abc-plain="Diese Miete kommt ohne Betriebs- und Heizkosten zusammen." data-nic-abc-know="Ein regionaler Vorschlag bleibt editierbar. Ein manuell eingegebener Wert hat Vorrang.">
+                <div class="name">Deine Miete</div>
+                <div class="value"><span id="rentOwnRentResult">–</span> <small>/ Monat</small></div>
+                <div class="rent-comparison-rate" id="rentOwnRentSqm">–</div>
+                <div class="note">Deine angesetzte Nettokaltmiete</div>
+              </div>
+              <div class="kpi rent-comparison-region" id="rentMarketRentKpi" data-nic-abc-ids="regionaler-mietrichtwert nettokaltmiete" data-nic-abc-formula="Regionaler Richtwert je Quadratmeter × Wohnfläche = vorgeschlagene monatliche Nettokaltmiete." data-nic-abc-plain="Der Wert vergleicht deine Miete mit verfügbaren regionalen Marktdaten." data-nic-abc-know="Quelle, Datenstand und räumliche Genauigkeit sind separat ausgewiesen. Kein individueller Mietspiegel oder garantierter erzielbarer Mietpreis.">
+                <div class="name">Miete in der Region</div>
+                <div class="value"><span id="rentMarketRentResult">–</span> <small>/ Monat</small></div>
+                <div class="rent-comparison-rate" id="rentMarketRentSqm">–</div>
+                <div class="note" id="rentMarketResultDetails" aria-live="polite">Noch kein regionaler Richtwert</div>
+              </div>
+              <div class="kpi rent-comparison-required" id="rentRequiredRentKpi" data-nic-abc-ids="break-even-miete cashflow" data-nic-abc-formula="Notwendige Nettokaltmiete = (laufende Eigentümerkosten + Kreditrate + erwarteter Ausfall der umlagefähigen Hausgeld-Erstattung) ÷ (1 − Mietausfallrisiko)." data-nic-abc-plain="Bei dieser monatlichen Nettokaltmiete ist der erwartete Cashflow vor Einkommensteuer null." data-nic-abc-know="Bei 100 % Einnahmeausfall kann keine Miete den Break-even erreichen.">
+                <div class="name">Erforderliche Break-even-Miete</div>
+                <div class="value" id="rentBreakEvenRentResult">–</div>
+                <div class="rent-comparison-rate" id="rentRequiredRentSqm">–</div>
+                <div class="note">Risikoangepasste Nettokaltmiete für Cashflow 0 €</div>
+              </div>
+            </div>
+            <div class="rent-compare-summary mini" id="rentComparisonSummary" aria-live="polite" hidden></div>
           </div>
 
-          <div class="kpi">
+          <div class="kpi rent-kpi-half" id="rentFactorKpi" data-nic-abc-ids="kaufpreisfaktor" data-nic-abc-formula="Kaufpreis ÷ Jahresnettokaltmiete." data-nic-abc-plain="Der Faktor gibt an, wie viele Jahresmieten rechnerisch dem Kaufpreis entsprechen." data-nic-abc-know="Unter 20: sehr gut; 20 bis 25: solide; über 25 bis 30: mäßig; über 30: teuer. Lage, Zustand und Kosten müssen zusätzlich geprüft werden.">
+            <div class="name">Kaufpreisfaktor</div>
+            <div class="rent-kpi-value-row"><div class="value" id="rentFactorResult">–</div><span class="rent-kpi-rating" id="rentFactorRating">–</span></div>
+            <div class="note">Kaufpreis ÷ Jahresnettokaltmiete</div>
+          </div>
+          <div class="kpi rent-kpi-half rent-cashflow-kpi" id="rentCashflowKpi" data-nic-abc-ids="cashflow" data-nic-abc-formula="Cashflow bei Vermietung = Nettokaltmiete − nicht umlagefähiges Hausgeld − zusätzliche Eigentümerkosten − Zins − Tilgung." data-nic-abc-plain="Die Kennzahl zeigt den monatlichen Cashflow bei laufender Vermietung vor persönlicher Einkommensteuer, ohne kalkulatorischen Mietausfallabschlag." data-nic-abc-know="Die Kreditrate enthält Zins und Tilgung. Tilgung baut Vermögen auf, geht aber vom Konto ab. Die Ampel bezieht sich auf den Cashflow bei Vermietung im Verhältnis zur Nettokaltmiete. Der PDF-Bericht zeigt zusätzlich den vollständigen Mietausfall, bei dem Miete und Kostenersatz entfallen.">
+            <div class="name">Cashflow</div>
+            <div class="rent-kpi-value-row"><div class="value" id="rentCashflowResult">–</div><span class="rent-kpi-rating" id="rentCashflowRating">–</span></div>
+            <div class="note">bei Vermietung</div>
+          </div>
+
+          <div class="kpi rent-kpi-third" data-nic-abc-ids="bruttomietrendite" data-nic-abc-formula="Jahresnettokaltmiete ÷ Kaufpreis × 100." data-nic-abc-plain="Die Kennzahl vergleicht die Netto-Kaltmiete vor Ausfall und Kosten mit dem Kaufpreis." data-nic-abc-know="Kaufnebenkosten, Modernisierung, laufende Kosten und Finanzierung sind hier nicht eingerechnet.">
             <div class="name">Bruttomietrendite</div>
             <div class="value" id="rentGrossYieldResult">–</div>
             <div class="note">Jahresnettokaltmiete ÷ Kaufpreis</div>
           </div>
-          <div class="kpi">
+          <div class="kpi rent-kpi-third" data-nic-abc-ids="nettomietrendite" data-nic-abc-formula="Erwarteter Jahresnettoertrag vor Finanzierung ÷ Gesamtinvestition × 100. Nettoertrag = erwartete Nettokaltmiete abzüglich dauerhafter Eigentümerkosten und ausfallender Hausgeld-Erstattung." data-nic-abc-plain="Die Kennzahl berücksichtigt die Nebenkosten des Kaufs, Modernisierung und laufende Kosten." data-nic-abc-know="Zins, Tilgung und persönliche Einkommensteuer werden hier bewusst nicht eingerechnet.">
             <div class="name">Nettomietrendite</div>
             <div class="value" id="rentNetYieldResult">–</div>
-            <div class="note">Nettoertrag vor Finanzierung ÷ Gesamtinvestition</div>
+            <div class="note">Risikoangepasster Nettoertrag ÷ Gesamtinvestition</div>
           </div>
-          <div class="kpi">
+          <div class="kpi rent-kpi-third" data-nic-abc-ids="eigenkapitalrendite" data-nic-abc-formula="Risikoangepasster Jahresüberschuss nach Zins und Tilgung ÷ eingesetztes Eigenkapital × 100." data-nic-abc-plain="Dieses Verhältnis zeigt laufende Liquidität im Verhältnis zum eigenen Kapitaleinsatz." data-nic-abc-know="Bei null Eigenkapital ist die Kennzahl nicht definiert. Wertsteigerung, AfA und persönliche Steuern sind nicht berücksichtigt.">
             <div class="name">Rendite auf dein Eigenkapital</div>
             <div class="value" id="rentCashOnCashResult">–</div>
-            <div class="note">jährlicher Cashflow ÷ eingesetztes Eigenkapital</div>
+            <div class="note">risikoangepasster Jahresertrag nach Finanzierung ÷ Eigenkapital</div>
           </div>
-          <div class="kpi" id="rentFactorKpi">
-            <div class="name rent-kpi-name"><span>Kaufpreisfaktor</span><button type="button" class="info-dot rent-info-dot rent-kpi-info" aria-label="Info zu Kaufpreisfaktor" data-info="Kaufpreisfaktor = Kaufpreis ÷ Jahresnettokaltmiete. Unter 20: sehr gut, meist über 5,0 % Bruttomietrendite. 20 bis 25: gut bis solide, etwa 4,0–5,0 %. Über 25 bis 30: mäßig / teuer, etwa 3,3–3,9 %. Über 30: sehr teuer, meist unter 3,3 %. Ein niedriger Faktor spricht für höhere laufende Mietrendite. Lage, Zustand, Mietpotenzial, Finanzierung und Wertentwicklung müssen trotzdem separat geprüft werden.">i</button></div>
-            <div class="rent-kpi-value-row"><div class="value" id="rentFactorResult">–</div><span class="rent-kpi-rating" id="rentFactorRating">–</span></div>
-            <div class="note">Kaufpreis ÷ Jahresnettokaltmiete</div>
-          </div>
-          <div class="kpi">
+          <div class="kpi rent-kpi-full" data-nic-abc-ids="tilgung" data-nic-abc-formula="Darlehenssumme × anfänglicher jährlicher Tilgungssatz." data-nic-abc-plain="Anfängliche rechnerische Tilgung pro Jahr; dadurch sinkt die Restschuld." data-nic-abc-know="Die tatsächliche Tilgung im Verlauf kann sich mit der Annuität ändern; Wertsteigerungen sind nicht enthalten.">
             <div class="name">Tilgung / Vermögensaufbau</div>
             <div class="value" id="rentPrincipalResult">–</div>
             <div class="note">rechnerische Tilgung im ersten Jahr</div>
           </div>
-          <div class="kpi">
-            <div class="name">Break-even-Nettokaltmiete</div>
-            <div class="value" id="rentBreakEvenRentResult">–</div>
-            <div class="note">notwendige Monatsmiete für Cashflow 0 €</div>
-          </div>
         </div>
 
         <div class="budget-note neutral-note rent-note">
-          Hausgeld gesamt dient nur als Orientierung. Für die Renditeberechnung wird der eingetragene nicht umlagefähige Anteil angesetzt. Individuelle Einkommensteuer, Abschreibung, Mietsteigerungen und Wertentwicklung sind in dieser ersten Betrachtung nicht enthalten.
+          Der Cashflow gilt bei Vermietung. Das Mietausfallrisiko wird nur bei den risikoangepassten Renditen und der Break-even-Miete berücksichtigt. Individuelle Einkommensteuer, Abschreibung, Mietsteigerungen und Wertentwicklung sind in dieser ersten Betrachtung nicht enthalten.
         </div>
       </section>
     </div>
@@ -3016,6 +3069,7 @@ function loadBudget(){
 }
 
 function renderBudget(){
+    globalThis.NICCalculatorFieldDisplay?.schedule();
   if(!$("budgetSection")) return;
   renderBudgetSuggestions();
   const m=budgetModel();
@@ -3358,6 +3412,7 @@ function parseLocalizedNumber(raw, isPercent=false){
 
 const val = id => parseLocalizedNumber($(id).value, percentFields.has(id));
 const pct = id => val(id)/100;
+const fieldNumber = (n,digits=2) => Number.isFinite(n) ? new Intl.NumberFormat("de-DE",{minimumFractionDigits:digits,maximumFractionDigits:digits}).format(n) : "–";
 const eur = n => new Intl.NumberFormat("de-DE",{style:"currency",currency:"EUR",maximumFractionDigits:0}).format(n);
 const per = n => new Intl.NumberFormat("de-DE",{style:"percent",maximumFractionDigits:1}).format(n);
 
@@ -3386,9 +3441,9 @@ const energyDemandOrientation = {
   "H":275
 };
 
-function applyEnergyDemandOrientation(force=false){
-  const classEl = $("energyClass");
-  const demandEl = $("energyDemand");
+function applyEnergyDemandOrientation(force=false,classId="energyClass",demandId="energyDemand"){
+  const classEl = $(classId);
+  const demandEl = $(demandId);
   if(!classEl || !demandEl) return;
   const suggested = energyDemandOrientation[classEl.value];
   if(suggested === undefined){
@@ -3921,6 +3976,7 @@ function syncEquityAllocationToAvailable(sourceId){
 });
 
 function render(){
+    globalThis.NICCalculatorFieldDisplay?.schedule();
   if(currentDealType()==="budget"){
     renderBudget();
     return;
@@ -3935,15 +3991,15 @@ function render(){
   const flipAssessment=currentDealType()==="flip"?flipReportAssessment(m):null;
   const flipReady=!flipAssessment||flipAssessment.ready;
   const area = val("area");
-  $("purchaseSqm").textContent = area > 0 ? eur(m.p/area) + " / m²" : "–";
+  $("purchaseSqm").textContent = area > 0 ? fieldNumber(m.p/area) : "–";
   if($("flipSaleBenchmarks")){
     $("flipSaleBenchmarks").classList.toggle("mode-hidden",currentDealType()!=="flip");
     if($("saleExpectedBenchmark")) $("saleExpectedBenchmark").textContent=eur(m.goalSale);
     if($("saleBreakEvenBenchmark")) $("saleBreakEvenBenchmark").textContent=eur(m.breakEven);
     if($("saleGoalBenchmark")) $("saleGoalBenchmark").textContent=eur(m.s);
   }
-  $("financedAmount").textContent = eur(m.debt);
-  $("acquisitionCostsTotal").textContent = eur(m.tax + m.notary + m.buyBroker);
+  $("financedAmount").textContent = fieldNumber(m.debt,0);
+  $("acquisitionCostsTotal").textContent = fieldNumber(m.tax + m.notary + m.buyBroker,0);
   $("profit").textContent=flipReady?eur(m.profit):"–";
   $("profitAfterTax").textContent=flipReady?eur(m.profitAfterTax):"–";
   if($("kpiProfitAfterTax")){
@@ -4540,8 +4596,8 @@ function buildBudgetPdf(){
   }
   function line(label,value,bold=false){
     doc.setFont("helvetica",bold?"bold":"normal"); doc.setFontSize(9); doc.setTextColor(45,55,72);
-    doc.text(pdfSafeText(label),left,y);
-    doc.text(pdfSafeText(value),right,y,{align:"right"});
+    window.NICPDF.reportLabel(doc,label,left,y);
+    window.NICPDF.valueColumns(doc,value,y);
     y+=5.3;
   }
 
@@ -4591,10 +4647,9 @@ function buildBudgetPdf(){
     doc.setDrawColor(225,229,236);
     doc.roundedRect(x,yy,w,h,2.5,2.5,"FD");
     doc.setFont("helvetica","normal"); doc.setFontSize(7.2); doc.setTextColor(100,110,125);
-    doc.text(pdfSafeText(label),x+4,yy+6);
+    window.NICPDF.cardHeading(doc,label,x,yy+6,w);
     doc.setFont("helvetica","bold"); doc.setFontSize(11); doc.setTextColor(23,32,51);
-    const valueLines=doc.splitTextToSize(pdfSafeText(value || "-"),w-8);
-    doc.text(valueLines.slice(0,2),x+4,yy+13);
+    window.NICPDF.cardValue(doc,value||"-",x,yy+13,w);
   };
 
   const recommendation = m.net<=0 ? "Es fehlt ein positives Haushaltsnettoeinkommen. Ergänze deine Haushaltsdaten, bevor du die ausgewiesenen Finanzierungswerte als Orientierung verwendest." : "Kaufe nicht die Immobilie, die dir die Bank maximal finanziert, sondern die Immobilie, die du dir langfristig und entspannt leisten kannst. Eine Immobilienfinanzierung ist häufig eine Verpflichtung über 20 bis 35 Jahre. Deshalb sollte man nicht nur auf den Zinssatz schauen, sondern auf die gesamte finanzielle Situation. Berücksichtige zur Überbrückung von Notar, Grundbuch etc. das notwendige Eigenkapital, da häufig schon Rechnungen fällig werden, bevor die Bank eine Auszahlung getätigt hat.";
@@ -4640,7 +4695,7 @@ function buildBudgetPdf(){
   doc.text(pdfSafeText("Familienstatus: " + familyStatus + "  ·  Erwachsene: " + adults + "  ·  Kinder: " + children),left,y); y+=6;
 
   const maxLoan = pdfMoney(m.loan);
-  const freeBudget = pdfMoney(m.available);
+  const freeBudget = window.NICPDF.reportAmount(m.available,'€/Mtl.',2);
   const equity = pdfMoney(m.equity);
   const interest = new Intl.NumberFormat("de-DE",{minimumFractionDigits:2,maximumFractionDigits:2}).format(m.interestPct*100) + " %";
   const repayment = new Intl.NumberFormat("de-DE",{minimumFractionDigits:2,maximumFractionDigits:2}).format(m.repaymentPct*100) + " %";
@@ -4658,25 +4713,26 @@ function buildBudgetPdf(){
   doc.addPage();
   drawPdfBrandHeader(doc,"Budget - Immobilien-Report","Übersicht der Einzelpositionen",new Date().toLocaleDateString("de-DE"));
   y=43;
+  window.NICPDF.columnHeader(doc,left,39);
   section("Haushalt");
   y+=1.2;
-  line("Haushaltsnettoeinkommen",pdfMoney(m.net),true);
-  line("  Gehalt / Lohn netto",pdfMoney(Math.max(0,budgetVal("budgetIncomeEmployment"))));
-  line("  Rente / Pension",pdfMoney(Math.max(0,budgetVal("budgetIncomePension"))));
-  line("  Unterhalt",pdfMoney(Math.max(0,budgetVal("budgetIncomeSupport"))));
-  line("  Nebentätigkeit",pdfMoney(Math.max(0,budgetVal("budgetIncomeSide"))));
-  line("  Mieteinnahmen",pdfMoney(Math.max(0,budgetVal("budgetIncomeRent"))));
-  line("  Sonstige Einnahmen",pdfMoney(Math.max(0,budgetVal("budgetIncomeOther"))));
+  line("Haushaltsnettoeinkommen",window.NICPDF.reportAmount(m.net,'€/Mtl.',2),true);
+  line("  Gehalt / Lohn netto",window.NICPDF.reportAmount(Math.max(0,budgetVal("budgetIncomeEmployment")),'€/Mtl.',2));
+  line("  Rente / Pension",window.NICPDF.reportAmount(Math.max(0,budgetVal("budgetIncomePension")),'€/Mtl.',2));
+  line("  Unterhalt",window.NICPDF.reportAmount(Math.max(0,budgetVal("budgetIncomeSupport")),'€/Mtl.',2));
+  line("  Nebentätigkeit",window.NICPDF.reportAmount(Math.max(0,budgetVal("budgetIncomeSide")),'€/Mtl.',2));
+  line("  Mieteinnahmen",window.NICPDF.reportAmount(Math.max(0,budgetVal("budgetIncomeRent")),'€/Mtl.',2));
+  line("  Sonstige Einnahmen",window.NICPDF.reportAmount(Math.max(0,budgetVal("budgetIncomeOther")),'€/Mtl.',2));
   y+=1.6;
-  line("Kindergeld",pdfMoney(m.childBenefit));
-  line("Gesamte Einnahmen",pdfMoney(m.income),true);
+  line("Kindergeld",window.NICPDF.reportAmount(m.childBenefit,'€/Mtl.',2));
+  line("Gesamte Einnahmen",window.NICPDF.reportAmount(m.income,'€/Mtl.',2),true);
   y+=1.6;
-  line("Feste Ausgaben",pdfMoney(m.expenses));
-  line("Finanzierungsreserve",pdfMoney(m.minimumReserve));
+  line("Feste Ausgaben",window.NICPDF.reportAmount(m.expenses,'€/Mtl.',2));
+  line("Finanzierungsreserve",window.NICPDF.reportAmount(m.minimumReserve,'€/Mtl.',2));
   y+=1.6;
-  line("Frei verfügbares Monatsbudget",pdfMoney(m.available),true);
-  line("Verbleibender Monatsüberschuss",pdfMoney(m.additionalBuffer));
-  line("Maximal tragbare Kreditrate",pdfMoney(m.monthlyRate),true);
+  line("Frei verfügbares Monatsbudget",window.NICPDF.reportAmount(m.available,'€/Mtl.',2),true);
+  line("Verbleibender Monatsüberschuss",window.NICPDF.reportAmount(m.additionalBuffer,'€/Mtl.',2));
+  line("Maximal tragbare Kreditrate",window.NICPDF.reportAmount(m.monthlyRate,'€/Mtl.',2),true);
 
   // V8.321: Neuer Seitenumbruch direkt vor der Einzelaufstellung der festen Ausgaben.
   doc.addPage();
@@ -4687,17 +4743,18 @@ function buildBudgetPdf(){
     new Date().toLocaleDateString("de-DE")
   );
   y=43;
+  window.NICPDF.columnHeader(doc,left,39);
 
   section("Übersicht der Festen Ausgaben als Einzelposition");
-  line("Lebensmittel / Haushalt",pdfMoney(Math.max(0,budgetVal("budgetFood"))));
-  line("Mobilität",pdfMoney(Math.max(0,budgetVal("budgetMobility"))));
-  line("Versicherungen",pdfMoney(Math.max(0,budgetVal("budgetInsurance"))));
-  line("Telekommunikation",pdfMoney(Math.max(0,budgetVal("budgetTelecom"))));
-  line("Freizeit, Kultur, Kleidung",pdfMoney(Math.max(0,budgetVal("budgetLeisure"))));
-  line("Kinderkosten",pdfMoney(Math.max(0,budgetVal("budgetChildCosts"))));
-  line("Bestehende Kreditraten",pdfMoney(Math.max(0,budgetVal("budgetExistingLoans"))));
-  line("Sonstige Ausgaben",pdfMoney(Math.max(0,budgetVal("budgetOther"))));
-  line("Gesamte feste Ausgaben",pdfMoney(m.expenses),true);
+  line("Lebensmittel / Haushalt",window.NICPDF.reportAmount(Math.max(0,budgetVal("budgetFood")),'€/Mtl.',2));
+  line("Mobilität",window.NICPDF.reportAmount(Math.max(0,budgetVal("budgetMobility")),'€/Mtl.',2));
+  line("Versicherungen",window.NICPDF.reportAmount(Math.max(0,budgetVal("budgetInsurance")),'€/Mtl.',2));
+  line("Telekommunikation",window.NICPDF.reportAmount(Math.max(0,budgetVal("budgetTelecom")),'€/Mtl.',2));
+  line("Freizeit, Kultur, Kleidung",window.NICPDF.reportAmount(Math.max(0,budgetVal("budgetLeisure")),'€/Mtl.',2));
+  line("Kinderkosten",window.NICPDF.reportAmount(Math.max(0,budgetVal("budgetChildCosts")),'€/Mtl.',2));
+  line("Bestehende Kreditraten",window.NICPDF.reportAmount(Math.max(0,budgetVal("budgetExistingLoans")),'€/Mtl.',2));
+  line("Sonstige Ausgaben",window.NICPDF.reportAmount(Math.max(0,budgetVal("budgetOther")),'€/Mtl.',2));
+  line("Gesamte feste Ausgaben",window.NICPDF.reportAmount(m.expenses,'€/Mtl.',2),true);
 
   y+=2.0;
   section("Finanzierung");
@@ -4717,9 +4774,9 @@ function buildBudgetPdf(){
   line("= Max. Immobilienpreis",pdfMoney(m.propertyPrice),true);
 
   section("Monatliche Belastung");
-  line("Zinsanteil zu Beginn",pdfMoney(m.interestPart));
-  line("Tilgungsanteil zu Beginn",pdfMoney(m.repaymentPart));
-  line("Monatliche Rate (Max. Darlehen)",pdfMoney(m.loanMonthlyRate),true);
+  line("Zinsanteil zu Beginn",window.NICPDF.reportAmount(m.interestPart,'€/Mtl.',2));
+  line("Tilgungsanteil zu Beginn",window.NICPDF.reportAmount(m.repaymentPart,'€/Mtl.',2));
+  line("Rate (Max. Darlehen)",window.NICPDF.reportAmount(m.loanMonthlyRate,'€/Mtl.',2),true);
 
   section("Restschuld - Beispiel");
   line("Nach 10 Jahren",pdfMoney(m.debt10));
@@ -4736,6 +4793,7 @@ function buildBudgetPdf(){
   doc.addPage();
   drawPdfBrandHeader(doc,"Budget - Immobilien-Report","Tragbarkeit deiner Finanzierung",new Date().toLocaleDateString("de-DE"));
   y=43;
+  window.NICPDF.columnHeader(doc,left,39);
   section("Belastungstest für dein Haushaltsbudget");
   const budgetStressText=(text)=>{
     doc.setFont("helvetica","normal");doc.setFontSize(8.5);doc.setTextColor(45,55,72);
@@ -4746,13 +4804,13 @@ function buildBudgetPdf(){
     budgetStressText("Für eine aussagekräftige Tragbarkeitseinschätzung fehlen Einkommensangaben. Bitte trage zunächst dein Haushaltsnettoeinkommen, die tatsächlichen Ausgaben, Eigenkapital und Finanzierungskonditionen ein.");
   }else{
     budgetStressText("Diese Modellbeispiele halten die aktuell gewählte Kreditrate und die im Rechner ausgewiesene Finanzierungsreserve konstant. Sie zeigen, wie veränderte Einnahmen oder Ausgaben deinen monatlichen Spielraum beeinflussen. Sie sind keine Prognose.");
-    line("Haushaltsnettoeinkommen (ohne Kindergeld)",pdfMoney(m.net));
-    line("Gewählte Kreditrate pro Monat",pdfMoney(m.loanMonthlyRate),true);
-    line("Angestrebte Finanzierungsreserve pro Monat",pdfMoney(m.minimumReserve));
+    line("Haushaltsnettoeinkommen (ohne Kindergeld)",window.NICPDF.reportAmount(m.net,'€/Mtl.',2));
+    line("Gewählte Kreditrate",window.NICPDF.reportAmount(m.loanMonthlyRate,'€/Mtl.',2),true);
+    line("Angestrebte Finanzierungsreserve",window.NICPDF.reportAmount(m.minimumReserve,'€/Mtl.',2));
     y+=2;
     section("Monatlicher Überschuss nach Rate und Reserve");
     const scenarios=budgetReportStress(m);
-    scenarios.forEach(row=>line(row.label,pdfMoney(row.surplus),true));
+    scenarios.forEach(row=>line(row.label,window.NICPDF.reportAmount(row.surplus,'€/Mtl.',2),true));
     const combined=scenarios[3];
     y+=2;
     if(combined.surplus<0){
@@ -4763,8 +4821,8 @@ function buildBudgetPdf(){
     if(m.loan>0){
       section("Zinsanstieg vor dem Darlehensabschluss (Beispiel)");
       line("Illustrativer Sollzins (+2 Prozentpunkte)",pdfPercent((m.interestPct+.02)*100));
-      line("Rate bei gleicher Darlehenssumme und Anfangstilgung",pdfMoney(m.loanMonthlyRate+m.loan*.02/12),true);
-      line("Zusätzliche Belastung pro Monat",pdfMoney(m.loan*.02/12));
+      line("Rate bei gleicher Darlehenssumme und Anfangstilgung",window.NICPDF.reportAmount(m.loanMonthlyRate+m.loan*.02/12,'€/Mtl.',2),true);
+      line("Zusätzliche Belastung",window.NICPDF.reportAmount(m.loan*.02/12,'€/Mtl.',2));
       budgetStressText("Bei fest vereinbartem Sollzins bleibt die vertragliche Rate während der Zinsbindung unverändert. Dieses Beispiel betrifft ein noch nicht abgeschlossenes Darlehen; eine Anschlussfinanzierung hängt von der späteren Restschuld ab.");
     }
     budgetStressText("Vor einer Kaufentscheidung: künftige Betriebskosten, Instandhaltung, Rücklagen und einmalige Ausgaben gesondert überprüfen. Nicht eingetragene Kosten werden hier nicht geschätzt.");
@@ -4990,8 +5048,8 @@ function buildPdf(){
     ensureSpace(7);
     doc.setFont("helvetica", bold ? "bold" : "normal");
     doc.setFontSize(10);
-    doc.text(pdfSafeText(label), left, y);
-    doc.text(pdfSafeText(value), right, y, {align:"right"});
+    window.NICPDF.reportLabel(doc,label,left,y);
+    window.NICPDF.valueColumns(doc,value,y);
     y += 6;
   };
 
@@ -5004,29 +5062,16 @@ function buildPdf(){
     doc.setTextColor(23,32,51);
     doc.setFont("helvetica", bold ? "bold" : "normal");
     doc.setFontSize(fontSize);
-    const safeLabel = pdfSafeText(label);
-    doc.text(safeLabel, left, y);
-
-    const labelWidth = doc.getTextWidth(safeLabel);
-    if(suffix){
-      doc.setFont("helvetica","normal");
-      doc.setFontSize(suffixSmallGrey ? Math.max(6, fontSize - 2) : fontSize);
-      if(suffixSmallGrey) doc.setTextColor(100,110,125);
-      doc.text(pdfSafeText(" (" + suffix + ")"), left + labelWidth, y);
-      doc.setTextColor(23,32,51);
-    }
-
-    doc.setFont("helvetica", bold ? "bold" : "normal");
-    doc.setFontSize(fontSize);
-    doc.text(pdfSafeText(value), right, y, {align:"right"});
+    window.NICPDF.reportLabel(doc,label,left,y,{suffix,suffixSmall:suffixSmallGrey});
+    window.NICPDF.valueColumns(doc,value,y);
     y += step;
   };
   const compactLine = (label, value, bold=false) => {
     ensureSpace(5.8);
     doc.setFont("helvetica", bold ? "bold" : "normal");
     doc.setFontSize(9.2);
-    doc.text(pdfSafeText(label), left, y);
-    doc.text(pdfSafeText(value), right, y, {align:"right"});
+    window.NICPDF.reportLabel(doc,label,left,y);
+    window.NICPDF.valueColumns(doc,value,y);
     y += 5.1;
   };
 
@@ -5034,8 +5079,8 @@ function buildPdf(){
     ensureSpace(5.0);
     doc.setFont("helvetica", bold ? "bold" : "normal");
     doc.setFontSize(8.7);
-    doc.text(pdfSafeText(label), left, y);
-    doc.text(pdfSafeText(value), right, y, {align:"right"});
+    window.NICPDF.reportLabel(doc,label,left,y);
+    window.NICPDF.valueColumns(doc,value,y);
     y += 4.3;
   };
   const highlightedLine = (label, value, bold=false) => {
@@ -5043,8 +5088,8 @@ function buildPdf(){
     doc.setTextColor(23,32,51);
     doc.setFont("helvetica", bold ? "bold" : "normal");
     doc.setFontSize(10);
-    doc.text(pdfSafeText(label), left, y);
-    doc.text(pdfSafeText(value), right, y, {align:"right"});
+    window.NICPDF.reportLabel(doc,label,left,y);
+    window.NICPDF.valueColumns(doc,value,y);
     y += 6;
   };
   const greenHighlightedLine = (label, value, bold=false) => {
@@ -5052,50 +5097,20 @@ function buildPdf(){
     doc.setTextColor(23,32,51);
     doc.setFont("helvetica", bold ? "bold" : "normal");
     doc.setFontSize(10);
-    doc.text(pdfSafeText(label), left, y);
-    doc.text(pdfSafeText(value), right, y, {align:"right"});
+    window.NICPDF.reportLabel(doc,label,left,y);
+    window.NICPDF.valueColumns(doc,value,y);
     y += 6;
   };
   const renovationLine = (name, amount, detail="") => {
     ensureSpace(7);
 
-    const valueText = pdfSafeText(pdfMoney(amount));
-    const nameText = pdfSafeText(name);
-    const detailText = pdfSafeText(detail);
-
-    // Betrag immer rechts ausgeben
     doc.setFont("helvetica","bold");
     doc.setFontSize(9.5);
     doc.setTextColor(23,32,51);
-    doc.text(valueText, right, y, {align:"right"});
-
-    // Links: Positionsname + Richtwert in derselben Zeile
-    const valueWidth = doc.getTextWidth(valueText);
-    const maxLeftWidth = (right - left) - valueWidth - 8;
-
+    window.NICPDF.valueColumns(doc,pdfMoney(amount),y);
     doc.setFont("helvetica","normal");
     doc.setFontSize(9.5);
-    let renderedName = nameText;
-    while(doc.getTextWidth(renderedName) > maxLeftWidth * 0.52 && renderedName.length > 4){
-      renderedName = renderedName.slice(0,-2);
-    }
-    if(renderedName !== nameText) renderedName += "…";
-    doc.text(renderedName, left, y);
-
-    if(detailText){
-      const nameWidth = doc.getTextWidth(renderedName);
-      doc.setFontSize(7.5); // 2 pt kleiner als Positionsname
-      doc.setTextColor(100,110,125);
-
-      let renderedDetail = "  " + detailText;
-      const remaining = Math.max(10, maxLeftWidth - nameWidth);
-      while(doc.getTextWidth(renderedDetail) > remaining && renderedDetail.length > 4){
-        renderedDetail = renderedDetail.slice(0,-2);
-      }
-      if(renderedDetail.trim() !== detailText && renderedDetail.length > 4) renderedDetail += "…";
-      doc.text(renderedDetail, left + nameWidth, y);
-    }
-
+    window.NICPDF.reportLabel(doc,name,left,y,{suffix:detail,suffixSmall:true});
     doc.setTextColor(23,32,51);
     y += 6;
   };
@@ -5151,7 +5166,9 @@ function buildPdf(){
     }
     const naturalHeight = bodyTop + Math.max(lineH,lines.length*lineH) + padding;
     const boxHeight = fixedHeight ? Math.max(fixedHeight,naturalHeight) : (tight ? naturalHeight : Math.max(options.minHeight || 18,naturalHeight));
-    ensureSpace(boxHeight + 3);
+    const spacing=window.NICPDF.infoBoxSpacing;
+    ensureSpace(spacing.before + boxHeight + spacing.after);
+    y+=spacing.before;
     doc.setFillColor(fill[0], fill[1], fill[2]);
     doc.setDrawColor(stroke[0], stroke[1], stroke[2]);
     doc.roundedRect(left, y, boxWidth, boxHeight, 3, 3, 'FD');
@@ -5168,7 +5185,7 @@ function buildPdf(){
       align:justify?"justify":"left",baseline:"top",lineHeightFactor
     });
     doc.setTextColor(23,32,51);
-    y += boxHeight + 4;
+    y += boxHeight + spacing.after;
   };
   const drawKpiCard = (x, y0, w, h, title, value, note='', tone='neutral') => {
     const fills = {
@@ -5187,11 +5204,11 @@ function buildPdf(){
     doc.setTextColor(71,85,105);
     doc.setFont('helvetica','bold');
     doc.setFontSize(8.4);
-    doc.text(pdfSafeText(title), x+4, y0+5.5);
+    window.NICPDF.cardHeading(doc,title,x,y0+5.5,w);
     doc.setTextColor(valueColor[0], valueColor[1], valueColor[2]);
     doc.setFont('helvetica','bold');
     doc.setFontSize(12.5);
-    doc.text(pdfSafeText(value), x+4, y0+12.5);
+    window.NICPDF.cardValue(doc,value,x,y0+12.5,w);
     if(note){
       doc.setTextColor(100,110,125);
       doc.setFont('helvetica','normal');
@@ -5271,7 +5288,7 @@ function buildPdf(){
   const summaryPreviewLines=window.NICPDF.wrapParagraph(doc,recommendationText,178-summaryPadding*2);
   const summaryPreviewLineH=window.NICPDF.lineHeight(doc,summaryLineHeightFactor);
   const summaryPreviewH=summaryPadding*2+Math.max(summaryPreviewLineH,summaryPreviewLines.length*summaryPreviewLineH);
-  ensureSpace(summaryPreviewH+12);
+  ensureSpace(summaryPreviewH+15);
 
   doc.setFont("helvetica","bold");
   doc.setFontSize(13);
@@ -5289,7 +5306,7 @@ function buildPdf(){
     justify:true,
     lineHeightFactor:summaryLineHeightFactor
   });
-  y += 7;
+  y += 3;
 
   doc.setFont("helvetica","bold");
   doc.setFontSize(12);
@@ -5321,8 +5338,8 @@ function buildPdf(){
       {title:"Modernisierung", value:pdfMoney(m.reno), note:"geplanter Sanierungsbedarf", tone:"neutral"},
       {title:"Eigenkapitalbedarf", value:pdfMoney(m.equity), note:Math.abs(m.ownEquityInput-m.equity)>1?"Eingegeben: "+pdfMoney(m.ownEquityInput):"laut Finanzierungsquote", tone:"neutral"},
       {title:"Kreditsumme", value:pdfMoney(m.debt), note:"laut Finanzierungsquote", tone:"neutral"},
-      {title:"Monatliche Kreditrate (Zins + Tilgung)", value:pdfMoney(pdfMonthlyCreditTotal), note:"inkl. weiterer Finanzierung", tone:"neutral"},
-      {title:"Laufende Kosten", value:pdfMoney(val("holding")) + " / Monat", note:"monatlich hinterlegter Wert (WEG, Energie, Versicherung etc.)", tone:"neutral"}
+      {title:"Kreditrate (Zins + Tilgung)", value:window.NICPDF.reportAmount(pdfMonthlyCreditTotal,'€/Mtl.',2), note:"inkl. weiterer Finanzierung", tone:"neutral"},
+      {title:"Laufende Kosten", value:window.NICPDF.reportAmount(val("holding"),'€/Mtl.',2), note:"monatlich hinterlegter Wert (WEG, Energie, Versicherung etc.)", tone:"neutral"}
     ]);
   } else {
     drawKpiGrid([
@@ -5347,28 +5364,27 @@ function buildPdf(){
   drawInfoBox("Optimierungspotenzial", optimizationText, {fill:[248,250,252], stroke:[226,232,240], bodySize:8.0, titleSize:9.5, minHeight:16});
 
   addPage(null, "Übersicht der Einzelpositionen");
+  window.NICPDF.columnHeader(doc,left,39);
   section("Objekt & Ankauf", 74);
   compactLine("Berechnung", isOwnUse ? "Eigennutzung" : "Fix und Flip", true);
   compactLine("Kaufpreis", pdfMoney(m.p), true);
   compactLine("Wohnfläche", area ? area.toLocaleString("de-DE",{maximumFractionDigits:1})+" m²" : "-");
-  compactLine("Kaufpreis pro m²", area ? pdfMoney(m.p/area)+" / m²" : "-");
+  compactLine("Kaufpreis pro m²", area ? window.NICPDF.reportAmount(m.p/area,"€",2) : "-");
   compactLine("Baujahr", $("buildYear").value && $("buildYear").value.length===4 ? $("buildYear").value : "-");
   compactLine("Grundstücksgröße", val("plotArea") > 0 ? val("plotArea").toLocaleString("de-DE",{maximumFractionDigits:1})+" m²" : "-");
   compactLine("Energieeffizienzklasse", $("energyClass").value || "-");
-  compactLine("Energiebedarf", val("energyDemand") > 0 ? val("energyDemand").toLocaleString("de-DE",{maximumFractionDigits:1})+" kWh/(m²*a)" : "-");
+  compactLine("Energiebedarf", val("energyDemand") > 0 ? window.NICPDF.reportAmount(val("energyDemand"),"kWh/(m²·a)",2) : "-");
   ensureSpace(5.8);
   doc.setTextColor(23,32,51);
   doc.setFont("helvetica","normal");
   doc.setFontSize(9.2);
   const marketValueLabel = isOwnUse ? "Marktwert nach Sanierung" : "Verkaufspreis nach Sanierung";
-  doc.text(marketValueLabel, left, y);
-  const marketValueLabelWidth = doc.getTextWidth(marketValueLabel);
-  doc.setFontSize(7.2);
-  doc.text(isOwnUse||flipAssessment?.ownSaleEstimate ? " (Deine Annahme)" : " (eigene Annahme fehlt)", left + marketValueLabelWidth, y);
-  doc.setFontSize(9.2);
-  doc.text(pdfSafeText(isOwnUse||flipAssessment?.ownSaleEstimate?pdfMoney(m.s):"-"), right, y, {align:"right"});
+  window.NICPDF.reportLabel(doc,marketValueLabel,left,y,{suffix:isOwnUse||flipAssessment?.ownSaleEstimate?"Deine Annahme":"eigene Annahme fehlt",suffixSmall:true});
+  window.NICPDF.valueColumns(doc,isOwnUse||flipAssessment?.ownSaleEstimate?pdfMoney(m.s):"-",y);
   y += 5.1;
   compactLine("Bundesland", stateEl.value);
+  const dealPostal=String($("dealPostalCode")?.value||"").trim();
+  if(/^\d{5}$/.test(dealPostal)) compactLine("PLZ",dealPostal);
 
   if(!isOwnUse){
     page2Section("Sanierung", 32);
@@ -5409,11 +5425,11 @@ function buildPdf(){
       page2Line("Davon eingesparte Zinsen", pdfMoney(Math.max(0,loanReduction - m.equity)));
     }
     lineWithSuffix("Kreditsumme", pdfFinancingRatioSuffix, pdfMoney(m.debt), true, true);
-    page2Line("Monatliche Zinsbelastung", pdfMoney(m.monthlyPayment));
-    page2Line("Monatliche Tilgung", pdfMoney(m.monthlyRepayment));
+    page2Line("Zinsbelastung", window.NICPDF.reportAmount(m.monthlyPayment,'€/Mtl.',2));
+    page2Line("Tilgung", window.NICPDF.reportAmount(m.monthlyRepayment,'€/Mtl.',2));
     page2Line("Zinskosten", pdfMoney(m.interest));
     page2Line("Tilgung", pdfMoney(m.repayment));
-    lineWithSuffix("Monatlich laufende Kosten", "WEG, Energie, Versicherung etc.", pdfMoney(val("holding")), false, true, true);
+    lineWithSuffix("Laufende Kosten", "WEG, Energie, Versicherung etc.", window.NICPDF.reportAmount(val("holding"),'€/Mtl.',2), false, true, true);
   } else {
     line("Eigenkapitalbedarf", pdfMoney(m.equity), true);
     if(Math.abs(m.ownEquityInput-m.equity)>1){
@@ -5421,13 +5437,13 @@ function buildPdf(){
       line(m.ownEquityInput>m.equity?"Über Bedarf laut Quote":"Fehlbetrag laut Quote",pdfMoney(Math.abs(m.ownEquityInput-m.equity)));
     }
     lineWithSuffix("Kreditsumme", pdfFinancingRatioSuffix, pdfMoney(m.debt), true);
-    line("Monatliche Zinsbelastung", pdfMoney(pdfMainMonthlyInterest));
-    line("Monatliche Tilgung", pdfMoney(pdfMainMonthlyRepayment));
-    lineWithSuffix("Monatlich laufende Kosten", "WEG, Energie, Versicherung etc.", pdfMoney(val("holding")), false, false, true);
+    line("Zinsbelastung", window.NICPDF.reportAmount(pdfMainMonthlyInterest,'€/Mtl.',2));
+    line("Tilgung", window.NICPDF.reportAmount(pdfMainMonthlyRepayment,'€/Mtl.',2));
+    lineWithSuffix("Laufende Kosten", "WEG, Energie, Versicherung etc.", window.NICPDF.reportAmount(val("holding"),'€/Mtl.',2), false, false, true);
     line("Kreditsumme (Weitere Finanzierung)", pdfMoney(pdfAdditionalLoan.amount), true);
-    line("Monatliche Zinsbelastung (Weitere Finanzierung)", pdfMoney(pdfAdditionalLoan.monthlyInterest));
-    line("Monatliche Tilgung (Weitere Finanzierung)", pdfMoney(pdfAdditionalLoan.monthlyRepayment));
-    line("Monatliche Gesamtbelastung", pdfMoney(pdfMonthlyTotalBurden), true);
+    line("Zinsbelastung (Weitere Finanzierung)", window.NICPDF.reportAmount(pdfAdditionalLoan.monthlyInterest,'€/Mtl.',2));
+    line("Tilgung (Weitere Finanzierung)", window.NICPDF.reportAmount(pdfAdditionalLoan.monthlyRepayment,'€/Mtl.',2));
+    line("Gesamtbelastung", window.NICPDF.reportAmount(pdfMonthlyTotalBurden,'€/Mtl.',2), true);
   }
   if(!isOwnUse){
     page2Line("Makler Verkauf", pdfMoney(m.sellBroker));
@@ -5646,7 +5662,7 @@ function buildPdf(){
     "Diese Checkliste hilft dir, vor dem Kauf die größten möglichen Kostentreiber systematisch zu prüfen und offene Punkte für Besichtigung, Fachfirmen, Finanzierung oder Kaufentscheidung festzuhalten. Sie ist eine Orientierungshilfe und hat keinen Anspruch auf Vollständigkeit. Bei Unsicherheiten sollten geeignete Fachleute hinzugezogen werden.",
     {fill:[248,250,252], stroke:[226,232,240], bodySize:8.7, titleSize:10, minHeight:24}
   );
-  y += 6;
+  y += 2;
 
   const checklistPage=()=>addPage("Checkliste vor dem Immobilienkauf", "Wichtige Kostentreiber vor Kauf und Sanierung prüfen – Fortsetzung");
   const checklistItem = (title, text) => {
@@ -6049,6 +6065,7 @@ function resetDealCalculatorToDefaults(){
   }
 
   stateEl.value="Hamburg";
+  window.NICPropertyLocation?.refresh();
   comp1ManualOverride=false;
   flipSaleManualOverride=false;
   initializeTrades(true);
@@ -6273,9 +6290,13 @@ if ("serviceWorker" in navigator) {
     if(!snap) return false;
     const controls=dealControls(mode);
     const byId=new Map(controls.filter(el=>el.id).map(el=>[el.id,el]));
+    const postalIndex=controls.findIndex(el=>el.id==="dealPostalCode");
+    const hasPostal=snap.controls.some(item=>item.id==="dealPostalCode");
+    if(!hasPostal&&byId.has("dealPostalCode")) byId.get("dealPostalCode").value="";
     snap.controls.forEach(item=>{
       if(mode!=="flip"&&["stressSalePct","stressRenoPct"].includes(item.id))return;
-      const el=(item.id && byId.get(item.id)) || controls[item.index];
+      const index=!hasPostal&&postalIndex>=0&&item.index>=postalIndex?item.index+1:item.index;
+      const el=item.id?byId.get(item.id):controls[index];
       restoreControl(el,item);
     });
     return true;
@@ -6319,6 +6340,7 @@ if ("serviceWorker" in navigator) {
     syncCurrentDomToExistingStorageAndRender();
     saveModeSnapshot(mode);
     activeMode=mode;
+    window.NICPropertyLocation?.refresh();
   }
 
   // Beim initialen Laden wird ein bereits getrennter Stand bevorzugt.
@@ -8336,15 +8358,15 @@ if ("serviceWorker" in navigator) {
     rentArea:"0",
     rentBuildYear:"0",
     rentPlotArea:"0",
+    rentEnergyClass:"",
+    rentEnergyDemand:"",
     rentColdRent:"0",
     rentState:"Hamburg",
+    rentPostalCode:"",
     rentRenovation:"0",
     rentHousegeld:"0",
     rentNonAlloc:"0",
-    rentVacancy:"2.00",
-    rentManagement:"0",
-    rentMaintenance:"0",
-    rentOtherCosts:"0",
+    rentAdditionalCosts:"0",
     rentEquity:"0",
     rentLtv:"100.00",
     rentMonths:"120",
@@ -8357,10 +8379,8 @@ if ("serviceWorker" in navigator) {
 
   const fieldIds=Object.keys(defaults);
 
-  function numberValue(id){
-    const el=document.getElementById(id);
-    if(!el) return 0;
-    let raw=String(el.value??"").trim().replace(/\s/g,"");
+  function parseRentNumber(value){
+    let raw=String(value??"").trim().replace(/\s/g,"");
     if(raw.includes(",") && raw.includes(".")){
       raw=raw.lastIndexOf(",")>raw.lastIndexOf(".")
         ? raw.replace(/\./g,"").replace(",",".")
@@ -8371,6 +8391,25 @@ if ("serviceWorker" in navigator) {
     raw=raw.replace(/[^0-9.-]/g,"");
     const n=Number(raw);
     return Number.isFinite(n) ? n : 0;
+  }
+
+  function numberValue(id){
+    return parseRentNumber(document.getElementById(id)?.value);
+  }
+
+  // One-time migration: retain manually recorded outside-Hausgeld costs,
+  // but do not convert the old automatic 1.50 EUR/m² planning reserve into cash outflow.
+  function migrateRentCosts(){
+    const next=PREFIX+"rentAdditionalCosts";
+    const oldKeys=["rentManagement","rentMaintenance","rentOtherCosts","rentVacancy","maintenance_manual"].map(k=>PREFIX+k);
+    if(localStorage.getItem(next)===null && oldKeys.some(k=>localStorage.getItem(k)!==null)){
+      const positive=k=>Math.max(0,parseRentNumber(localStorage.getItem(PREFIX+k)));
+      const manualReserve=localStorage.getItem(PREFIX+"maintenance_manual")==="1"?positive("rentMaintenance"):0;
+      const total=positive("rentManagement")+manualReserve+positive("rentOtherCosts");
+      localStorage.setItem(next,String(Math.round(total*100)/100));
+    }
+    // Remove retired keys only after the combined value is present.
+    if(localStorage.getItem(next)!==null)oldKeys.forEach(k=>localStorage.removeItem(k));
   }
 
   function pctValue(id){
@@ -8414,6 +8453,7 @@ if ("serviceWorker" in navigator) {
     localStorage.setItem(PREFIX+"active","1");
     try{ if(window.resetRentRenoV8300) window.resetRentRenoV8300(false); }catch(_err){}
     renderRent();
+    window.dispatchEvent(new Event("nic-rent-reset"));
 
     localStorage.removeItem("ff_rent_interest_manual");
 
@@ -8445,12 +8485,15 @@ if ("serviceWorker" in navigator) {
     const area=Math.max(0,numberValue("rentArea"));
     const coldRent=Math.max(0,numberValue("rentColdRent"));
     const renovation=Math.max(0,numberValue("rentRenovation"));
-    const vacancy=Math.min(0.95,Math.max(0,pctValue("rentVacancy")));
+    const vacancy=0.03; // fixed planning assumption, never a cashflow deduction
     const housegeld=Math.max(0,numberValue("rentHousegeld"));
-    const nonAlloc=Math.max(0,numberValue("rentNonAlloc"));
-    const management=Math.max(0,numberValue("rentManagement"));
-    const maintenance=Math.max(0,numberValue("rentMaintenance"));
-    const otherCosts=Math.max(0,numberValue("rentOtherCosts"));
+    const enteredNonAlloc=Math.max(0,numberValue("rentNonAlloc"));
+    // An entered share above total Hausgeld cannot be an internal share.
+    // Preserve its amount as additional costs rather than silently discarding it.
+    const nonAlloc=Math.min(housegeld,enteredNonAlloc);
+    const enteredAdditionalCosts=Math.max(0,numberValue("rentAdditionalCosts"));
+    const excessNonAlloc=Math.max(0,enteredNonAlloc-housegeld);
+    const additionalCosts=enteredAdditionalCosts+excessNonAlloc;
     const equity=Math.max(0,numberValue("rentEquity"));
     const interest=Math.max(0,pctValue("rentInterest"));
     const repayment=Math.max(0,pctValue("rentRepayment"));
@@ -8477,25 +8520,34 @@ if ("serviceWorker" in navigator) {
     const monthlyPrincipal=loan*repayment/12;
     const debtService=monthlyInterest+monthlyPrincipal;
 
+    // A vacant month loses both cold rent and reimbursement of recoverable
+    // Hausgeld. Keep the assumed full advance payment in the stress case;
+    // actual variable consumption can be lower. Never count the same
+    // non-allocable share twice or treat an unrecorded amount as reimbursable.
+    const recoverableHousegeld=Math.max(0,housegeld-nonAlloc);
+    const ownerMonthlyCostsWithoutVacancy=nonAlloc+additionalCosts;
+    const lostCostReimbursement=recoverableHousegeld*vacancy;
+    const ownerMonthlyCosts=ownerMonthlyCostsWithoutVacancy+lostCostReimbursement;
     const effectiveMonthlyRent=coldRent*(1-vacancy);
-    const ownerMonthlyCosts=nonAlloc+management+maintenance+otherCosts;
-    const monthlyCashflow=effectiveMonthlyRent-ownerMonthlyCosts-debtService;
+    const monthlyCashflow=coldRent-ownerMonthlyCostsWithoutVacancy-debtService;
+    const riskAdjustedCashflow=effectiveMonthlyRent-ownerMonthlyCosts-debtService;
+    const cashflowVacant=-ownerMonthlyCostsWithoutVacancy-recoverableHousegeld-debtService;
 
     const annualGrossRent=coldRent*12;
     const annualEffectiveRent=effectiveMonthlyRent*12;
     const noi=annualEffectiveRent-ownerMonthlyCosts*12;
     const grossYield=purchase>0 ? annualGrossRent/purchase : null;
     const netYield=totalInvestment>0 ? noi/totalInvestment : null;
-    const cashOnCash=equityUsed>0 ? (monthlyCashflow*12)/equityUsed : null;
+    const cashOnCash=equityUsed>0 ? (riskAdjustedCashflow*12)/equityUsed : null;
     const factor=annualGrossRent>0 ? purchase/annualGrossRent : null;
     const annualPrincipal=monthlyPrincipal*12;
     const breakEvenRent=(1-vacancy)>0 ? (ownerMonthlyCosts+debtService)/(1-vacancy) : null;
 
     return {
-      purchase,area,coldRent,renovation,vacancy,housegeld,nonAlloc,management,maintenance,otherCosts,
+      purchase,area,coldRent,renovation,vacancy,housegeld,nonAlloc,additionalCosts,enteredAdditionalCosts,excessNonAlloc,
       equity,equityUsed,interest,repayment,state,transferTax,notaryAmount,brokerAmount,acquisitionCosts,
       financingMonths,remainingDebt,financingShare,financeAcquisition,financingBase,fundingGap,totalInvestment,loan,monthlyInterest,monthlyPrincipal,debtService,effectiveMonthlyRent,
-      ownerMonthlyCosts,monthlyCashflow,annualGrossRent,noi,grossYield,netYield,cashOnCash,factor,
+      ownerMonthlyCosts,ownerMonthlyCostsWithoutVacancy,recoverableHousegeld,lostCostReimbursement,monthlyCashflow,riskAdjustedCashflow,cashflowVacant,annualGrossRent,noi,grossYield,netYield,cashOnCash,factor,
       annualPrincipal,breakEvenRent
     };
   }
@@ -8516,10 +8568,10 @@ if ("serviceWorker" in navigator) {
     if(m.purchase>0 && m.coldRent>0){
       if(m.monthlyCashflow>=0){
         cls="go"; icon="✓"; title="Positiver monatlicher Cashflow";
-        text="Die Wohnung trägt ihre laufenden Eigentümer- und Finanzierungskosten rechnerisch und erzeugt einen positiven Cashflow vor Steuer.";
+        text="Bei Vermietung deckt die Wohnung laufende Eigentümer- und Finanzierungskosten rechnerisch. Mietausfall kann zusätzlichen Liquiditätsbedarf verursachen.";
       }else if(m.monthlyCashflow>=-100){
-        cls="check"; icon="!"; title="Nahe am mtl. Break-even";
-        text="Der monatliche Cashflow ist leicht negativ. Prüfe Miete, nicht umlagefähige Kosten und Finanzierung besonders genau.";
+        cls="check"; icon="!"; title="Leicht negativer Cashflow";
+        text="Der monatliche Cashflow bei Vermietung ist leicht negativ. Prüfe Miete, Eigentümerkosten und Finanzierung.";
       }else{
         cls="stop"; icon="×"; title="Negativer monatlicher Cashflow";
         text="Die laufenden Einnahmen decken Eigentümer- und Finanzierungskosten rechnerisch nicht vollständig.";
@@ -8548,11 +8600,11 @@ if ("serviceWorker" in navigator) {
     }else if(m.factor<20){
       applyRentGrade("rentFactorKpi","rentFactorRating","green","Sehr gut");
     }else if(m.factor<=25){
-      applyRentGrade("rentFactorKpi","rentFactorRating","lime","Gut bis solide");
+      applyRentGrade("rentFactorKpi","rentFactorRating","lime","Solide");
     }else if(m.factor<=30){
-      applyRentGrade("rentFactorKpi","rentFactorRating","orange","Mäßig / Teuer");
+      applyRentGrade("rentFactorKpi","rentFactorRating","orange","Mäßig");
     }else{
-      applyRentGrade("rentFactorKpi","rentFactorRating","red","Sehr teuer");
+      applyRentGrade("rentFactorKpi","rentFactorRating","red","Teuer");
     }
 
     if(!(m.coldRent>0) || !Number.isFinite(m.monthlyCashflow)){
@@ -8574,16 +8626,21 @@ if ("serviceWorker" in navigator) {
   window.rentalCalculation=rentModel;
 
   function renderRent(){
+    globalThis.NICCalculatorFieldDisplay?.schedule();
     const m=rentModel();
 
-    setText("rentPurchaseSqm",m.area>0 ? euro(m.purchase/m.area)+" / m²" : "–");
-    setText("rentColdRentSqm",m.area>0 ? new Intl.NumberFormat("de-DE",{minimumFractionDigits:2,maximumFractionDigits:2}).format(m.coldRent/m.area)+" €/m²" : "–");
+    setText("rentPurchaseSqm",m.area>0 ? fieldNumber(m.purchase/m.area) : "–");
+    setText("rentColdRentSqm",m.area>0 ? fieldNumber(m.coldRent/m.area) : "–");
+    const total=document.getElementById("rentCostTotal"),warning=document.getElementById("rentCostWarning");
+    if(total){total.hidden=m.additionalCosts<=0;total.textContent=m.additionalCosts>0?"Nicht umlagefähige Kosten gesamt: "+fieldNumber(m.ownerMonthlyCostsWithoutVacancy)+" €/Mtl.":"";}
+    if(warning){warning.hidden=m.excessNonAlloc<=0;warning.textContent=m.excessNonAlloc>0?"Der Betrag über dem Hausgeld ("+fieldNumber(m.excessNonAlloc)+" €) zählt als zusätzliche Eigentümerkosten. Prüfe die Aufteilung.":"";}
+
 
     setText("rentTransferTaxResult",euro(m.transferTax));
     setText("rentAcquisitionCostsResult",euro(m.acquisitionCosts));
-    setText("rentAcquisitionDisplay",euro(m.acquisitionCosts));
+    setText("rentAcquisitionDisplay",fieldNumber(m.acquisitionCosts,0));
     setText("rentTotalInvestmentResult",euro(m.totalInvestment));
-    setText("rentCreditAmount",euro(m.loan));
+    setText("rentCreditAmount",fieldNumber(m.loan,0));
     setText("rentLoanResult",euro(m.loan));
     const gap=document.getElementById("rentFundingGap");
     
@@ -8596,7 +8653,17 @@ if ("serviceWorker" in navigator) {
     const factorValue=document.getElementById("rentFactorResult");
     if(factorValue) factorValue.innerHTML=m.factor===null ? "–" : '<span>'+new Intl.NumberFormat("de-DE",{minimumFractionDigits:1,maximumFractionDigits:1}).format(m.factor)+'</span><span class="rent-factor-times">×</span>';
     setText("rentPrincipalResult",euro(m.annualPrincipal)+" / Jahr");
-    setText("rentBreakEvenRentResult",m.breakEvenRent===null ? "–" : euro(m.breakEvenRent)+" / Monat");
+    setText("rentOwnRentResult",m.coldRent>0 ? euro(m.coldRent) : "–");
+    const sqmFormat=new Intl.NumberFormat("de-DE",{minimumFractionDigits:2,maximumFractionDigits:2});
+    setText("rentOwnRentSqm",m.area>0&&m.coldRent>0 ? sqmFormat.format(m.coldRent/m.area)+" €/m²" : "–");
+    const breakEvenReady=m.purchase>0&&m.breakEvenRent!==null&&Number.isFinite(m.breakEvenRent);
+    const breakEvenValue=document.getElementById("rentBreakEvenRentResult");
+    if(breakEvenValue){
+      breakEvenValue.textContent=breakEvenReady?euro(m.breakEvenRent):(m.vacancy===1&&m.purchase>0?"Nicht erreichbar":"–");
+      if(breakEvenReady){const unit=document.createElement("small");unit.textContent=" / Monat";breakEvenValue.append(unit);}
+    }
+    setText("rentRequiredRentSqm",breakEvenReady&&m.area>0 ? sqmFormat.format(m.breakEvenRent/m.area)+" €/m²" : "–");
+    window.NICRentMarketResults?.updateSummary(m);
 
     renderRentTraffic(m);
     renderDecision(m);
@@ -8630,6 +8697,7 @@ if ("serviceWorker" in navigator) {
   }
 
   initState();
+  migrateRentCosts();
   loadRent();
 
   fieldIds.forEach(function(id){
@@ -8637,11 +8705,19 @@ if ("serviceWorker" in navigator) {
     if(!el) return;
     ["input","change"].forEach(function(eventName){
       el.addEventListener(eventName,function(){
+        if(id==="rentEnergyClass" && eventName==="change") applyEnergyDemandOrientation(true,"rentEnergyClass","rentEnergyDemand");
         saveRent();
         renderRent();
       });
     });
   });
+
+  const costToggle=document.getElementById("rentCostToggle"),costDetails=document.getElementById("rentCostDetails");
+  if(costToggle&&costDetails){
+    const showCosts=open=>{costDetails.hidden=!open;costToggle.setAttribute("aria-expanded",String(open));costToggle.textContent=open?"−":"+";costToggle.setAttribute("aria-label","Zusätzliche Eigentümerkosten "+(open?"schließen":"öffnen"));};
+    costToggle.addEventListener("click",()=>showCosts(costDetails.hidden));
+    window.addEventListener("nic-rent-reset",()=>showCosts(false));
+  }
 
   rentTab.addEventListener("click",function(){
     setRentMode(true);
@@ -8754,7 +8830,7 @@ if ("serviceWorker" in navigator) {
   function rn(id){return num($r(id)?.value)}
   function rentalModel(){
     const m=window.rentalCalculation();
-    return {...m,acquisition:m.acquisitionCosts,debt:m.debtService,effective:m.effectiveMonthlyRent,owner:m.ownerMonthlyCosts,cashflow:m.monthlyCashflow,other:m.otherCosts,principal:m.annualPrincipal,breakEven:m.breakEvenRent};
+    return {...m,acquisition:m.acquisitionCosts,debt:m.debtService,effective:m.effectiveMonthlyRent,owner:m.ownerMonthlyCosts,cashflow:m.monthlyCashflow,principal:m.annualPrincipal,breakEven:m.breakEvenRent};
   }
 
   function pct(v){return v==null||!Number.isFinite(v)?'–':new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v*100)+' %'}
@@ -8775,6 +8851,8 @@ if ("serviceWorker" in navigator) {
     const monthlyRepayment=Math.max(0,m.loan*m.repayment/12);
     const buildYear=String($r('rentBuildYear')?.value||'').trim();
     const plotArea=Math.max(0,rn('rentPlotArea'));
+    const energyClass=String($r('rentEnergyClass')?.value||'').trim();
+    const energyDemand=Math.max(0,rn('rentEnergyDemand'));
 
     const addPage=(subtitle='Erstellt aus der Vermietungs-Kalkulation')=>{
       doc.addPage();
@@ -8791,8 +8869,8 @@ if ("serviceWorker" in navigator) {
       doc.setTextColor(23,32,51);
       doc.setFont('helvetica',bold?'bold':'normal');
       doc.setFontSize(9.2);
-      doc.text(pdfSafeText(label),L,y);
-      doc.text(pdfSafeText(value),R,y,{align:'right'});
+      window.NICPDF.reportLabel(doc,label,L,y);
+      window.NICPDF.valueColumns(doc,value,y);
       y+=5.1;
     };
 
@@ -8832,7 +8910,9 @@ if ("serviceWorker" in navigator) {
       }
       const naturalHeight=bodyTop+Math.max(lineH,lines.length*lineH)+padding;
       const boxHeight=fixedHeight?Math.max(fixedHeight,naturalHeight):(tight?naturalHeight:Math.max(options.minHeight||18,naturalHeight));
-      ensureSpace(boxHeight+3);
+      const spacing=window.NICPDF.infoBoxSpacing;
+      ensureSpace(spacing.before+boxHeight+spacing.after);
+      y+=spacing.before;
       doc.setFillColor(fill[0],fill[1],fill[2]);
       doc.setDrawColor(stroke[0],stroke[1],stroke[2]);
       doc.roundedRect(L,y,W,boxHeight,3,3,'FD');
@@ -8849,7 +8929,7 @@ if ("serviceWorker" in navigator) {
         align:justify?"justify":"left",baseline:"top",lineHeightFactor
       });
       doc.setTextColor(23,32,51);
-      y+=boxHeight+4;
+      y+=boxHeight+spacing.after;
     };
 
     const drawKpiCard=(x,y0,w,h,title,value,note='')=>{
@@ -8859,11 +8939,11 @@ if ("serviceWorker" in navigator) {
       doc.setTextColor(71,85,105);
       doc.setFont('helvetica','bold');
       doc.setFontSize(8.4);
-      doc.text(pdfSafeText(title),x+4,y0+5.5);
+      window.NICPDF.cardHeading(doc,title,x,y0+5.5,w);
       doc.setTextColor(15,23,42);
       doc.setFont('helvetica','bold');
       doc.setFontSize(12.5);
-      doc.text(pdfSafeText(value),x+4,y0+12.5);
+      window.NICPDF.cardValue(doc,value,x,y0+12.5,w);
       if(note){
         doc.setTextColor(100,110,125);
         doc.setFont('helvetica','normal');
@@ -8908,7 +8988,7 @@ if ("serviceWorker" in navigator) {
     const summaryPreviewLines=window.NICPDF.wrapParagraph(doc,recommendation,W-summaryPadding*2);
     const summaryPreviewLineH=window.NICPDF.lineHeight(doc,summaryLineHeightFactor);
     const summaryPreviewH=summaryPadding*2+Math.max(summaryPreviewLineH,summaryPreviewLines.length*summaryPreviewLineH);
-    ensureSpace(summaryPreviewH+12);
+    ensureSpace(summaryPreviewH+15);
 
     doc.setFont('helvetica','bold');
     doc.setFontSize(13);
@@ -8925,7 +9005,7 @@ if ("serviceWorker" in navigator) {
       justify:true,
       lineHeightFactor:summaryLineHeightFactor
     });
-    y+=7;
+    y+=3;
 
     // Keep the overview title, explanatory line and all six cards together.
     if(y+95>pageBottom) addPage('Wichtigste Kennzahlen');
@@ -8949,33 +9029,42 @@ if ("serviceWorker" in navigator) {
     y+=Math.max(7,overviewLines.length*4+2);
 
     drawKpiGrid([
-      {title:'Monatlicher Cashflow',value:complete?exactMoney(m.cashflow):'–',note:'vor persönlicher Einkommensteuer'},
+      {title:'Cashflow',value:complete?window.NICPDF.reportAmount(m.cashflow,'€/Mtl.',2):'–',note:'bei Vermietung, vor Einkommensteuer'},
       {title:'Bruttomietrendite',value:complete?pct(m.grossYield):'–',note:'Jahresnettokaltmiete ÷ Kaufpreis'},
-      {title:'Nettomietrendite',value:complete?pct(m.netYield):'–',note:'Nettoertrag vor Finanzierung ÷ Gesamtinvestition'},
-      {title:'Rendite auf dein Eigenkapital',value:complete?pct(m.cashOnCash):'–',note:'jährlicher Cashflow ÷ eingesetztes Eigenkapital'},
+      {title:'Nettomietrendite',value:complete?pct(m.netYield):'–',note:'risikoangepasster Nettoertrag vor Finanzierung ÷ Gesamtinvestition'},
+      {title:'Rendite auf dein Eigenkapital',value:complete?pct(m.cashOnCash):'–',note:'risikoangepasster Jahresertrag nach Finanzierung ÷ Eigenkapital'},
       {title:'Kaufpreisfaktor',value:!complete||m.factor==null?'–':m.factor.toFixed(1).replace('.',',')+' ×',note:'Kaufpreis ÷ Jahresnettokaltmiete'},
-      {title:'Break-even-Nettokaltmiete',value:!complete||m.breakEven==null?'–':money(m.breakEven)+' / Monat',note:'notwendige Monatsmiete für Cashflow 0 €'}
+      {title:'Break-even-Nettokaltmiete',value:!complete||m.breakEven==null?'–':window.NICPDF.reportAmount(m.breakEven,'€/Mtl.',2),note:'risikoangepasste Monatsmiete für Cashflow 0 €'}
     ]);
 
     addPage('Übersicht der Einzelpositionen');
-    section('Objekt & Investition',60);
+    window.NICPDF.columnHeader(doc,L,39);
+    section('Objekt & Investition',72);
     line('Kaufpreis',money(m.purchase),true);
     line('Wohnfläche',new Intl.NumberFormat('de-DE',{maximumFractionDigits:2}).format(m.area)+' m²');
-    line('Kaufpreis pro m²',m.area>0?money(m.purchase/m.area)+' / m²':'–');
+    line('Kaufpreis pro m²',m.area>0?window.NICPDF.reportAmount(m.purchase/m.area,'€',2):'–');
     line('Baujahr',buildYear&&buildYear!=='0'?buildYear:'–');
     line('Grundstücksgröße',plotArea>0?new Intl.NumberFormat('de-DE',{maximumFractionDigits:2}).format(plotArea)+' m²':'–');
+    line('Energieeffizienzklasse',energyClass||'–');
+    line('Energiebedarf',energyDemand>0?euroCents.format(energyDemand)+' kWh/(m²·a)':'–');
+    line('Bundesland',m.state);
+    const rentPostal=String($r('rentPostalCode')?.value||'').trim();
+    if(/^\d{5}$/.test(rentPostal)) line('PLZ',rentPostal);
     line('Modernisierung inkl. Puffer',money(m.renovation));
     line('Kaufnebenkosten',money(m.acquisition));
     line('Gesamtinvestition',money(m.totalInvestment),true);
 
     section('Laufende Vermietung',52);
-    line('Nettokaltmiete pro Monat',money(m.coldRent));
-    line('Hausgeld gesamt pro Monat',money(housegeld));
-    line('Davon nicht umlagefähig',money(m.nonAlloc));
-    line('Verwaltung pro Monat',money(m.management));
-    line('Zusätzliche Instandhaltung',money(m.maintenance));
-    line('Sonstige Vermieterkosten',money(m.other));
-    line('Mietausfall / Leerstand',new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(m.vacancy*100)+' %');
+    line('Nettokaltmiete',window.NICPDF.reportAmount(m.coldRent,'€/Mtl.',2));
+    const marketQuote=window.NICRentMarketResults?.current();
+    if(marketQuote){
+      line('Regionaler Mietrichtwert',window.NICPDF.reportAmount(marketQuote.perSqm,'€/m²',2));
+      if(marketQuote.monthly!==null) line('Miete in der Region',window.NICPDF.reportAmount(marketQuote.monthly,'€/Mtl.',2));
+    }
+    line('Hausgeld gesamt',window.NICPDF.reportAmount(housegeld,'€/Mtl.',2));
+    line('Davon nicht umlagefähig',window.NICPDF.reportAmount(m.nonAlloc,'€/Mtl.',2));
+    line('Zusätzliche Eigentümerkosten außerhalb Hausgeld',window.NICPDF.reportAmount(m.additionalCosts,'€/Mtl.',2));
+    line('Nicht umlagefähige Kosten gesamt',window.NICPDF.reportAmount(m.ownerMonthlyCostsWithoutVacancy,'€/Mtl.',2),true);
 
     section('Finanzierung & Nebenkosten',62);
     line('Eigenkapital',money(m.equityUsed));
@@ -8988,10 +9077,10 @@ if ("serviceWorker" in navigator) {
     line('Darlehen',money(m.loan),true);
     line('Zins p.a.',new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(m.interest*100)+' %');
     line('Tilgung p.a.',new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(m.repayment*100)+' %');
-    line('Monatliche Zinsbelastung',money(monthlyInterest));
-    line('Monatliche Tilgung',money(monthlyRepayment));
-    line('Monatliche Kreditrate (Zins + Tilgung)',money(m.debt),true);
-    line('Tilgung / Vermögensaufbau',money(m.principal)+' / Jahr');
+    line('Zinsbelastung',window.NICPDF.reportAmount(monthlyInterest,'€/Mtl.',2));
+    line('Tilgung',window.NICPDF.reportAmount(monthlyRepayment,'€/Mtl.',2));
+    line('Kreditrate (Zins + Tilgung)',window.NICPDF.reportAmount(m.debt,'€/Mtl.',2),true);
+    line('Tilgung / Vermögensaufbau',window.NICPDF.reportAmount(m.principal,'€/Jahr'));
 
     ensureSpace(25);
     drawInfoBox(
@@ -9000,6 +9089,10 @@ if ("serviceWorker" in navigator) {
       {fill:[248,250,252],stroke:[226,232,240],bodySize:7.8,titleSize:9.2,minHeight:20}
     );
 
+    const rentPriceReference=window.NICRentPriceReference?.();
+    if(rentPriceReference) drawInfoBox('Regionale Mietorientierung',rentPriceReference,{bodySize:7.8,padding:4,tight:true});
+    if(window.NICRentHousegeldReference?.()) drawInfoBox('Hausgeld-Vorschlag','Der nicht umlagefähige Anteil wurde kalkulatorisch mit 40 % des Hausgelds angesetzt (einschließlich Erhaltungsrücklage). Maßgeblich ist der konkrete Wirtschaftsplan; bereits enthaltene Verwaltungskosten/Rücklagen nicht nochmals abziehen.',{bodySize:7.8,padding:4,tight:true});
+
     // A reproducible cashflow bridge: identical values and cost treatment as
     // the calculator, not a second financial model or after-tax projection.
     addPage('Cashflow, Liquidität und Entscheidungshilfe');
@@ -9007,55 +9100,57 @@ if ("serviceWorker" in navigator) {
     if(!complete){
       drawInfoBox('Auswertung noch nicht belastbar','Kaufpreis oder Nettokaltmiete fehlen. Die Liquiditätsrechnung und die Risikoszenarien werden erst mit diesen Pflichtangaben berechnet. Auch die Eigentümerkosten, Finanzierung und verfügbaren Rücklagen müssen vor einer Entscheidung vollständig geprüft werden.',{bodySize:8.7,padding:5});
     }else{
-      const monthlyNet=m.effective-m.owner;
+      const monthlyNet=m.coldRent-m.ownerMonthlyCostsWithoutVacancy;
       const cashRow=(label,monthly,annual,bold=false)=>{
         doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(8.7);doc.setTextColor(23,32,51);
-        const lines=window.NICPDF.wrapParagraph(doc,label,96);
+        const lines=window.NICPDF.wrapParagraph(doc,label,94);
         const lineH=window.NICPDF.lineHeight(doc,1.15),step=Math.max(5.5,lines.length*lineH+1.5);
         ensureSpace(step+2);
         doc.text(lines,L,y,{lineHeightFactor:1.15});
-        doc.text(exactMoney(monthly),145,y,{align:'right'});
-        doc.text(exactMoney(annual),R,y,{align:'right'});
+        window.NICPDF.valueColumns(doc,exactMoney(monthly),y,{valueX:143,unitX:146,right:155,left:111});
+        window.NICPDF.valueColumns(doc,exactMoney(annual),y,{left:156});
         y+=step;
       };
       doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(71,85,105);
-      doc.text('Position',L,y);doc.text('Pro Monat',145,y,{align:'right'});doc.text('Pro Jahr',R,y,{align:'right'});y+=6;
-      cashRow('Vertragliche Nettokaltmiete',m.coldRent,m.annualGrossRent);
-      cashRow('− Mietausfall / Leerstand ('+pct(m.vacancy)+')',m.effective-m.coldRent,(m.effective-m.coldRent)*12);
-      cashRow('= Erwartete Mieteinnahmen',m.effective,m.effective*12,true);
+      const cashHeader=()=>{doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(71,85,105);doc.text('Position',L,y);doc.text('Pro Monat',143,y,{align:'right'});doc.text('Pro Jahr',172,y,{align:'right'});y+=6;};
+      cashHeader();
+      cashRow('Angesetzte Nettokaltmiete',m.coldRent,m.annualGrossRent);
       cashRow('− Nicht umlagefähiges Hausgeld',-m.nonAlloc,-m.nonAlloc*12);
-      cashRow('− Verwaltung',-m.management,-m.management*12);
-      cashRow('− Zusätzliche Instandhaltung',-m.maintenance,-m.maintenance*12);
-      cashRow('− Sonstige Vermieterkosten',-m.other,-m.other*12);
-      cashRow('Zwischensumme Eigentümeraufwand',-m.owner,-m.owner*12,true);
-      cashRow('= Nettoertrag vor Finanzierung',monthlyNet,m.noi,true);
+      cashRow('− Zusätzliche Eigentümerkosten außerhalb Hausgeld',-m.additionalCosts,-m.additionalCosts*12);
+      cashRow('Zwischensumme Eigentümeraufwand',-m.ownerMonthlyCostsWithoutVacancy,-m.ownerMonthlyCostsWithoutVacancy*12,true);
+      cashRow('= Nettoertrag vor Finanzierung',monthlyNet,monthlyNet*12,true);
       cashRow('− Zinsbelastung (anfänglich)',-monthlyInterest,-monthlyInterest*12);
       cashRow('− Tilgung (anfänglich)',-monthlyRepayment,-monthlyRepayment*12);
-      cashRow('= Cashflow vor Einkommensteuer',m.cashflow,m.cashflow*12,true);
-      drawInfoBox('Lesebeispiel zur Rechnung','Das gesamte Hausgeld ist nicht nochmals abgezogen: Nur der erfasste nicht umlagefähige Anteil belastet diese Rechnung. Die Jahreswerte sind zwölf Monatswerte; Zins und Tilgung sind die anfänglichen Beträge. Die Tilgung bindet Liquidität, baut aber rechnerisch Vermögen auf. Rundungsdifferenzen sind möglich.',{bodySize:7.8,padding:4,tight:true});
+      cashRow('= Cashflow bei Vermietung',m.cashflow,m.cashflow*12,true);
+      drawInfoBox('Lesebeispiel zur Rechnung','Bei regulärer Vermietung bleibt nach Erstattung der umlagefähigen Kosten der nicht umlagefähige Anteil. Der kalkulatorische Mietausfall wird nicht vom klassischen Cashflow abgezogen. Nur die risikoangepassten Renditen und die Break-even-Miete berücksichtigen den festen Ausfallsatz von 3 %. Zusätzliche erstattungsfähige Betriebskosten außerhalb des Hausgelds sind nicht gesondert kalkuliert. Die Jahreswerte sind zwölf Monatswerte; Zins und Tilgung sind die anfänglichen Beträge. Die Tilgung bindet Liquidität, baut aber rechnerisch Vermögen auf. Rundungsdifferenzen sind möglich.',{bodySize:7.8,padding:4,tight:true});
 
-      section('Entscheidung unter veränderten Annahmen',60);
-      const vacancyStress=Math.min(.95,m.vacancy+.05);
-      const stressVacancy=m.coldRent*(1-vacancyStress)-m.owner-m.debt;
-      const stressCosts=m.cashflow-100;
-      const interestIncrease=m.loan*.02/12;
-      const stressInterest=m.cashflow-interestIncrease;
-      const combined=stressVacancy-100-interestIncrease;
-      line('Notwendige Nettokaltmiete (Cashflow 0)',exactMoney(m.breakEven)+' / Monat',true);
-      line('Vertragliche Miete abzüglich dieser Grenze',exactMoney(m.coldRent-m.breakEven)+' / Monat');
-      line('Nettoertrag / Kreditrate',m.debt>0?new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(monthlyNet/m.debt)+' ×':'–');
-      line('Leerstandsszenario: '+pct(vacancyStress),exactMoney(stressVacancy)+' / Monat');
-      line('Eigentümerkosten + 100 EUR / Monat',exactMoney(stressCosts)+' / Monat');
-      if(m.loan>0) line('Sollzins + 2 Prozentpunkte auf heutiges Darlehen',exactMoney(stressInterest)+' / Monat');
-      line('Alle genannten Belastungen zusammen',exactMoney(combined)+' / Monat',true);
-      if(m.cashflow<0) line('Eigener Zuschuss bei Basisannahmen / Jahr',exactMoney(-m.cashflow*12),true);
+      section('Vollständiger Mietausfall',36);
+      cashHeader();
+      cashRow('Keine Miet- oder Nebenkosteneinnahmen',0,0);
+      cashRow('− Gesamtes erfasstes Hausgeld',-m.housegeld,-m.housegeld*12);
+      cashRow('− Zusätzliche Eigentümerkosten',-m.additionalCosts,-m.additionalCosts*12);
+      cashRow('− Zins und Tilgung',-m.debt,-m.debt*12);
+      cashRow('= Cashflow bei vollständigem Mietausfall',m.cashflowVacant,m.cashflowVacant*12,true);
+      drawInfoBox('Liquiditätsbedarf ohne Einnahmen','Du musst in diesem Fall monatlich '+exactMoney(-m.cashflowVacant)+' aus anderen Mitteln tragen. Das vollständige Hausgeld wird konservativ weiter angesetzt, auch wenn verbrauchsabhängige Kosten im tatsächlichen Leerstand sinken können. Weitere umlagefähige Betriebskosten außerhalb des erfassten Hausgeldes sind nicht separat kalkuliert.',{bodySize:7.8,padding:4,tight:true});
+
+      line('Liquiditätsbedarf für 1 Monat Leerstand',exactMoney(-m.cashflowVacant));
+      line('Liquiditätsbedarf für 3 Monate Leerstand',exactMoney(-3*m.cashflowVacant));
+      line('Liquiditätsbedarf für 6 Monate Leerstand',exactMoney(-6*m.cashflowVacant));
+      if(m.area>0)drawInfoBox('Zusätzliche Instandhaltungsvorsorge','Als reine Orientierung: 1,50 EUR je m² Wohnfläche und Monat ergeben '+exactMoney(m.area*1.5)+' monatlich. Diese mögliche zusätzliche Vorsorge ist kein automatisch angesetzter Abfluss und wird nicht erneut von den bereits erfassten Kosten abgezogen. Prüfe den Wirtschaftsplan, die Erhaltungsrücklage und den Zustand des Sondereigentums.',{bodySize:7.8,padding:4,tight:true});
+
+      section('Risikoangepasste Entscheidungsgrenzen',38);
+      line('Feste Mietausfallannahme für Renditen und Break-even',pct(m.vacancy));
+      line('Notwendige Nettokaltmiete inkl. Risiko',m.breakEven==null?'Nicht erreichbar':window.NICPDF.reportAmount(m.breakEven,'€/Mtl.',2),true);
+      if(m.breakEven!=null)line('Angesetzte Miete abzüglich dieser Grenze',window.NICPDF.reportAmount(m.coldRent-m.breakEven,'€/Mtl.',2));
+      line('Nettoertrag / Kreditrate bei Vermietung',m.debt>0?new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(monthlyNet/m.debt)+' ×':'–');
+      line('Zusätzlicher Liquiditätsbedarf bei 100 EUR Mehrkosten',window.NICPDF.reportAmount(100,'€/Mtl.',2));
+      if(m.loan>0) line('Zusatzbelastung bei Sollzins + 2 Prozentpunkten',window.NICPDF.reportAmount(m.loan*.02/12,'€/Mtl.',2));
       const fundingSurplus=Math.max(0,m.loan+m.equityUsed-m.totalInvestment);
       if(m.fundingGap>=.005) line('Noch ungedeckte Finanzierung',exactMoney(m.fundingGap),true);
       else if(fundingSurplus>=.005) line('Darlehen und erfasste Eigenmittel über Investition',exactMoney(fundingSurplus),true);
       drawInfoBox('Was bedeutet das für dich?',
-        (m.cashflow>=0?'Die erwarteten Mieteinnahmen decken rechnerisch die laufenden Ausgaben und die Kreditrate. ':'Der Basis-Cashflow erfordert einen regelmäßigen eigenen Zuschuss. ')+
-        (combined<0?'Im kombinierten Belastungsfall entsteht ein monatlicher Fehlbetrag von '+exactMoney(-combined)+'. ':'Im kombinierten Belastungsfall bleiben rechnerisch '+exactMoney(combined)+' monatlich übrig. ')+
-        'Die Szenarien zeigen den jeweiligen monatlichen Cashflow, sind frei gewählte Beispielbelastungen und keine Vorhersagen. Der Leerstand steigt dabei um bis zu fünf Prozentpunkte, höchstens auf 95 %. Der höhere Zins wird auf das heutige Darlehen bei gleichbleibender anfänglicher Tilgung angewandt; eine konkrete Anschlussfinanzierung kann davon abweichen. Persönliche Einkommensteuer, AfA, Preissteigerungen und Rücklagen außerhalb der erfassten Kosten bleiben unberücksichtigt.',
+        (m.cashflow>=0?'Bei laufender Vermietung deckt die angesetzte Miete rechnerisch laufende Ausgaben und die Kreditrate. ':'Bei laufender Vermietung ist ein monatlicher eigener Zuschuss erforderlich. ')+
+        'Der vollständige Ausfall zeigt die notwendige Liquiditätsreserve bei fehlenden Einnahmen. Das feste Mietausfallrisiko von 3 % ist ausschließlich eine Annahme für Renditen und Break-even, kein tatsächlicher Geldabfluss im laufenden Cashflow. Persönliche Einkommensteuer, AfA, Preissteigerungen und Rücklagen außerhalb der erfassten Kosten bleiben unberücksichtigt.',
         {bodySize:7.8,padding:4,tight:true});
     }
 
@@ -9093,150 +9188,56 @@ if ("serviceWorker" in navigator) {
 </script>
 
 
-<script id="rental-ui-script-v8305">
-(function(){
-  const area=document.getElementById("rentArea");
-  const target=document.getElementById("rentMaintenanceSuggestion");
-  if(!area || !target) return;
-  const num=v=>{
-    let x=String(v??"").trim().replace(/\s/g,"");
-    if(x.includes(",")&&x.includes(".")){
-      x=x.lastIndexOf(",")>x.lastIndexOf(".")?x.replace(/\./g,"").replace(",","."):x.replace(/,/g,"");
-    }else{
-      x=x.replace(",",".");
-    }
-    x=x.replace(/[^0-9.-]/g,"");
-    const n=Number(x);
-    return Number.isFinite(n)?n:0;
-  };
-  const eur=n=>new Intl.NumberFormat("de-DE",{style:"currency",currency:"EUR",maximumFractionDigits:0}).format(n);
-  const render=()=>{
-    const sqm=Math.max(0,num(area.value));
-    target.textContent=sqm>0
-      ? "Vorschlag: "+eur(sqm)+" / Monat (1,00 €/m²)"
-      : "Vorschlag: ca. 1,00 €/m² Wohnfläche/Monat";
-  };
-  area.addEventListener("input",render);
-  render();
-})();
-</script>
-
-
-<script id="rental-ui-script-v8306">
-(function(){
-  const area=document.getElementById("rentArea");
-  const maintenance=document.getElementById("rentMaintenance");
-  const status=document.getElementById("rentMaintenanceStatus");
-  if(!area || !maintenance || !status) return;
-
-  const MANUAL_KEY="ff_rent_maintenance_manual";
-  const VALUE_KEY="ff_rent_rentMaintenance";
-  let syncing=false;
-
-  const num=v=>{
-    let x=String(v??"").trim().replace(/\s/g,"");
-    if(x.includes(",")&&x.includes(".")){
-      x=x.lastIndexOf(",")>x.lastIndexOf(".")
-        ?x.replace(/\./g,"").replace(",",".")
-        :x.replace(/,/g,"");
-    }else{
-      x=x.replace(",",".");
-    }
-    x=x.replace(/[^0-9.-]/g,"");
-    const n=Number(x);
-    return Number.isFinite(n)?n:0;
-  };
-
-  const isManual=()=>localStorage.getItem(MANUAL_KEY)==="1";
-
-  const setStatus=()=>{
-    status.textContent=isManual()
-      ?"pro Monat · geänderter Vorschlag"
-      :"pro Monat · kalkulatorischer Vorschlag";
-  };
-
-  const applyCalculated=()=>{
-    if(isManual()) {
-      setStatus();
-      return;
-    }
-    const sqm=Math.max(0,num(area.value));
-    const calculated=Math.round(sqm*1.5*100)/100;
-    syncing=true;
-    maintenance.value=String(calculated);
-    localStorage.setItem(VALUE_KEY,String(calculated));
-    maintenance.dispatchEvent(new Event("input",{bubbles:true}));
-    maintenance.dispatchEvent(new Event("change",{bubbles:true}));
-    syncing=false;
-    setStatus();
-  };
-
-  area.addEventListener("input",applyCalculated);
-
-  maintenance.addEventListener("input",()=>{
-    if(syncing) return;
-    localStorage.setItem(MANUAL_KEY,"1");
-    localStorage.setItem(VALUE_KEY,String(num(maintenance.value)));
-    setStatus();
-  });
-
-  // Bestehende Altwerte gelten nur dann als manuell, wenn der Nutzer sie ab jetzt ändert.
-  // Ohne manuellen Marker wird der kalkulatorische Standard aus der Wohnfläche gesetzt.
-  applyCalculated();
-})();
-</script>
-
-
 <script id="unified-rental-info-sheet-v8309">
 (function(){
   const $=id=>document.getElementById(id);
 
   const rentalInfo={
-    "Nettokaltmiete pro Monat":{
-      title:"Nettokaltmiete pro Monat",
+    "Nettokaltmiete":{
+      title:"Nettokaltmiete",
       body:"Die Nettokaltmiete ist die monatliche Miete ohne Betriebs- und Heizkosten. Sie ist die zentrale Einnahmegröße für die Rendite- und Cashflowberechnung.",
       plain:"Hier zählt nur die eigentliche Miete für die Wohnung – ohne Nebenkosten.",
       know:"Eine unrealistisch hoch angesetzte Miete verbessert die Kennzahlen nur rechnerisch. Verwende möglichst die nachhaltig erzielbare Nettokaltmiete."
     },
-    "Hausgeld gesamt pro Monat":{
-      title:"Hausgeld gesamt pro Monat",
-      body:"Das Hausgeld ist die monatliche Zahlung an die Wohnungseigentümergemeinschaft und enthält sowohl umlagefähige als auch nicht umlagefähige Bestandteile.",
-      plain:"Das gesamte Hausgeld ist nicht automatisch deine tatsächliche Eigentümerbelastung.",
-      know:"Für den Cashflow wird der separat eingetragene nicht umlagefähige Anteil berücksichtigt. Typische Bestandteile des Hausgelds sind zum Beispiel Wasser, Heizung und Müllentsorgung."
+    "Hausgeld gesamt":{
+      title:"Hausgeld gesamt",
+      body:"Das Hausgeld ist die monatliche Zahlung an die Wohnungseigentümergemeinschaft und enthält umlagefähige und nicht umlagefähige Bestandteile.",
+      plain:"Bei laufender Vermietung belastet nur der nicht erstattete Anteil den Cashflow.",
+      know:"Bei vollständigem Mietausfall wird das gesamte erfasste Hausgeld berücksichtigt."
     },
-    "Davon nicht umlagefähig":{
-      title:"Davon nicht umlagefähig",
-      body:"Dieser Teil des Hausgeldes verbleibt beim Eigentümer und kann grundsätzlich nicht über die Betriebskostenabrechnung auf den Mieter übertragen werden.",
-      plain:"Diesen Betrag zahlst du als Vermieter selbst – deshalb reduziert er deinen monatlichen Cashflow.",
-      know:"Typische Beispiele sind Verwalterkosten, Instandhaltung beziehungsweise Instandsetzung und Zuführungen zur Erhaltungsrücklage."
+    "Nicht umlagefähige Kosten":{
+      title:"Nicht umlagefähige Kosten",
+      body:"Der nicht umlagefähige Anteil des Hausgeldes enthält insbesondere Verwaltung und die Erhaltungsrücklage. Über das Plus kannst du weitere tatsächliche Ausgaben außerhalb des Hausgelds ergänzen.",
+      plain:"Im Cashflow zählt die Summe aus dem Hausgeldanteil und den zusätzlichen Eigentümerkosten nur einmal.",
+      know:"Der 40-%-Vorschlag ist editierbar. Der Wirtschaftsplan ist maßgeblich; zusätzliche kalkulatorische Rücklagen werden nur im Bericht als Orientierung ausgewiesen."
     },
     "Mietausfall / Leerstand":{
       title:"Mietausfall / Leerstand",
-      body:"Der Sicherheitsabschlag berücksichtigt Zeiträume oder Situationen, in denen die kalkulierte Miete nicht vollständig eingeht.",
-      plain:"Der Rechner reduziert die erwartete Miete vorsichtshalber um diesen Prozentsatz.",
-      know:"Auch bei gefragten Wohnungen kann ein kleiner Puffer sinnvoll sein, etwa für Mieterwechsel, Zahlungsrisiken oder vorübergehenden Leerstand."
+      body:"Der Rechner berücksichtigt fest 3 % erwarteten Miet- und Kostenersatzausfall bei den risikoangepassten Renditen und der Break-even-Miete.",
+      plain:"Der klassische Cashflow bei Vermietung bleibt ohne diesen kalkulatorischen Abschlag.",
+      know:"Der Bericht zeigt die feste Annahme und die Belastung bei vollständigem Ausfall."
     },
     "Verwaltung pro Monat":{
       title:"Verwaltung pro Monat",
-      body:"Hier können laufende Kosten für eine externe oder interne Verwaltung der vermieteten Wohnung berücksichtigt werden.",
-      plain:"Trage hier nur Verwaltungskosten ein, die zusätzlich bei dir als Eigentümer anfallen.",
-      know:"Sind Verwaltungsanteile bereits vollständig im nicht umlagefähigen Hausgeld enthalten, solltest du sie nicht doppelt erfassen."
+      body:"Verwaltungskosten gehören normalerweise zum nicht umlagefähigen Hausgeldanteil.",
+      plain:"Nur separat anfallende Verwaltungskosten zählen zu den weiteren Eigentümerkosten.",
+      know:"Erfasse sie nie zusätzlich, wenn sie im Hausgeld bereits enthalten sind."
     },
     "Zusätzliche Instandhaltung":{
       title:"Zusätzliche Instandhaltung",
-      body:"Der Kalkulator setzt als Richtwert 1,50 € pro m² Wohnfläche und Monat an. Der Wert bleibt vollständig editierbar.",
-      plain:"Das ist ein zusätzlicher kalkulatorischer Puffer für Reparaturen und laufende Instandhaltung.",
-      know:"Passe den Betrag an Alter, Zustand und Ausstattung des Objekts an. Bereits anderweitig berücksichtigte Rücklagen sollten nicht doppelt angesetzt werden."
+      body:"Der Bericht zeigt 1,50 EUR je m² Wohnfläche und Monat als unverbindliche zusätzliche Vorsorgeorientierung, nicht als automatischen Abfluss.",
+      plain:"Tatsächlich erwartete zusätzliche Ausgaben für Reparaturen außerhalb des Hausgelds können über das Plus erfasst werden.",
+      know:"Prüfe den Objektzustand und vorhandene Rücklagen, damit du keine Kosten doppelt ansetzt."
     },
     "Sonstige Vermieterkosten":{
       title:"Sonstige Vermieterkosten",
-      body:"Hier gehören weitere laufende Eigentümerkosten hinein, die weder umlagefähig noch bereits in einer anderen Position berücksichtigt sind.",
-      plain:"Nutze das Feld für regelmäßige Zusatzkosten, die sonst im Cashflow fehlen würden.",
-      know:"Achte darauf, Kosten nicht doppelt zu erfassen, wenn sie bereits im Hausgeld, in der Verwaltung oder bei der Instandhaltung enthalten sind."
+      body:"Hierzu gehören tatsächliche laufende Eigentümerkosten außerhalb des bereits erfassten Hausgeldes.",
+      plain:"Sie werden in einem einzigen optionalen Betrag mit anderen zusätzlichen Eigentümerkosten zusammengefasst.",
+      know:"Berücksichtige keine Kosten doppelt und trenne eine reine Vorsorgeannahme von tatsächlichen Zahlungen."
     },
-    "Monatlicher Cashflow":{
-      title:"Monatlicher Cashflow",
-      body:"Der Cashflow zeigt die laufende Liquidität nach Mietausfall, nicht umlagefähigen Eigentümerkosten, Verwaltung, Instandhaltung sowie Zins und Tilgung – vor persönlicher Einkommensteuer.",
+    "Cashflow pro Monat":{
+      title:"Cashflow pro Monat",
+      body:"Der Cashflow zeigt den monatlichen Überschuss bei laufender Vermietung nach nicht umlagefähigen Kosten, zusätzlichen Eigentümerkosten, Zins und Tilgung vor Einkommensteuer. Der kalkulatorische Mietausfall ist kein tatsächlicher Abfluss und wird in diesem Wert nicht abgezogen.",
       plain:"Positiver Cashflow bedeutet, dass nach den angesetzten laufenden Kosten und der Kreditrate monatlich Geld übrig bleibt.",
       know:"Eine mögliche AfA ist kein Geldzufluss, kann aber die persönliche Steuerbelastung reduzieren. Eine mögliche Wertsteigerung kann Vermögen aufbauen, ist jedoch kein laufender Cashflow und nicht garantiert."
     },
@@ -9244,7 +9245,7 @@ if ("serviceWorker" in navigator) {
       title:"Kaufpreisfaktor",
       body:"Der Kaufpreisfaktor entspricht Kaufpreis geteilt durch Jahresnettokaltmiete und zeigt, wie viele Jahresmieten rechnerisch dem Kaufpreis entsprechen.",
       plain:"Je niedriger der Faktor, desto höher ist bei gleicher Kostenstruktur grundsätzlich die laufende Mietrendite.",
-      know:"Unter 20 gilt als sehr gut, 20 bis 25 als gut bis solide, über 25 bis 30 als mäßig beziehungsweise teuer und über 30 als sehr teuer. Lage, Zustand, Finanzierung und Entwicklungspotenzial müssen trotzdem separat geprüft werden."
+      know:"Unter 20 gilt als sehr gut, 20 bis 25 als solide, über 25 bis 30 als mäßig und über 30 als teuer. Lage, Zustand, Finanzierung und Entwicklungspotenzial müssen trotzdem separat geprüft werden."
     }
   };
 
@@ -9421,8 +9422,8 @@ function interpretRentalInvestment(m){
     : 'Ohne Darlehen erwirtschaftet die Immobilie nach Eigentümerkosten '+pct(net)+' auf die Gesamtinvestition. Für die Bewertung zählt, ob dieser Ertrag Kapitalbindung und Immobilienrisiken für dich rechtfertigt.');
   if(m.factor!=null&&m.factor<20) paragraphs.push('Der niedrige Kaufpreisfaktor ist nur ein erster Hinweis: Er lässt Kaufnebenkosten und laufende Eigentümerkosten außer Acht und ist allein kein Kaufargument.');
   paragraphs.push(cash<0
-    ? 'Du musst nach Zins und Tilgung '+euro(-cash)+' monatlich aus anderem Einkommen zuschießen ('+euro(-cash*12)+' pro Jahr). Die Wohnung liefert aktuell keine zusätzliche monatliche Rente.'
-    : 'Nach Zins und Tilgung bleiben '+euro(cash)+' monatlich vor persönlicher Steuer. Dieser Betrag ist dein rechnerischer Überschuss; ungeplante Ausgaben können ihn aufzehren.');
+    ? 'Bei laufender Vermietung: Du musst nach Zins und Tilgung '+euro(-cash)+' monatlich aus anderem Einkommen zuschießen ('+euro(-cash*12)+' pro Jahr). Die Wohnung liefert aktuell keine zusätzliche monatliche Rente.'
+    : 'Bei laufender Vermietung nach Zins und Tilgung bleiben '+euro(cash)+' monatlich vor persönlicher Steuer. Dieser Betrag ist dein rechnerischer Überschuss; ungeplante Ausgaben können ihn aufzehren.');
   const principal=m.principal||0, ownContribution=Math.max(0,-cash*12);
   paragraphs.push('Du bindest '+euro(m.equityUsed)+' eigenes Kapital'+(m.fundingGap>0.005?' und benötigst zusätzlich '+euro(m.fundingGap)+' noch ungedeckte Eigenmittel':'')+'. Anfangs sinken die Schulden durch Tilgung auf ein Jahr hochgerechnet um '+euro(principal)+'. '+(ownContribution>0 ? 'Davon stehen '+euro(ownContribution)+' eigene jährliche Zuschüsse gegenüber; Tilgung ist deshalb nicht vollständig selbst erwirtschafteter Gewinn.' : 'Die Tilgung baut schuldenfreies Vermögen auf und ist kein zusätzlich verfügbarer Geldbetrag.'));
   if(financed) paragraphs.push('Nach '+m.financingMonths+' Monaten verbleiben rechnerisch '+euro(m.remainingDebt)+' Schulden, wenn Zins und Rate unverändert bleiben. Diese Laufzeit ist nicht automatisch dein Rentenbeginn; eine nötige Anschlussfinanzierung kann anders ausfallen.');

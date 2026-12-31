@@ -1,0 +1,76 @@
+{
+  "hamburg.json": {
+    "sha256": "49b4a0dfa31e17da184e8ba937cb6283606f0e905d5fd587b144686ddbb86d87",
+    "rent": {
+      "id": "hamburg-market-2025",
+      "role": "rent",
+      "name": "Hamburger Mietwohnungsteilmärkte (HmbGVBl. 41/2026, Tabellen 3–4)",
+      "url": "https://www.luewu.de/wp-content/uploads/2026/12/GVBL_HH_2026-41.pdf#page=14",
+      "license": "Amtliche Verordnungsbegründung (§ 5 Abs. 1 UrhG); nur dort publizierte aggregierte Zahlen, keine Inseratsdaten. Quellenangabe.",
+      "licenseUrl": "https://www.gesetze-im-internet.de/urhg/__5.html",
+      "approvalReference": "31 factual market averages in the official published annex, HmbGVBl 41/2026 pp 779–780; no underlying listing data.",
+      "priority": 0,
+      "freshDays": 550,
+      "maxAgeDays": 1095,
+      "minSample": 1,
+      "allowUnknownSample": true,
+      "synthetic": false,
+      "publicDistribution": true,
+      "allowDerivedRegional": false
+    },
+    "geography": {
+      "id": "hamburg-lgv-2026",
+      "role": "geography",
+      "name": "Freie und Hansestadt Hamburg, LGV: PLZ- und ALKIS-Stadtteilgeometrien; Zensus 2022 Mietwohnungsraster",
+      "url": "https://suche.transparenz.hamburg.de/dataset/alkis-verwaltungsgrenzen-hamburg31",
+      "license": "Datenlizenz Deutschland – Namensnennung 2.0; Zensus 2022 mit Quellenangabe",
+      "licenseUrl": "https://www.govdata.de/dl-de/by-2-0",
+      "approvalReference": "LGV ALKIS and PLZ open geodata DL-DE-BY-2.0; Zensus 2022 rented dwelling counts with attribution, offline aggregate only.",
+      "priority": 0,
+      "freshDays": 730,
+      "maxAgeDays": 1825,
+      "minSample": 1,
+      "allowUnknownSample": true,
+      "synthetic": false,
+      "publicDistribution": true,
+      "allowDerivedRegional": false
+    }
+  },
+  "berlin.json": {
+    "sha256": "6ebb67539721c182e5c610d0a144d0ba1997cd4721ead3b94981c7ca9713327f",
+    "rent": {
+      "id": "ibb-berlin-wmb-2025",
+      "role": "rent",
+      "name": "Investitionsbank Berlin / IBB Wohnungsmarktbericht 2025; VALUE Marktdatenbank; Berechnungen RegioKontext GmbH",
+      "url": "https://www.ibb.de/de/ueber-uns/publikationen/wohnungsmarktbericht/2025.html",
+      "license": "CC BY 4.0 International (IBB, ausgewiesene Lizenz der veröffentlichten Werke; Quellenangabe und Kennzeichnung eigener Verarbeitung)",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "approvalReference": "Open CC BY 4.0 license at IBB publication downloads; verified 2025 LOR and district tables (minimum 21 listings).",
+      "priority": 0,
+      "freshDays": 550,
+      "maxAgeDays": 1095,
+      "minSample": 21,
+      "allowUnknownSample": false,
+      "synthetic": false,
+      "publicDistribution": true,
+      "allowDerivedRegional": false
+    },
+    "geography": {
+      "id": "berlin-afs-rbs-adressen-20260630",
+      "role": "geography",
+      "name": "Amt für Statistik Berlin-Brandenburg – Adressen Berlin (RBS) WFS",
+      "url": "https://daten.berlin.de/datensaetze/adressen-berlin-wfs-634ab8ba",
+      "license": "Datenlizenz Deutschland – Zero – Version 2.0",
+      "licenseUrl": "https://www.govdata.de/dl-de/zero-2-0",
+      "approvalReference": "Official RBS address data DL-DE-Zero 2.0; only aggregate counts by PLZ/Planungsraum; no address data retained.",
+      "priority": 0,
+      "freshDays": 730,
+      "maxAgeDays": 1825,
+      "minSample": 1,
+      "allowUnknownSample": false,
+      "synthetic": false,
+      "publicDistribution": true,
+      "allowDerivedRegional": false
+    }
+  }
+}

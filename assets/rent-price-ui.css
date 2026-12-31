@@ -1,0 +1,87 @@
+/* Shared Standort control: one outer border and a subtle separator, with a
+   native tax-state dropdown and an optional independent postcode. */
+body main .nic-property-location{display:grid;grid-template-columns:minmax(0,1fr) min(46%,max(132px,calc(6ch + 62px)));align-items:stretch;width:100%;min-width:0;gap:0;box-sizing:border-box;border:1px solid #d9dee7;border-radius:var(--nic-control-radius,10px);background:#fbfcfe;overflow:hidden}
+body main .nic-property-location>select{min-width:0!important;width:100%!important;border:0!important;border-radius:0!important;background-color:transparent!important;box-shadow:none!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-inline:12px 26px!important}
+body main .nic-property-location .nic-location-postal{display:flex;align-items:center;min-width:0;position:relative;padding-inline:0 4px}
+body main .nic-property-location .nic-location-postal:before{content:'';position:absolute;left:0;top:7px;bottom:7px;border-left:1px solid #d9dee7;pointer-events:none}
+body main .nic-property-location .nic-location-postal input{min-width:0!important;width:100%!important;flex:1 1 0;padding:0 6px 0 10px!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;text-align:right!important;font-variant-numeric:tabular-nums}
+body main .nic-property-location .nic-location-remove{flex:0 0 36px;width:36px;min-width:36px;min-height:44px;height:44px;border:0!important;background:transparent!important;box-shadow:none!important;color:var(--ink,#172033)!important;font-size:19px!important;padding:0!important;cursor:pointer}
+body main .nic-property-location :is(select,input,button):focus-visible{outline:2px solid var(--nic-green-bg,#075c55)!important;outline-offset:-2px}
+body main .nic-property-location .nic-location-postal input::placeholder{color:#87929c!important;opacity:1}
+@media(max-width:480px){body main .nic-location-field{grid-column:1/-1!important}body main #rentSection .nic-location-field+.rent-reno-field{grid-column:1/-1!important}}
+#rentSection .rent-price-note{margin-top:5px;color:var(--nic-muted,#667085);font-weight:400;line-height:1.35;overflow-wrap:anywhere;min-width:0}
+#rentSection .rent-price-note{white-space:normal!important}
+#rentSection #rentNonAlloc[data-nic-estimate]{color:#727d89!important}
+#rentSection .rent-price-data-link{color:inherit;text-decoration:underline;overflow-wrap:anywhere;white-space:normal}
+#rentSection #rentMarketReference[aria-busy=true]{opacity:.65}
+#rentSection #rentMarketReference[aria-busy=true]:before{content:'Aktualisierung · '}
+#rentSection .rent-price-provenance{border:0!important;margin:3px 0 0!important;padding:0!important;box-shadow:none!important;background:transparent!important}
+#rentSection .rent-price-provenance>summary{cursor:pointer!important;display:list-item!important;font-size:var(--nic-hint-font-size,12px)!important;font-weight:400!important;line-height:1.35!important;color:inherit!important;list-style-position:inside;text-decoration:underline;padding:0!important;margin:0!important;background:transparent!important}
+#rentSection .rent-price-provenance>summary::after{display:none!important;content:none!important}
+#rentSection .rent-price-provenance>summary:focus-visible{outline:2px solid var(--nic-green-bg,#075c55)!important;outline-offset:2px}
+#rentSection .rent-price-attribution{padding-top:5px;line-height:1.35;overflow-wrap:anywhere!important}
+#rentSection #rentColdRent[data-nic-estimate]{color:#727d89!important}
+#rentSection .rent-price-note[hidden]{display:none!important}
+/* Approved result structure: 3 rent tiles, 2 assessment tiles, 3 yields, 1
+   principal tile. Scope all rules to rental so the other grids are unchanged. */
+html body #rentSection .rent-kpis.rent-ordered{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:11px!important}
+html body #rentSection .rent-kpis.rent-ordered>.rent-comparison,
+html body #rentSection .rent-kpis.rent-ordered>.rent-kpi-full{grid-column:1/-1!important;min-width:0}
+html body #rentSection .rent-kpis.rent-ordered>.rent-kpi-half{grid-column:span 3!important;min-width:0}
+html body #rentSection .rent-kpis.rent-ordered>.rent-kpi-third{grid-column:span 2!important;min-width:0}
+#rentSection .rent-comparison{border:1px solid #dce5e1;border-radius:var(--nic-control-radius,10px);padding:12px;background:#fff}
+#rentSection .rent-comparison h3{margin:0 0 7px!important;font-size:var(--nic-body-font-size,16px)!important;font-weight:700!important}
+#rentSection .rent-comparison-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#rentSection .rent-comparison-grid>.kpi{min-width:0!important;min-height:110px}
+#rentSection .rent-comparison-grid .name{padding-right:0!important;line-height:1.35;overflow-wrap:anywhere}
+#rentSection .rent-comparison-grid .value{letter-spacing:0!important;overflow-wrap:anywhere;line-height:1.3}
+#rentSection .rent-comparison-grid .value>small{font-size:var(--nic-hint-font-size,12px)!important;font-weight:500;letter-spacing:0;white-space:nowrap}
+#rentSection .rent-comparison-rate{font-size:var(--nic-hint-font-size,12px)!important;line-height:1.4;font-weight:650;margin-top:4px;color:#526361;overflow-wrap:anywhere}
+#rentSection .rent-comparison-region{border-color:#a6c8be!important;background:#f4f9f6!important}
+#rentSection .rent-comparison-required{border-color:#f1d49a!important;background:#fffbef!important}
+#rentSection .rent-comparison-grid .note,#rentSection .rent-compare-summary{overflow-wrap:anywhere;line-height:1.45}
+#rentSection .rent-compare-summary{margin-top:8px;color:var(--muted,#667085)}
+#rentSection .rent-compare-summary[hidden]{display:none!important}
+#rentSection .rent-comparison-grid .rent-price-provenance{font-size:var(--nic-hint-font-size,12px)!important}
+#rentSection .rent-kpis.rent-ordered .rent-kpi-value-row{flex-wrap:wrap;justify-content:space-between}
+/* Identical assessment geometry independent of label length or traffic colour.
+   Both labels have a common width measured from their shared font. */
+html body #rentSection .rent-kpis.rent-ordered .rent-kpi-rating{
+ display:inline-flex!important;align-items:center!important;justify-content:center!important;
+ box-sizing:border-box!important;width:min(100%,14ch)!important;max-width:100%!important;
+ min-height:calc(1.25em + 14px)!important;
+ padding:6px 7px!important;border:1px solid transparent;
+ border-color:color-mix(in srgb,currentColor 22%,transparent);
+ border-radius:999px!important;text-align:center!important;white-space:nowrap;line-height:1.25!important;
+}
+@media(max-width:700px){
+ html body #rentSection .rent-kpis.rent-ordered{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ html body #rentSection .rent-kpis.rent-ordered>.rent-kpi-half,html body #rentSection .rent-kpis.rent-ordered>.rent-kpi-third{grid-column:span 1!important}
+ html body #rentSection .rent-kpis.rent-ordered>.rent-kpi-third+ .rent-kpi-third+.rent-kpi-third{grid-column:1/-1!important}
+ #rentSection .rent-comparison-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #rentSection .rent-comparison-required{grid-column:1/-1}
+ #rentSection .rent-comparison-grid>.kpi{min-height:92px;padding:10px 8px!important}
+}
+@media(max-width:360px){
+ html body #rentSection .rent-kpis.rent-ordered{grid-template-columns:minmax(0,1fr)!important}
+ #rentSection .rent-comparison-grid{grid-template-columns:minmax(0,1fr)}
+}
+
+/* Phone portrait and landscape: assessments are a separate line below the
+   number, not a second column competing with the amount. Desktop/tablet
+   retain the existing inline/wrapping layout. */
+@media(max-width:700px),(max-width:1024px) and (max-height:600px){
+ #rentSection .rent-kpis.rent-ordered .rent-kpi-value-row{flex-direction:column;align-items:flex-start!important;justify-content:flex-start;flex-wrap:nowrap;gap:6px!important}
+ #rentSection .rent-kpis.rent-ordered .rent-kpi-rating{align-self:center!important;margin-left:0!important}
+}
+
+/* The primary rental income fields keep the normal two-column desktop/tablet
+   layout, and remain in reading order on phones (including landscape). */
+@media (max-width:700px), (max-width:1024px) and (max-height:600px){
+ html body main #rentRunningBody>.rent-income-grid{grid-template-columns:minmax(0,1fr)!important}
+}
+
+#rentSection #rentCostDetails[hidden]{display:none!important}
+#rentSection #rentCostDetails{margin-top:4px}
+#rentSection #rentCostWarning{color:#92572b!important}
+@media (max-width:700px), (max-width:1024px) and (max-height:600px){html body main #rentRunningBody>.rent-cost-grid{grid-template-columns:minmax(0,1fr)!important}}

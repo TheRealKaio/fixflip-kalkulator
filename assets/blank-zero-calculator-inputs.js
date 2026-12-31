@@ -3,7 +3,7 @@
   if (!root) return;
 
   const selector = 'input:not([type="range"]):not([type="radio"]):not([type="checkbox"]):not([type="hidden"])';
-  const isNumeric = (input) => input.matches('input[type="number"],input[inputmode="decimal"],input[inputmode="numeric"]');
+  const isNumeric = (input) => !input.matches('[autocomplete="postal-code"]') && input.matches('input[type="number"],input[inputmode="decimal"],input[inputmode="numeric"]');
   const isZero = (value) => /^[+-]?0+(?:[.,]0+)?$/.test(String(value ?? "").trim());
 
   const clearZeroFields = (except) => {

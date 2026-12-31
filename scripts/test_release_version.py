@@ -74,11 +74,11 @@ class ReleaseVersionTest(unittest.TestCase):
         self.commit("8.411")
         self.assertEqual(prepare(self.repo, base), ("8.411", False))
 
-    def test_prepare_rejects_stale_skipped_or_changed_main_ref(self):
+    def test_prepare_rejects_stale_invalid_or_changed_main_ref(self):
         base = self.commit("8.410")
         self.remote_main(base)
         self.git("switch", "--quiet", "-c", "develop")
-        for version in ["8.409", "8.412", "bad"]:
+        for version in ["8.409", "bad"]:
             self.commit(version)
             with self.subTest(version=version), self.assertRaises(VersionError):
                 prepare(self.repo, base)
@@ -108,13 +108,44 @@ class ReleaseVersionTest(unittest.TestCase):
         rollback = self.cli("guard", "--candidate", "not-a-commit", "--action", "rollback")
         self.assertEqual(rollback.returncode, 0, rollback.stderr)
 
-    def test_guard_rejects_stale_unbumped_and_skipped(self):
+    def test_guard_rejects_stale_unbumped_and_invalid(self):
         base = self.commit("8.410")
-        for invalid in ["8.410", "8.409", "8.412", "malformed"]:
+        for invalid in ["8.410", "8.409", "malformed"]:
             self.git("reset", "--hard", base)
             candidate = self.commit(invalid)
             with self.subTest(version=invalid), self.assertRaises(VersionError):
                 guard(self.repo, candidate)
+
+    def test_consolidated_develop_version_retained_then_merge_with_exact_tree(self):
+        main = self.commit("8.449")
+        self.remote_main(main)
+        self.git("switch", "--quiet", "-c", "develop")
+        self.commit("8.450")
+        candidate = self.commit("8.470")
+        self.assertEqual(prepare(self.repo, main), ("8.470", False))
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        tree = self.git("rev-parse", candidate + "^{tree}")
+        self.git("switch", "--quiet", "main")
+        self.git("merge", "--no-ff", "--quiet", "develop", "-m", "Approved consolidated preview")
+        merged = self.git("rev-parse", "HEAD")
+        self.assertEqual(self.git("rev-parse", "HEAD^1"), main)
+        self.assertEqual(self.git("rev-parse", "HEAD^{tree}"), tree)
+        self.assertEqual(guard(self.repo, merged), "8.470")
+        self.assertEqual(guard(self.repo, merged), "8.470")
+
+    def test_numeric_version_order_across_major_digit_boundary(self):
+        base = self.commit("9.997")
+        self.remote_main(base)
+        self.git("switch", "--quiet", "-c", "develop")
+        candidate = self.commit("10.002")
+        self.assertEqual(prepare(self.repo, base), ("10.002", False))
+        self.assertEqual(guard(self.repo, candidate), "10.002")
+        older = self.commit("9.999")
+        with self.assertRaises(VersionError):
+            guard(self.repo, older)
+        same = self.commit("9.999")
+        with self.assertRaises(VersionError):
+            guard(self.repo, same)
 
     def test_first_canonical_version_after_legacy_and_deleted_marker(self):
         self.commit()

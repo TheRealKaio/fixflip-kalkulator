@@ -11,7 +11,7 @@ Die veröffentlichte App wird im GitHub-Actions-Workflow aus der lesbaren gepfle
 
 ## 1. Aktueller Stand
 
-**Aktualisierung (30.12.2026):** STRATO-Produktivstand V8.448 wurde im erfolgreichen [Run 52829581650](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/52829581650) ausgeliefert. V8.449 ist der nachfolgende Develop-Kandidat mit verbesserten Berichten aller fünf Rechner; die Eigenheim-Marktwertlogik bleibt bis zur Klärung von Issue #252 bewusst unverändert. In V8.449 werden außerdem die separaten Admin-Schriftgrößen für redaktionelle H1–H4 beachtet und das Download-Symbol beim PDF-Export und Rechnerwechsel erhalten. Vor Live-Freigabe muss der exakte endgültige Develop-Quellbaum die CI bestehen. Mietdatenquelle/optionale PLZ, automatisierte Hausgeldvorschläge und erweiterte Nutzerstatistik sind noch nicht Bestandteil dieses Releases. Die älteren Absätze zu V8.445/446 dokumentieren historische Zwischenstände.
+**Aktualisierung (30.12.2026):** STRATO-Produktivstand V8.449 wurde im erfolgreichen [Run 52848942089](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/52848942089) ausgeliefert; alle fünf Rechner öffentlich geprüft. V8.450 (eigenständige Mietdatenquelle, optionale PLZ, überschreibbarer Hausgeldvorschlag) wurde im [Run 52854384697](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/52854384697) erfolgreich auf Develop geprüft. V8.451 (gemeinsames Standortfeld und kompakte Mietreferenz) wurde im [Run 52861807613](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/52861807613) erfolgreich getestet. V8.452 (direkt editierbare Mietrichtwert-Vorbelegung) wurde im [Run 52863764566](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/52863764566) geprüft. V8.453 ergänzt den ausdrücklich abgestimmten Mietvergleich und die Ergebnisreihenfolge. Die Eigenheim-Marktwertlogik bleibt bis zur Klärung von Issue #252 bewusst unverändert. Keine neue Nutzerstatistik oder Live-Freigabe. Die älteren Absätze dokumentieren historische Zwischenstände.
 
 Der öffentliche Abgleich am 30.12.2026 bestätigte auf STRATO elf HTTP-200-Routen mit Release V8.445: Startseite, fünf Rechner, Mieterabrechnung, Preise, Warum ImmoCheck?, Immobilien ABC und Admin. [Frontend 52774746819](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/52774746819) und [Backend 52774509581](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/52774509581) erfolgreich. Kein Test mit realen Kundendaten.
 
@@ -175,10 +175,10 @@ Die Vermietung berechnet laufende Einnahmen, nicht umlagefähige Eigentümerkost
 | Mietausfall / Leerstand | Sicherheitsabschlag auf die Nettokaltmiete | Eingabe in Prozent, auf höchstens 95 % begrenzt. Effektive Miete = Nettokaltmiete \(\times (1 - Abschlag)\). |
 | Eigentümerkosten pro Monat | Kosten, die nicht auf den Mieter umgelegt werden | Nicht umlagefähiges Hausgeld + Verwaltung + zusätzliche Instandhaltung + sonstige Vermieterkosten. Hausgeld gesamt wird nicht zusätzlich addiert. |
 | Kreditrate | Vereinfachte anfängliche Zins- und Tilgungsrate | Darlehen \(\times (Zins\% + Tilgung\%) / 1.200\). |
-| Monatlicher Cashflow | Einnahmen nach Ausfall, Eigentümerkosten und Finanzierung | Effektive Miete − Eigentümerkosten − Kreditrate; vor Steuer. |
+| Cashflow pro Monat | Einnahmen nach Ausfall, Eigentümerkosten und Finanzierung | Effektive Miete − Eigentümerkosten − Kreditrate; vor Steuer. |
 | Bruttomietrendite | Jahresnettokaltmiete bezogen auf den Kaufpreis | Nettokaltmiete pro Monat \(\times 12 / Kaufpreis\). Ohne Mietausfall-Abzug. |
 | Nettomietrendite | Nettoertrag vor Finanzierung bezogen auf die Gesamtinvestition | (Effektive Jahresmiete − jährliche Eigentümerkosten) / Gesamtinvestition. |
-| Rendite auf Eigenkapital | Jährlicher Cashflow bezogen auf angesetztes Eigenkapital | Monatlicher Cashflow \(\times 12 / eingesetztes\ Eigenkapital\). |
+| Rendite auf Eigenkapital | Jährlicher Cashflow bezogen auf angesetztes Eigenkapital | Cashflow pro Monat \(\times 12 / eingesetztes\ Eigenkapital\). |
 | Kaufpreisfaktor | Kaufpreis in Jahresnettokaltmieten | Kaufpreis / (monatliche Nettokaltmiete \(\times 12\)). |
 | Tilgung / Vermögensaufbau | Rechnerische Tilgung im ersten Jahr | Darlehen \(\times Tilgung\% / 100\). |
 | Break-even-Nettokaltmiete | Miete, bei der der modellierte Cashflow 0 € beträgt | (Eigentümerkosten + Kreditrate) / (1 − Mietausfallquote). |
@@ -311,3 +311,89 @@ Auf Wunsch ist die gesonderte JavaScript-Ausgabedatei `calculator-finance.js` zu
 ### Offene Aufgabe: Eigenheim – Marktwert und maximal vertretbarer Kaufpreis
 
 [Issue #252](https://github.com/TheRealKaio/fixflip-kalkulator/issues/252). Die bestehende Berichtsfunktion bleibt auf ausdrücklichen Wunsch erhalten. Ohne gültige Vergleiche leitet V8.321 den Marktwert aus Kaufpreis, Nebenkosten und Modernisierung / 0,90 ab; wird die daraus berechnete Kaufpreisgrenze wieder als Kaufpreis eingegeben, ändert sich deshalb erneut der Marktwert und die Grenze. Die unabhängige Marktwertbasis, mögliche Bewertungs-/Marktdaten-APIs und eine mathematisch stabile Herleitung sind vor einer Änderung zu prüfen und abzustimmen. Dieser Punkt ist ungelöst; keine Marktwert- oder Kaufpreisempfehlung ableitbar.
+
+### Mietpreisorientierung – Entwicklung V8.450 (30.12.2026)
+V8.449 wurde am 30.12.2026 per STRATO-Workflow 52848942089 live bestätigt.
+V8.450 ist eine getrennte Entwicklung, keine Live-Freigabe. Die
+[Mietdaten-Dokumentation](MIETDATENMODUL.md) beschreibt den geprüften,
+reproduzierbaren Datenstand (16 Bundesländer, 400 historische Kreise,
+8.092 PLZ-Zuordnungen), regionale Rückfallebenen und Quellen. Die zusätzliche
+PLZ bleibt optional. Mietvorschläge werden erst ausdrücklich übernommen;
+der nicht umlagefähige Hausgeldanteil ist ein überschreibbarer Vorschlag.
+Keine Änderung an Eigennutzung/Marktwert, Zahlungslogik, Benutzerstatistik
+oder produktiver Datenbank.
+
+### Standortfeld – Entwicklung V8.451 (31.12.2026)
+V8.450 hat den vollständigen GitHub-Testlauf 52854384697 bestanden und ist in der Entwicklungsvorschau erreichbar; STRATO bleibt V8.449. V8.451 vereinheitlicht das Standortfeld für Eigenheim, Fix & Flip und Vermietung. Die PLZ bleibt optional, wird je Rechner getrennt gespeichert und nur in Vermietung als Mietdatenfilter verwendet. Budget bleibt ohne PLZ; kein automatischer Kaufmarktwert und keine Änderung der bisherigen Kaufpreislogik.
+
+### Mietvorschlag – Entwicklung V8.452 (31.12.2026)
+V8.451 hat GitHub-Testlauf 52861807613 vollständig bestanden. In V8.452 wird eine verfügbare regionale Mietorientierung bei vorhandener Wohnfläche automatisch, editierbar und sichtbar als „(Regionaler Mietrichtwert)“ in die monatliche Nettokaltmiete eingetragen. Manuelle Werte haben Vorrang; keine Änderung an den übrigen Rechnern. Die Quellenangaben bleiben zugänglich, in PDFs wird automatisch angesetzte Orientierung ausdrücklich gekennzeichnet. Keine Live-Freigabe.
+
+### Vermietungsergebnis – Entwicklung V8.453 (31.12.2026)
+V8.452 hat den GitHub-Testlauf 52863764566 bestanden; Vorschau erreichbar und STRATO unverändert V8.449. V8.453 ordnet die neun Ergebniskacheln nach bestätigter Variante B: Mietvergleich, Kaufpreisfaktor/Cashflow, drei Renditen, Tilgung. Die Quelle verschwindet bei manueller Mietangabe aus dem Eingabefeld, bleibt im Ergebnis und PDF nachvollziehbar. Kein Duplikat der Break-even-Kachel, keine neue Rechenformel oder Live-Freigabe.
+
+### Ergebnislayout – Prüfkorrektur V8.454 (31.12.2026)
+Der V8.453-Testlauf 52866017964 hat zwei zusätzliche Layoutprüfungen nicht bestanden: Monats-Einheit folgte nicht einer der zentralen Admin-Schriftgrößen; die allgemeine Prüfung einzelner Restkacheln berücksichtigte die ausdrücklich gewünschte vollbreite Tilgungszeile und Vergleichsgruppe nicht. V8.454 ordnet die Einheit der Hinweisgröße zu und prüft die exakte bestätigte Mietvergleichsstruktur (3/2/3/1) mit vollständiger Breite der ersten und letzten Zeile. Keine Lockerung der übrigen Layoutregeln, keine Rechenänderung.
+
+### Lokale Mietdaten V8.455 (31.12.2026)
+Hamburg und Berlin erhalten unabhängige geografisch zugeordnete städtische
+Teilmärkte zusätzlich zur Kreis-/Landesbasis; siehe docs/MIETDATENMODUL.md.
+Keine Änderung anderer Kalkulatoren, Datenbank oder Produktionssystem.
+Weitere Großstädte und Ballungsräume werden bei geprüfter Quelle ergänzt.
+
+### Standortfeld V8.456 (31.12.2026)
+Gemeinsames PLZ-Feld in Eigennutzung, Vermietung und Fix & Flip erhält mehr
+Platz und größere Löschtaste; nur Layout, keine Mietdaten- oder Rechenänderung.
+
+### Rechnerfeld-Standard V8.457 (31.12.2026)
+Sieben berechnete Formularfelder übernehmen den gemeinsamen Steuerungsradius
+und die rechte Maßeinheit. Berechnete Preise/Zwischensummen mit zwei
+Nachkommastellen; editierbare Geld-, Flächen-, Energie- und Prozentfelder
+erhalten eine nicht destruktive deutsche Dezimaldarstellung außerhalb des
+Fokus. Rechendaten, Berichte, Datenbank und Mietquellen unverändert.
+
+### Rechnerfeld-Ausrichtung V8.458 (31.12.2026)
+Der V8.457-Vorschautest 52942263393 erkannte die umbenannte Quadratmeterpreis-Beschriftung nicht mehr. Die gemeinsame Ausrichtung der vier Objektfelder wird nun über ihre unveränderten Feld-IDs statt über Beschriftungen gesteuert; alle drei Objekt-Rechner werden darauf geprüft. Keine Rechen- oder Datenänderung.
+
+### Rechtsbündige Preis- und Mietfelder V8.459 (31.12.2026)
+V8.458 hat GitHub-Run 52944581968 erfolgreich bestanden. Die Objekt-Quadratmeterpreise in Eigennutzung, Vermietung und Fix & Flip sowie beide Nettokaltmietfelder zeigen rechtsbündige Zahlen mit zwei Nachkommastellen; der monatliche Mietbetrag trägt die Einheit €/Mtl. im Feld statt des Zusatzes in der Beschriftung. Die übrigen Rechner werden erneut auf Einheiten und Nachkommastellen geprüft.
+
+### Mobile Zahlenausrichtung und fachgerechte Genauigkeit V8.460 (31.12.2026)
+V8.459 hat Run 52947047799 bestanden. In V8.460 sind mobile Zahlenwerte in allen fünf Rechnern rechtsbündig (auch Querformat), bei Einheiten mit gemessenem 5-Pixel-Abstand. PLZ rechtsbündig, inklusive führender Null. Kauf-, Verkaufs-, Finanzierungs-, Eigenkapital- und einmalige Kostenbeträge werden als ganze Euro angezeigt; laufende Beträge einschließlich Nettokaltmiete, Flächen-/Quadratmeterpreise und Prozentsätze behalten zwei Nachkommastellen. Bei Tablet/Desktop bleibt bestehende Ausrichtung bis auf die vereinbarte PLZ und den kompakten Abstand schon rechtsbündiger Felder unverändert. Kein Eingabe- oder Rechenwert geändert.
+Die Vermietungskennzahl heißt einheitlich „Cashflow pro Monat“ (Kachel, Kontextansicht und PDF). Kein Rechenwechsel.
+
+### Vermietungs-Cashflow und Mietausfall V8.461 (31.12.2026)
+Das Mietausfall-/Leerstandsrisiko wird sowohl auf die Nettokaltmiete als auch auf die Erstattung des umlagefähigen Hausgeldes angewandt. Die Hauptkennzahl einschließlich Ampel, Netto- und Eigenkapitalrendite sowie Break-even nutzt den gewichteten, erwarteten Monats-Cashflow. Zwei Vergleichswerte zeigen den Cashflow bei regulärer Vermietung (0 % Ausfall) und bei vollständigem Einnahmeausfall (100 %; kein erreichbarer Break-even). Der vollständige Hausgeldvorschuss bleibt konservativ angesetzt; verbrauchsabhängige Kosten können im Leerstand niedriger sein. Weitere umlagefähige Betriebskosten außerhalb des erfassten Hausgeldes, z. B. separat abgerechnete Grundsteuer, werden ohne eigenes Eingabefeld nicht separat abgebildet. Der PDF-Bericht weist verlorene Umlageerstattung und die drei Szenarien aus. Keine Änderung der übrigen Rechner oder produktiven Daten.
+
+### Gemeinsame ABC-Kachel-Infos V8.462 (31.12.2026)
+In allen fünf Rechnern erscheint rechts oben ein i, sofern ein Kacheltitel tatsächlich auf einen vorhandenen Immobilien-ABC-Datensatz verweist. Unterstrichener Titel und i öffnen dieselbe beim Klick aktuell aus dem zentralen ABC gelesene Erklärung mit identischem Formelhinweis. Die in Admin gepflegten Texte bleiben maßgeblich; kein eigenständiger paralleler Erklärungskanal, keine Wiederanlage gelöschter Begriffe.
+Historisch in V8.462 erprobt, in V8.463 auf Nutzerwunsch entfernt: Im Fix-&-Flip-Bericht wurde der Liquiditätsbedarf während der Haltedauer ohne Mieterträge explizit ausgewiesen: anfängliche Kreditrate (Zins + Tilgung) + vollständige erfasste laufende Kosten pro Monat sowie deren Summe über die kalkulierte Projektdauer. Ohne Mietannahme ist ein zusätzlich berechneter Mietausfall nicht sinnvoll; Ankauf, Sanierung und Verkauf bleiben separate Projektzahlungen.
+
+### Standard-Cashflow V8.463 (31.12.2026)
+Auf ausdrücklichen Wunsch zeigt die Kachel und Ampel ausschließlich den Cashflow bei regulärer Vermietung ohne kalkulatorischen Mietausfallabschlag. Der PDF-Bericht weist genau zwei Cashflow-Fälle aus: reguläre Vermietung und vollständigen Einnahmeausfall (gesamtes erfasstes Hausgeld und weitere Kosten einschließlich Zins/Tilgung). Die Ausfallquote bleibt für die ausdrücklich als risikoangepasst beschrifteten Renditen und die erforderliche Break-even-Miete wirksam. Fix & Flip bleibt ausdrücklich unverändert der Verkaufsrechner; der zusätzlich in V8.462 erstellte Liquiditätshinweis wird auf Nutzerwunsch entfernt. Keine Cashflow-Berechnung oder zusätzliche Cashflow-Erläuterung in Fix & Flip.
+Die Wirtschaftlichkeitsstatistik der Mieterabrechnung verwendet ebenfalls den Titel „Cashflow bei Vermietung“, dort periodengerecht aus den erfassten Soll-Mieten/Vorauszahlungen abzüglich vollständiger erfasster Objektkosten (auch bei Leerstand) und Kreditraten (Zins und Tilgung). Erfasster Leerstand und Zeitfilter bleiben wie vereinbart; „Aktueller Stand“ ist eine Soll-Prognose des gesamten Kalenderjahrs, keine Bankbuchung. Bei fehlenden Ausgangsdaten werden Objekt- und Gesamtsummen nicht als vollständiger Cashflow ausgegeben; ein aus verfügbaren Angaben errechneter Teilbetrag wird sichtbar gekennzeichnet und nicht positiv eingefärbt. Bestehende Filterlogik und Nutzerdaten bleiben unverändert.
+Die erfassten Soll-Einnahmen gelten für diese betriebswirtschaftliche Betrachtung vereinbarungsgemäß als erhalten; ein kalkulatorischer Mietausfallabschlag wird in der Bestandsstatistik nicht angewandt. Die Filtermatrix der Browser-Regressionsprüfung unterscheidet vollständige Kennzahlen von unvollständigen, neutralen Cashflow-Teilbeträgen; die Monatsdurchschnittszeile wird unabhängig vom neuen Hinweis geprüft. Keine Änderung der Berechnung oder der Release-Version durch diese reine Testkorrektur.
+
+### V8.464 (31.12.2026) – kompakte Cashflow-Kachel
+Auf Wunsch lautet der Titel der Vermietungskachel nur „Cashflow“, mit Untertext „bei Vermietung“. Der monatliche Wert bleibt wie in V8.463 ohne kalkulatorischen Ausfallabschlag. Kaufpreisfaktor und Cashflow: Mobil steht die Bewertung unter dem Wert in eigener Zeile, anschließend folgt der Erklärungstext. Desktop und Tablet behalten die bisherige Anordnung. Beide ABC-Verknüpfungen, Berechnungen und Berichtsinhalte unverändert.
+
+### V8.465 (31.12.2026) – Miete und laufende Vermietung
+Die Nettokaltmiete samt editierbarem Richtwert, Quellenhinweis und berechnetem Quadratmeterpreis wechselt an die erste Position in „Laufende Vermietung“. Der Abschnitt ist initial offen; auf Mobilgeräten folgen beide Felder untereinander, auf Tablet/Desktop nebeneinander. Keine fachliche oder datenseitige Änderung.
+
+### V8.466 (31.12.2026) – gemeinsame Objektdatenerfassung
+Vermietungsmaske folgt der Eigennutzungsmaske einschließlich Energieeffizienzklasse und editierbarem Energiebedarf. Modernisierung und Standort stehen jeweils über die gesamte Zeile; keine zusätzlichen laufenden Kosten im ersten Abschnitt. Eigene Feld-IDs, Browserdaten, Berechnungen und Bericht erhalten; Energieangaben ergänzen die Objektübersicht im Vermietungs-PDF.
+
+### V8.467 (31.12.2026) – Laufende Vermietung verschlankt
+Die manuellen Positionen Verwaltung, Instandhaltung und sonstige Kosten werden in einem optionalen Zusatzkostenbetrag gebündelt. Hausgeldanteil bleibt editierbar mit 40-%-Vorschlag inklusive Verwaltung/Rücklage. Alte manuelle Werte werden browserlokal einmalig übernommen, die bisherige automatische Instandhaltungsorientierung nicht als tatsächliche Zahlung angesetzt. Mietausfall fest 3 % ausschließlich in risikoangepassten Renditen/Break-even; PDF erläutert die Annahme, zeigt vollständigen Ausfall und Liquiditätsreserve für 1/3/6 Monate sowie separat unverbindliche Instandhaltungsvorsorge. Keine neue Kostenposition oder Änderung anderer Rechner.
+
+### V8.468 (31.12.2026) – einheitliche Bewertungsplaketten
+Kaufpreisfaktor und Cashflow verwenden kurze Bewertungstexte und identische, zentrierte Plakettengeometrie. Mobil eigene Zeile mittig unter der Zahl; Desktop/Tablet weiterhin inline. Keine Änderung der Bewertungsgrenzen, Ampelfarben, Rechenwerte oder Berichte.
+
+### V8.469 (31.12.2026) – Abstände der PDF-Hinweisboxen
+Einheitlicher zusätzlicher Vorabstand und größerer Nachabstand bei Fließtext-Hinweisboxen, insbesondere zwischen Mietausfalltabelle, Liquiditätsbedarf und Instandhaltungshinweis. Platzbedarf wird vor dem Seitenumbruch berücksichtigt; Zusammenfassungs- und Checklistenabstände bleiben abgestimmt. Keine fachliche Änderung.
+
+### V8.470 (31.12.2026) – Kalkulator-PDF-Wertespalten
+Abgestimmtes Layout für alle fünf Berichte: feste rechtsbündige Zahlenspalte, hiervon getrennte Einheiten bis zum rechten Druckrand, ebenso Ergebnis-KPIs und mehrspaltige Cashflow-Tabellen. Monatswerte und Quadratmeterpreise mit zwei Nachkommastellen, einmalige Kauf-/Verkaufspreise und Kosten ohne. Keine Berechnungsänderung.
+
+### V8.470 – Freigabe von Sammelversionssprüngen (31.12.2026)
+Ausdrücklich abgestimmt: STRATO erlaubt eine strikt höhere Versionsnummer gegenüber dem ersten main-Elterncommit; Zwischenversionen aus Develop können übersprungen werden. Kein Downgrade, keine Wiederverwendung einer Live-Version für neue Commits. Exakter erfolgreicher Develop-Testlauf, Paketprüfung, atomare Aktivierung und Rückrollsicherung unverändert. Kein Backend- oder Datenbankeingriff.

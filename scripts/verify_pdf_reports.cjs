@@ -32,6 +32,27 @@ ctx.NICPDF.sectionHeading(sectionDoc,'Objekt & Ankauf',45);
 assert.equal(sectionCalls[0][1],'Objekt & Ankauf');assert.equal(sectionCalls[0][2],10);const colorNear=(a,b)=>[1,3,5].every(i=>Math.abs(parseInt(a.slice(i,i+2),16)-parseInt(b.slice(i,i+2),16))<=2);assert(colorNear(sectionCalls[0][4],'#075c55'));
 assert.deepEqual(sectionCalls[1].slice(0,5),['line',10,46.6,200,46.6]);assert.equal(sectionCalls[1][6],.25);
 assert(colorNear(sectionDoc.getDrawColor(),'#123456'));assert.equal(sectionDoc.getLineWidth(),.9);
+// The approved report geometry is shared by every calculator. Verify real
+// jsPDF text calls and actual font measurement, even at enlarged typography.
+const columnDoc=ctx.NICPDF.create({},'own'),columnCalls=[];
+columnDoc.setFont('helvetica','bold');columnDoc.setFontSize(9.2);
+const columnText=columnDoc.text.bind(columnDoc);
+columnDoc.text=(value,x,y,options)=>{columnCalls.push({value,x,y,align:options?.align,width:columnDoc.getTextWidth(value),size:columnDoc.getFontSize()});return columnText(value,x,y,options);};
+for(const [input,number,unit] of [['162.000 EUR','162.000','€'],['715,00 €/Mtl.','715,00','€/Mtl.'],['17,01 EUR / m²','17,01','€/m²'],['180,00 kWh/(m²*a)','180,00','kWh/(m²·a)'],['5,5 %','5,50','%'],['120 Monate','120','Monate'],['01067','01067','']]){
+ const before=columnCalls.length;ctx.NICPDF.valueColumns(columnDoc,input,60+before*4);
+ const [v,u]=columnCalls.slice(before);
+ assert.equal(v.value,number);assert.equal(v.x,172);assert.equal(v.align,'right');assert(v.x-v.width>=123-1e-6);
+ if(unit){assert.equal(u.value,unit);assert.equal(u.x,176);assert(u.x+u.width<=200+1e-6);}else assert.equal(u,undefined);
+}
+assert.equal(ctx.NICPDF.reportAmount(3857.142857,'€',2),'3.857,14 €');
+assert.equal(ctx.NICPDF.reportAmount(430,'€/Mtl.',2),'430,00 €/Mtl.');
+assert.equal(ctx.NICPDF.reportAmount(174150.123),'174.150 €');
+ctx.NICPDF.reportLabel(columnDoc,'Lange Position mit zusätzlichen Eigentümerkosten',16,115,{suffix:'Richtwert und umfangreiche Ergänzung',suffixSmall:true});
+for(const e of columnCalls.slice(-2))assert(e.x+e.width<=120.001,'Label and suffix must remain outside the amount column');
+ctx.NICPDF.cardHeading(columnDoc,"Maximal vertretbarer Kaufpreis",16,120,56);
+assert(columnCalls.at(-1).x+columnCalls.at(-1).width<=68+.001);
+ctx.NICPDF.cardValue(columnDoc,'1.234.567,89 €/Mtl.',16,125,56);
+const [cardNumber,cardUnit]=columnCalls.slice(-2);assert(cardNumber.x-cardNumber.width>=20-.001&&cardUnit.x+cardUnit.width<=68+.001);
 // Header geometry and real German syllabus patterns, with stress-length legal text.
 assert.equal(typeof ctx.NICGermanPDFHyphenate,'function');
 assert(ctx.NICGermanPDFHyphenate('Haftungsausschluss').includes('\u00ad'));

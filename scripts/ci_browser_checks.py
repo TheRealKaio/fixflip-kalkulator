@@ -47,6 +47,7 @@ GROUPS = {
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_original_browser.cjs',
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_admin_hover.cjs',
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_all_reports.cjs',
+            'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_pdf_value_columns.cjs',
         ],
     },
     'navigation': {
@@ -80,6 +81,8 @@ GROUPS = {
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_calculator_styles.cjs',
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_desktop_density.cjs',
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_renovation_area_inputs.cjs',
+            'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_rent_price_ui.cjs',
+            'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_calculator_field_display.cjs',
         ],
     },
     'explanations-and-footer': {

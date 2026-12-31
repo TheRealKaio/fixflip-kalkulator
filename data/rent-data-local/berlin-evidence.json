@@ -1,0 +1,268 @@
+{
+  "sourceWorkbook": "https://www.ibb.de/media/dokumente/publikationen/berliner-wohnungsmarkt/wohnungsmarktbericht/2025/ibb-wohnungsmarktbericht-angebotsmieten_2012-2025.xlsx",
+  "sourceWorkbookSha256": "18445085bb1b5912cc22c96c47c31418fe63d953b5c0519f3ab6f22c7861db71",
+  "publicationDateEvidence": "https://www.ibb.de/de/ueber-uns/presse/ibb-wohnungsmarktbericht-2025-stagnierende-angebotsmieten-moderate-bestandsmieten-und-ansehnliche-neubaubilanz.html",
+  "sourceAddressWFS": "https://gdi.berlin.de/services/wfs/adressen_berlin",
+  "sourcePageSha256": [
+    [
+      0,
+      25000,
+      "640a0a7c390407eb6cd518194d5a85bc2438fbb85fd3ba939c15b987f75a48dc"
+    ],
+    [
+      25000,
+      25000,
+      "1ff7f3e54ccad934698df3e94ad30a9ba6e8adae73d0accfc8089f4b6c1adcf8"
+    ],
+    [
+      50000,
+      25000,
+      "a3761d21c1ecd6cb4e22add21d07c5a012f6befb6ca339cf44fe621e5ccb0481"
+    ],
+    [
+      75000,
+      25000,
+      "55967577372b2df1f28b944ce7d142b007afc371c361eb9a2c0b055964c83187"
+    ],
+    [
+      100000,
+      25000,
+      "42d7e46b0cf3fa23efc8b77bfdb4ca4efa295193c58e456435d96de4bbe90621"
+    ],
+    [
+      125000,
+      25000,
+      "07080a4d2d5ccd25d0982fc01ddcc3440aff9b65eee07e292be6af7bee8b9a1d"
+    ],
+    [
+      150000,
+      25000,
+      "1c694da4294faff86e5d130c007ccc8509f016bab93293080c1460be466ae119"
+    ],
+    [
+      175000,
+      25000,
+      "135da7c2b8d0e643d49439b278221739324a2ceda010b37d95c934fe57470630"
+    ],
+    [
+      200000,
+      25000,
+      "26bdc4c6c8913315cb0b9c672880fdd00d54a4dbeb96cdd142673ded44311fee"
+    ],
+    [
+      225000,
+      25000,
+      "d1ffdeac3bf562dbea880fabcff1d7b3f77af95452edcb6dd24b62eb434dacbf"
+    ],
+    [
+      250000,
+      25000,
+      "f7eb42e3d15eaf92b2ee9dedea8c61163e24336609430c1122e286ecf848d219"
+    ],
+    [
+      275000,
+      25000,
+      "395b71a95582958407743b87943cc984979138c3b6e33665c8a84019c81bc0e1"
+    ],
+    [
+      300000,
+      25000,
+      "775a8f77f5b36d3959c25ddb23d1dd1d0c07086e170c83610c3ce9dd0269db84"
+    ],
+    [
+      325000,
+      25000,
+      "5fb5f3fbde808af4decda998b15ebef98264b33a5f185f33386e0f0cd9aebe16"
+    ],
+    [
+      350000,
+      25000,
+      "7fc6b41a02ed91e2802fef922153fcd9cfbb007e7679ebe75ae245fc73cb1fd7"
+    ],
+    [
+      375000,
+      25000,
+      "c5b15cc50fc9636b5dd8a3b0af6275fd0621b1068661d720ab600032808a677e"
+    ],
+    [
+      400000,
+      3303,
+      "813e1dbcc6d5cb4e480b1f706333713a3d4e19b3d6d5effc4567fe9dffd78645"
+    ]
+  ],
+  "totalFeatures": 403303,
+  "featureTypes": [
+    [
+      "Adresse",
+      403006
+    ],
+    [
+      "Platz/Straße ohne HNR",
+      297
+    ]
+  ],
+  "noValidPostal": 0,
+  "validAddresses": 403006,
+  "fallbackAddresses": 90512,
+  "unmappedAddresses": 0,
+  "unknownLOR": {},
+  "LORCount": 542,
+  "eligibleLORCount": 434,
+  "marketCount": 446,
+  "postalCount": 193,
+  "samples": [
+    [
+      "10115",
+      22.83,
+      1529,
+      [
+        [
+          "Planungsraum Invalidenstraße",
+          667
+        ],
+        [
+          "Planungsraum Charitéviertel",
+          346
+        ],
+        [
+          "Planungsraum Oranienburger Straße",
+          215
+        ]
+      ]
+    ],
+    [
+      "10117",
+      21.93,
+      1954,
+      [
+        [
+          "Planungsraum Unter den Linden",
+          663
+        ],
+        [
+          "Planungsraum Leipziger Straße",
+          429
+        ],
+        [
+          "Planungsraum Charitéviertel",
+          357
+        ]
+      ]
+    ],
+    [
+      "10178",
+      20.81,
+      743,
+      [
+        [
+          "Planungsraum Alexanderplatzviertel",
+          360
+        ],
+        [
+          "Planungsraum Oranienburger Straße",
+          205
+        ],
+        [
+          "Planungsraum Karl-Marx-Allee",
+          130
+        ]
+      ]
+    ],
+    [
+      "10405",
+      19.5,
+      1197,
+      [
+        [
+          "Planungsraum Kollwitzplatz",
+          335
+        ],
+        [
+          "Planungsraum Immanuelkirchstraße",
+          277
+        ],
+        [
+          "Planungsraum Christburger Straße",
+          273
+        ]
+      ]
+    ],
+    [
+      "12043",
+      15.75,
+      666,
+      [
+        [
+          "Bezirk Neukölln (Rückfallwert)",
+          209
+        ],
+        [
+          "Planungsraum Donaustraße",
+          207
+        ],
+        [
+          "Planungsraum Ganghoferstraße",
+          173
+        ]
+      ]
+    ],
+    [
+      "12679",
+      9.34,
+      936,
+      [
+        [
+          "Planungsraum Ahrensfelder Berge",
+          271
+        ],
+        [
+          "Planungsraum Marzahner Promenade",
+          264
+        ],
+        [
+          "Planungsraum Lea-Grundig-Straße",
+          262
+        ]
+      ]
+    ],
+    [
+      "13585",
+      14.0,
+      1465,
+      [
+        [
+          "Planungsraum Ackerstraße",
+          406
+        ],
+        [
+          "Planungsraum Kurstraße",
+          308
+        ],
+        [
+          "Planungsraum Eiswerder",
+          302
+        ]
+      ]
+    ],
+    [
+      "14163",
+      15.42,
+      3721,
+      [
+        [
+          "Bezirk Steglitz-Zehlendorf (Rückfallwert)",
+          2980
+        ],
+        [
+          "Planungsraum Fischtal",
+          409
+        ],
+        [
+          "Planungsraum Berlepschstraße",
+          330
+        ]
+      ]
+    ]
+  ],
+  "outputSha256": "5dd777f1a90acd3c1ff80d5619414c10789ad1f568b6d2dac05a7ed3f9289ca1"
+}
