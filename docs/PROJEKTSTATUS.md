@@ -351,3 +351,6 @@ und die rechte Maßeinheit. Berechnete Preise/Zwischensummen mit zwei
 Nachkommastellen; editierbare Geld-, Flächen-, Energie- und Prozentfelder
 erhalten eine nicht destruktive deutsche Dezimaldarstellung außerhalb des
 Fokus. Rechendaten, Berichte, Datenbank und Mietquellen unverändert.
+
+### Rechnerfeld-Ausrichtung V8.458 (31.12.2026)
+Der V8.457-Vorschautest 52942263393 erkannte die umbenannte Quadratmeterpreis-Beschriftung nicht mehr. Die gemeinsame Ausrichtung der vier Objektfelder wird nun über ihre unveränderten Feld-IDs statt über Beschriftungen gesteuert; alle drei Objekt-Rechner werden darauf geprüft. Keine Rechen- oder Datenänderung.

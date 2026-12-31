@@ -1220,3 +1220,6 @@ Herunterladen und Teilen werden je Kalkulator separat unter Inhalte und Nutzerzu
 - Abnahme einschließlich geöffneter Zusatzbereiche, aller fünf Rechner,
   320/390/768/1440 px, sichtbarer Einheitenposition, Radien, Feldhöhe,
   Leerwerten, Dezimaldarstellung und unveränderten Rohwerten.
+- Die vier Objektfelder Wohnfläche, Quadratmeterpreis, Baujahr und Grundstück
+  richten ihre Steuerungen in Eigennutzung, Vermietung und Fix & Flip auch
+  bei veränderten Beschriftungen über ihre festen Feld-IDs bündig aus.

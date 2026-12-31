@@ -37,6 +37,17 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
     return {token,rows};
    },scope[mode]);
    assert(result.rows.length>=1,mode+' no controls');
+   if(['own','rent','flip'].includes(mode)){
+    const ids=mode==='rent'?['rentArea','rentPurchaseSqm','rentBuildYear','rentPlotArea']:['area','purchaseSqm','buildYear','plotArea'];
+    const property=await page.evaluate(ids=>ids.map(id=>{
+     const el=document.getElementById(id),field=el.closest('.field'),control=el.closest('.input-wrap,.metric-box');
+     return {id,aligned:field.classList.contains('nic-property-aligned-field'),row:field.getBoundingClientRect().top,top:control.getBoundingClientRect().top};
+    }),ids);
+    assert(property.every(f=>f.aligned),mode+' property fields inherit alignment: '+JSON.stringify(property));
+    for(let i=0;i<property.length;i++)for(let j=i+1;j<property.length;j++){
+     if(Math.abs(property[i].row-property[j].row)<1)assert(Math.abs(property[i].top-property[j].top)<1,mode+' same-row alignment: '+JSON.stringify(property));
+    }
+   }
    for(const a of result.rows){
     assert(Math.abs(a.h-50)<1,mode+' '+width+' height '+JSON.stringify(a));
     assert.equal(a.r,result.token,mode+' '+width+' radius '+a.id);

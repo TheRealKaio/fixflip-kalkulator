@@ -205,8 +205,8 @@ function bindFlipSaleReviewHint(){
 
 function alignPropertyFields(){
  document.querySelectorAll('.app main.section .field').forEach(field=>{
-  const label=field.querySelector(':scope > label');
-  if(label&&/^(?:Wohnfläche|Baujahr|Grundstück(?:sgröße)?)$|^Preis pro m/i.test(label.textContent.replace(/\s+/g,' ').trim()))field.classList.add('nic-property-aligned-field');
+  // The field IDs are independent of labels, glossary links and translations.
+  if(field.querySelector(':scope > .input-wrap > :is(#area,#buildYear,#plotArea,#rentArea,#rentBuildYear,#rentPlotArea),:scope > .metric-box > :is(#purchaseSqm,#rentPurchaseSqm)'))field.classList.add('nic-property-aligned-field');
  });
 }
 
