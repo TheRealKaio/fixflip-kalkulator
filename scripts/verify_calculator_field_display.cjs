@@ -21,7 +21,7 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
      for(const id of ['budgetIncomeToggle','budgetExpensesToggle','budgetAssumptionsToggle','openReno','rentOpenReno','rentRunningToggle','rentFinanceToggle']){
       const el=document.getElementById(id);if(el?.getClientRects().length&&el.getAttribute('aria-expanded')==='false')el.click();}
    });
-   const sample=mode==='budget'?{budgetNetIncome:'3456.789',budgetEquity:'20000'}:mode==='rent'?{rentPurchase:'250000',rentArea:'70',rentColdRent:'900.135'}:mode==='finance'?{'nicFinance-loan':'320000'}:{purchase:'250000',area:'70'};
+   const sample=mode==='budget'?{budgetNetIncome:'3456.789',budgetEquity:'20000'}:mode==='rent'?{rentPurchase:'2700000',rentArea:'70',rentColdRent:'900.135'}:mode==='finance'?{'nicFinance-loan':'320000'}:{purchase:'250000',area:'70'};
    await page.evaluate(values=>{for(const [id,value] of Object.entries(values)){const e=document.getElementById(id);e.value=value;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}document.activeElement?.blur();},sample);
    await page.waitForFunction(()=>!!document.querySelector('[data-nic-decimal-display]'));
    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
@@ -32,7 +32,7 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
      const input=w.querySelector(':scope>input'),metric=w.querySelector(':scope>.metric-value'),unit=w.querySelector(':scope>.unit'),d=w.querySelector(':scope>.nic-decimal-display');const e=input||w;if(!unit||!visible(e))return null;
      const b=e.getBoundingClientRect(),u=unit.getBoundingClientRect(),s=getComputedStyle(e),scale=e.offsetWidth?b.width/e.offsetWidth:1;
      const label=w.closest('.field')?.querySelector(':scope>label')?.textContent?.trim()||'';
-     return {id:input?.id||metric?.id||'(trade)',label,unit:unit.textContent.trim(),h:b.height/scale,r:s.borderTopLeftRadius,right:(b.right-u.right)/scale,raw:input?.value,text:metric?.textContent,formatted:d&&!d.hidden?d.textContent:null,metric:!!metric,unitLeft:u.left,displayRight:d&&!d.hidden?d.getBoundingClientRect().right:null};
+     return {id:input?.id||metric?.id||'(trade)',label,unit:unit.textContent.trim(),h:b.height/scale,r:s.borderTopLeftRadius,right:(b.right-u.right)/scale,raw:input?.value,text:metric?.textContent,formatted:d&&!d.hidden?d.textContent:null,metric:!!metric,unitLeft:u.left,displayRight:d&&!d.hidden?d.getBoundingClientRect().right:null,numberRight:(()=>{const t=metric||d;if(!t||t.hidden||!t.firstChild)return null;const range=document.createRange();range.selectNodeContents(t);return range.getBoundingClientRect().right;})(),controlRight:b.right,align:s.textAlign};
     }).filter(Boolean);
     return {token,rows};
    },scope[mode]);
@@ -59,7 +59,20 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
    for(const [id,raw] of Object.entries(sample)){
     const row=result.rows.find(x=>x.id===id);assert(row,id+' audited');assert.equal(row.raw,raw,id+' raw value modified');assert(row.formatted&&/,\d{2}$/.test(row.formatted),id+' no display formatting');
    }
+   if(['own','flip','rent'].includes(mode)){
+    const sqm=result.rows.find(a=>a.id===(mode==='rent'?'rentPurchaseSqm':'purchaseSqm'));
+    assert.equal(sqm.text,mode==='rent'?'38.571,43':'3.571,43');
+    assert.equal(sqm.unit,'€/m²');
+    assert(sqm.controlRight-sqm.numberRight<85&&sqm.controlRight-sqm.numberRight>40,'Square metre price right-aligned '+JSON.stringify(sqm));
+   }
    if(mode==='rent'){
+    const rentRow=result.rows.find(a=>a.id==='rentColdRent'),sqmRow=result.rows.find(a=>a.id==='rentColdRentSqm');
+    assert.equal(rentRow.unit,'€/Mtl.');
+    assert(!/pro Monat|€/i.test(rentRow.label),'Monthly unit only in field');
+    assert.equal(rentRow.formatted,'900,14');
+    assert.equal(rentRow.align,'right');
+    for(const row of [rentRow,sqmRow])assert(row.controlRight-row.numberRight<85&&row.controlRight-row.numberRight>40,'Rent right-aligned '+JSON.stringify(row));
+    assert(Math.abs((rentRow.controlRight-rentRow.numberRight)-(sqmRow.controlRight-sqmRow.numberRight))<3,'Rent values same numeric column');
     assert.equal(result.rows.find(a=>a.id==='rentColdRentSqm').text,'12,86');
     assert.equal(result.rows.find(a=>a.id==='rentColdRentSqm').unit,'€/m²');
     assert.equal(await page.evaluate(()=>window.rentalCalculation().coldRent),900.135);

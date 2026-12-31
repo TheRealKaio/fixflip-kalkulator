@@ -1223,3 +1223,8 @@ Herunterladen und Teilen werden je Kalkulator separat unter Inhalte und Nutzerzu
 - Die vier Objektfelder Wohnfläche, Quadratmeterpreis, Baujahr und Grundstück
   richten ihre Steuerungen in Eigennutzung, Vermietung und Fix & Flip auch
   bei veränderten Beschriftungen über ihre festen Feld-IDs bündig aus.
+- Objekt-Quadratmeterpreis, monatliche Nettokaltmiete und Nettokaltmietpreis
+  sind rechtsbündig und haben eine gemeinsame reservierte Einheitenspalte.
+  Die monatliche Nettokaltmiete trägt „€/Mtl.“ im Feld; die Beschriftung
+  heißt nur „Nettokaltmiete“. Dezimalformat bleibt auch bei automatisch
+  vorgeschlagener Miete erhalten; keine Änderung des Rohwerts.

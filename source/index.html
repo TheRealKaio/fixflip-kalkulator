@@ -2137,8 +2137,8 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
 
         <div class="quick-grid">
           <div class="field">
-            <label class="label-with-info"><span>Nettokaltmiete pro Monat</span><button type="button" class="info-dot rent-info-dot" aria-label="Info zu Nettokaltmiete pro Monat" data-info="Monatliche Miete ohne Betriebs- und Heizkosten. Sie ist die zentrale Einnahmegröße für die Renditeberechnung.">i</button></label>
-            <div class="input-wrap"><input id="rentColdRent" inputmode="decimal" aria-describedby="rentPriceSuggestionNote"><span class="unit">€</span></div>
+            <label class="label-with-info"><span>Nettokaltmiete</span><button type="button" class="info-dot rent-info-dot" aria-label="Info zu Nettokaltmiete" data-info="Monatliche Miete ohne Betriebs- und Heizkosten. Sie ist die zentrale Einnahmegröße für die Renditeberechnung.">i</button></label>
+            <div class="input-wrap"><input id="rentColdRent" inputmode="decimal" aria-label="Nettokaltmiete in Euro pro Monat" aria-describedby="rentPriceSuggestionNote"><span class="unit">€/Mtl.</span></div>
             <div id="rentPriceSuggestionNote" class="rent-price-note mini" hidden>
               <span id="rentPriceSuggestionText"></span>
             </div>
@@ -9270,8 +9270,8 @@ if ("serviceWorker" in navigator) {
   const $=id=>document.getElementById(id);
 
   const rentalInfo={
-    "Nettokaltmiete pro Monat":{
-      title:"Nettokaltmiete pro Monat",
+    "Nettokaltmiete":{
+      title:"Nettokaltmiete",
       body:"Die Nettokaltmiete ist die monatliche Miete ohne Betriebs- und Heizkosten. Sie ist die zentrale Einnahmegröße für die Rendite- und Cashflowberechnung.",
       plain:"Hier zählt nur die eigentliche Miete für die Wohnung – ohne Nebenkosten.",
       know:"Eine unrealistisch hoch angesetzte Miete verbessert die Kennzahlen nur rechnerisch. Verwende möglichst die nachhaltig erzielbare Nettokaltmiete."

@@ -21,3 +21,14 @@ html body main.section :is(#dealCalculatorContent,#rentSection) .metric-box>.uni
 }
 .input-wrap>input[data-nic-decimal-display]:not(:focus){-webkit-text-fill-color:transparent!important;}
 .input-wrap:focus-within>.nic-decimal-display,.input-wrap>.nic-decimal-display[hidden]{display:none!important;}
+
+/* Object purchase price and rent use a shared right-aligned numeric column.
+   Reserve the same trailing unit space for both editable and computed values. */
+html body main.section :is(#dealCalculatorContent,#rentSection) .metric-box:has(>.metric-value:is(#purchaseSqm,#rentPurchaseSqm,#rentColdRentSqm)){
+ justify-content:flex-end!important;
+ padding-right:max(76px,calc(4.5 * var(--nic-hint-font-size,12px)))!important;
+}
+html body main.section #rentSection .input-wrap>input#rentColdRent{
+ text-align:right!important;
+ padding-right:max(76px,calc(4.5 * var(--nic-hint-font-size,12px)))!important;
+}

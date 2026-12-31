@@ -223,7 +223,7 @@ async function checkAbcClose(popup){
 
    if(key==='finance')assert(await page.locator('#nicFinanceModule [data-finance-id="loan"]').isVisible());
    if(key==='rent'){
-    const term=page.locator('.nic-abc-term', {hasText:'Nettokaltmiete pro Monat'}).first();
+    const term=page.locator('#rentColdRent').locator('xpath=../../label').locator('.nic-abc-term').first();
     await term.waitFor({state:'visible',timeout:10000});
     const before=await page.evaluate(()=>({url:location.pathname,origin:performance.timeOrigin,inputs:document.querySelector('#rentInterest')?.value}));
     await term.click();

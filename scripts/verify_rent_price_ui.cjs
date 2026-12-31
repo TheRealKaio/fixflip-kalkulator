@@ -77,6 +77,13 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
    await state.selectOption('Hamburg');await plz.fill('22765');
    await page.waitForFunction(()=>document.getElementById('rentMarketRentSqm').textContent.includes('18,94'));
    assert.equal(await rent.inputValue(),'1326');assert.match(await region.innerText(),/Teilmarkt/);assert.match(await ref.innerText(),/Hamburger Teilmärkte/);
+   await rent.blur();await page.waitForFunction(()=>document.querySelector('#rentColdRent').parentElement.querySelector('.nic-decimal-display')?.textContent==='1.326,00');
+   assert.equal(await rent.locator('..').locator('.unit').textContent(),'€/Mtl.');
+   // Reproduce the user's Hamburg example at 42 m² and verify the suggestion.
+   await area.fill('42');await plz.fill('22395');await page.waitForFunction(()=>window.rentalCalculation().coldRent===656);
+   await page.waitForFunction(()=>document.querySelector('#rentColdRent').parentElement.querySelector('.nic-decimal-display')?.textContent==='656,00');
+   assert.equal(await page.locator('#rentColdRentSqm').textContent(),'15,62');
+   await area.fill('70');
    await plz.fill('22457');await page.waitForFunction(()=>document.getElementById('rentMarketRentSqm').textContent.includes('15,04'));
    assert.equal(await rent.inputValue(),'1053');assert.match(await page.evaluate(()=>window.NICRentPriceReference()),/Keine direkt erhobene PLZ-Miete/);
    await state.selectOption('Berlin');await plz.fill('10115');await page.waitForFunction(()=>document.getElementById('rentMarketRentSqm').textContent.includes('22,83'));

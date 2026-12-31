@@ -2,7 +2,7 @@
 (()=>{
 'use strict';
 const selector=['#dealCalculatorContent .input-wrap','#budgetSection .input-wrap','#rentSection .input-wrap','#nicFinanceModule .input-wrap'].join(',');
-const units=new Set(['€','%','m²','m2','€/m²','€/m2','kWh/(m²·a)','kWh/m²','kWh/m²a']);
+const units=new Set(['€','€/Mtl.','%','m²','m2','€/m²','€/m2','kWh/(m²·a)','kWh/m²','kWh/m²a']);
 const withGroups=new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
 const noGroups=new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:false});
 const ctx=document.createElement('canvas').getContext('2d');
