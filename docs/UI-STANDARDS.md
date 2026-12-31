@@ -648,7 +648,7 @@ Weiterführende Architektur- und PDF-Beschreibung: [SHARED_LAYOUT.md](SHARED_LAY
 - Weißer Innenabstand 6 px, Gesamtbreite plus 2 px; bestehende äußere Grafikabstände, Admin-Radien und Bedienfunktionen bleiben erhalten.
 - Diese neue Vorgabe ersetzt die älteren zweiteiligen Darstellungsregeln oben. Nur develop/GitHub-Entwicklungsvorschau.
 
-- Feldbeschriftungen und ihre Einheiten stehen gemeinsam linksbündig mit kleinem Abstand; Einheiten wie (€), p. a. und jährlich werden nicht zum rechten Feldrand geschoben.
+- Feldbeschriftungen stehen linksbündig; fachlich notwendige Zeitbezüge wie „p. a.“ bleiben im Label. Numerische Maßeinheiten wie € oder m² stehen rechts im zugehörigen Eingabe-/berechneten Feld (vereinheitlicht am 31.12.2026).
 
 ### Darlehensbetrag: Euro im Eingabefeld
 - Finanzierungsrechner: „Darlehensbetrag“ ohne (€) im Label; € als hellgraue `.input-wrap .unit` rechts im Eingabefeld. Einheit nutzt `--nic-hint-font-size`, Beschriftung einschließlich Glossarlink nutzt `--nic-body-font-size` wie andere Feldbeschriftungen.
@@ -1201,3 +1201,22 @@ Herunterladen und Teilen werden je Kalkulator separat unter Inhalte und Nutzerzu
   Innenabstand und Löschtaste, begrenzt auf 46 % bei schmaler Darstellung).
   Alle fünf Ziffern vollständig lesbar, native Auswahl des Bundeslands und
   bestehender Rahmen/Trenner unverändert; die PLZ bleibt optional.
+
+### Rechnerfelder – Einheiten und Nachkommastellen (31.12.2026)
+- Alle fünf Rechner: normale und berechnete Formularwerte verwenden dieselbe
+  Höhe (50 CSS-Pixel vor Desktop-Zoom) und den Admin-Token
+  `--nic-control-radius`. Ergebnis-KPI-Kacheln behalten ihren eigenen Radius.
+- Numerische Maßeinheiten (€, %, m², €/m², kWh/(m²·a), Jahr, Mon.) stehen
+  rechts im Feld, nicht nochmals im Label oder am berechneten Zahlenwert.
+  Beschriftung beschreibt den Zweck (z. B. „Quadratmeterpreis“,
+  „Nettokaltmietpreis“); bei Baujahr ist die Zahl ganzzahlig.
+- Geld-, Flächen-, Energie- und Prozentwerte zeigen im nicht fokussierten
+  Feld zwei deutsche Nachkommastellen; der editierbare Originalwert bleibt
+  beim Fokus erhalten. Kein Rundungsverlust der Berechnungs- oder Speicherwerte,
+  keine Änderung an PDF-Kennzahlen, Pflichtfeldern, Vorschlägen oder Quellen.
+  PLZ, Baujahre, ganze Anzahlen und Laufzeitmonate bleiben ganzzahlig.
+  Bestehende Slider bleiben Slider; ihre angezeigten Werte folgen der
+  bisherigen Einheitenanzeige.
+- Abnahme einschließlich geöffneter Zusatzbereiche, aller fünf Rechner,
+  320/390/768/1440 px, sichtbarer Einheitenposition, Radien, Feldhöhe,
+  Leerwerten, Dezimaldarstellung und unveränderten Rohwerten.

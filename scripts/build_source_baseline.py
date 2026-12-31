@@ -21,6 +21,7 @@ ASSETS = (
     "header-layout.css", "share-logo.png", "legal-views.js", "legal-views.css",
     "stable-header.css", "stable-header.js",
     "rent-price-ui.css", "rent-data.js", "rent-price-ui.js",
+    "calculator-field-display.css", "calculator-field-display.js",
 )
 LOGO_HTML = "@@NIC_BRAND_LOGO_HTML@@"
 LOGO_JS = "@@NIC_BRAND_LOGO_JS@@"

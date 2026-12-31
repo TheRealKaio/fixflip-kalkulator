@@ -35,6 +35,8 @@ script=re.search(r'<script>\s*\(function\(\)\{\'use strict\';(.*?)window.addEven
 script=script[:script.rfind('})();')]
 script=re.sub(r"document.querySelectorAll\('\.menu.*?\n",'',script,count=1)
 script=script.replace('document.getElementById(id)', "root.querySelector('[data-finance-id=\"'+id+'\"]')")
+# Presentation only: update formatted loan display after native calculation.
+script=script.replace('function calculate(){','function calculate(){globalThis.NICCalculatorFieldDisplay?.schedule();',1)
 # Financing consumes the existing shared reference, not its historical chart series.
 script=script.replace('interest:4.01','interest:(window.NICReferenceInterest?.rate??4.0)')
 script=script.replace('let currentRate=4.01','let currentRate=window.NICReferenceInterest?.rate??4.0')

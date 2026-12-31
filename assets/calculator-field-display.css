@@ -1,0 +1,23 @@
+/* Form-like calculated values share the control token; KPI tiles remain separate. */
+html body main.section :is(#dealCalculatorContent,#rentSection) .metric-box {
+ position:relative!important; box-sizing:border-box!important; height:50px!important;
+ min-height:50px!important; padding:0 62px 0 14px!important;
+ border-radius:var(--nic-control-radius,10px)!important;
+ display:flex!important; flex-direction:row!important; align-items:center!important; justify-content:flex-start!important;
+ min-width:0!important;
+}
+html body main.section :is(#dealCalculatorContent,#rentSection) .metric-box .metric-value{
+ margin:0!important; min-width:0; max-width:100%; overflow-wrap:normal; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+html body main.section :is(#dealCalculatorContent,#rentSection) .metric-box>.unit{
+ position:absolute!important; right:12.5px!important; top:50%!important; transform:translateY(-50%)!important;
+ font-size:var(--nic-hint-font-size,12px)!important; font-weight:700; color:var(--muted,#667085); white-space:nowrap;
+}
+/* Formatting is visual only, never rounds or writes the editable value.
+   Native control, caret, keyboard and accessibility remain authoritative. */
+.input-wrap>.nic-decimal-display{
+ position:absolute; pointer-events:none; display:flex; align-items:center; white-space:nowrap;
+ overflow:hidden; font-variant-numeric:tabular-nums; z-index:1;
+}
+.input-wrap>input[data-nic-decimal-display]:not(:focus){-webkit-text-fill-color:transparent!important;}
+.input-wrap:focus-within>.nic-decimal-display,.input-wrap>.nic-decimal-display[hidden]{display:none!important;}

@@ -344,3 +344,10 @@ Weitere Großstädte und Ballungsräume werden bei geprüfter Quelle ergänzt.
 ### Standortfeld V8.456 (31.12.2026)
 Gemeinsames PLZ-Feld in Eigennutzung, Vermietung und Fix & Flip erhält mehr
 Platz und größere Löschtaste; nur Layout, keine Mietdaten- oder Rechenänderung.
+
+### Rechnerfeld-Standard V8.457 (31.12.2026)
+Sieben berechnete Formularfelder übernehmen den gemeinsamen Steuerungsradius
+und die rechte Maßeinheit. Berechnete Preise/Zwischensummen mit zwei
+Nachkommastellen; editierbare Geld-, Flächen-, Energie- und Prozentfelder
+erhalten eine nicht destruktive deutsche Dezimaldarstellung außerhalb des
+Fokus. Rechendaten, Berichte, Datenbank und Mietquellen unverändert.

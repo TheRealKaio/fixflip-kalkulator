@@ -1,0 +1,68 @@
+'use strict';
+const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),assert=require('node:assert/strict');
+const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.webp':'image/webp','.woff2':'font/woff2'};
+(async()=>{
+ const options={headless:true};if(process.env.IMMO_CHROMIUM){options.executablePath=process.env.IMMO_CHROMIUM;options.args=['--no-sandbox','--disable-dev-shm-usage'];}
+ const browser=await chromium.launch(options);
+ try{for(const width of [1440,768,390,320]){
+  const page=await browser.newPage({viewport:{width,height:900},hasTouch:width<=700,serviceWorkers:'block'}),errors=[];
+  page.on('pageerror',err=>errors.push(err.message));
+  await page.route('**/*',async r=>{const u=new URL(r.request().url());if(u.pathname==='/backend-config.json')return r.fulfill({json:{enabled:false}});
+   if(u.hostname==='api.statistiken.bundesbank.de')return r.fulfill({contentType:'text/csv',body:'TIME_PERIOD;OBS_VALUE\n2026-09;4,09'});
+   if(u.origin!=='http://localhost')return r.fulfill({status:200,body:'',contentType:'text/plain'});
+   const n=u.pathname.endsWith('/')?u.pathname+'index.html':u.pathname;const f=path.join(process.cwd(),'_site',n);return fs.existsSync(f)?r.fulfill({path:f,contentType:mime[path.extname(f)]||'application/octet-stream'}):r.fulfill({status:404,body:''});});
+  await page.goto('http://localhost/budget/',{waitUntil:'domcontentloaded'});await page.getByRole('button',{name:'Ablehnen',exact:true}).click();
+  await page.waitForFunction(()=>window.NICSettings?.ready&&window.NICCalculators?.active==='budget'&&window.NICCalculatorFieldDisplay);
+  const scope={budget:'#budgetSection',own:'#dealCalculatorContent',flip:'#dealCalculatorContent',rent:'#rentSection',finance:'#nicFinanceModule'};
+  for(const mode of ['budget','own','rent','flip','finance']){
+   await page.evaluate(m=>window.NICCalculatorNavigation.select(m),mode);
+   await page.waitForFunction(m=>window.NICCalculators?.active===m,mode);
+   await page.evaluate(()=>{for(const d of document.querySelectorAll('main details'))if(d.getClientRects().length)d.open=true;
+     for(const id of ['budgetIncomeToggle','budgetExpensesToggle','budgetAssumptionsToggle','openReno','rentOpenReno','rentRunningToggle','rentFinanceToggle']){
+      const el=document.getElementById(id);if(el?.getClientRects().length&&el.getAttribute('aria-expanded')==='false')el.click();}
+   });
+   const sample=mode==='budget'?{budgetNetIncome:'3456.789',budgetEquity:'20000'}:mode==='rent'?{rentPurchase:'250000',rentArea:'70',rentColdRent:'900.135'}:mode==='finance'?{'nicFinance-loan':'320000'}:{purchase:'250000',area:'70'};
+   await page.evaluate(values=>{for(const [id,value] of Object.entries(values)){const e=document.getElementById(id);e.value=value;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}document.activeElement?.blur();},sample);
+   await page.waitForFunction(()=>!!document.querySelector('[data-nic-decimal-display]'));
+   await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+   const result=await page.evaluate(sel=>{
+    const root=document.querySelector(sel), visible=e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).opacity!=='0';
+    const token=getComputedStyle(document.documentElement).getPropertyValue('--nic-control-radius').trim();
+    const rows=[...root.querySelectorAll('.input-wrap,.metric-box')].filter(w=>visible(w)&&!w.classList.contains('nic-finance-percent-native')).map(w=>{
+     const input=w.querySelector(':scope>input'),metric=w.querySelector(':scope>.metric-value'),unit=w.querySelector(':scope>.unit'),d=w.querySelector(':scope>.nic-decimal-display');const e=input||w;if(!unit||!visible(e))return null;
+     const b=e.getBoundingClientRect(),u=unit.getBoundingClientRect(),s=getComputedStyle(e),scale=e.offsetWidth?b.width/e.offsetWidth:1;
+     const label=w.closest('.field')?.querySelector(':scope>label')?.textContent?.trim()||'';
+     return {id:input?.id||metric?.id||'(trade)',label,unit:unit.textContent.trim(),h:b.height/scale,r:s.borderTopLeftRadius,right:(b.right-u.right)/scale,raw:input?.value,text:metric?.textContent,formatted:d&&!d.hidden?d.textContent:null,metric:!!metric,unitLeft:u.left,displayRight:d&&!d.hidden?d.getBoundingClientRect().right:null};
+    }).filter(Boolean);
+    return {token,rows};
+   },scope[mode]);
+   assert(result.rows.length>=1,mode+' no controls');
+   for(const a of result.rows){
+    assert(Math.abs(a.h-50)<1,mode+' '+width+' height '+JSON.stringify(a));
+    assert.equal(a.r,result.token,mode+' '+width+' radius '+a.id);
+    assert(a.right>=9&&a.right<=17,mode+' '+width+' unit right '+JSON.stringify(a));
+    assert(!/m²|\(€\)|\(%\)/.test(a.label),mode+' duplicate unit in label '+a.label);
+    if(a.metric){assert(!/[€%]|m²/.test(a.text),a.id+' unit duplicated in value');if(a.text!=='–')assert(/,\d{2}$/.test(a.text),a.id+' two decimals '+a.text);}
+    if(a.formatted!==null){assert(/,\d{2}$/.test(a.formatted),a.id+' two decimals '+a.formatted);assert(a.displayRight<=a.unitLeft+1,a.id+' formatted value overlaps unit');}
+   }
+   for(const [id,raw] of Object.entries(sample)){
+    const row=result.rows.find(x=>x.id===id);assert(row,id+' audited');assert.equal(row.raw,raw,id+' raw value modified');assert(row.formatted&&/,\d{2}$/.test(row.formatted),id+' no display formatting');
+   }
+   if(mode==='rent'){
+    assert.equal(result.rows.find(a=>a.id==='rentColdRentSqm').text,'12,86');
+    assert.equal(result.rows.find(a=>a.id==='rentColdRentSqm').unit,'€/m²');
+    assert.equal(await page.evaluate(()=>window.rentalCalculation().coldRent),900.135);
+    const input=page.locator('#rentColdRent');
+    await input.focus();assert.equal(await input.inputValue(),'900.135');
+    assert.equal(await input.evaluate(e=>getComputedStyle(e.parentElement.querySelector('.nic-decimal-display')).display),'none');
+    await input.blur();
+    if(width===390){
+     const radii=await page.evaluate(()=>{const original=JSON.parse(JSON.stringify(NICSettings.current));const changed=JSON.parse(JSON.stringify(original));changed.layout.cornerRadius=30;NICSettings.apply(changed,'rent');const read=e=>getComputedStyle(e).borderTopLeftRadius;const r=[read(document.querySelector('#rentColdRent')),read(document.querySelector('#rentColdRentSqm').parentElement),getComputedStyle(document.documentElement).getPropertyValue('--nic-control-radius').trim()];NICSettings.apply(original,'rent');return r;});
+     assert.equal(radii[0],radii[2]);assert.equal(radii[1],radii[2]);
+    }
+   }
+   console.log('PASS',width,mode,result.rows.length,'unit-bearing fields incl. '+result.rows.filter(a=>a.metric).length+' derived');
+  }
+  assert.deepEqual(errors,[]);await page.close();
+ }}finally{await browser.close();}
+})().catch(err=>{console.error(err);process.exit(1);});

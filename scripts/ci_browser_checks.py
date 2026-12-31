@@ -81,6 +81,7 @@ GROUPS = {
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_desktop_density.cjs',
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_renovation_area_inputs.cjs',
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_rent_price_ui.cjs',
+            'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_calculator_field_display.cjs',
         ],
     },
     'explanations-and-footer': {
