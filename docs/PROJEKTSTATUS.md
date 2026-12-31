@@ -394,3 +394,6 @@ Einheitlicher zusätzlicher Vorabstand und größerer Nachabstand bei Fließtext
 
 ### V8.470 (31.12.2026) – Kalkulator-PDF-Wertespalten
 Abgestimmtes Layout für alle fünf Berichte: feste rechtsbündige Zahlenspalte, hiervon getrennte Einheiten bis zum rechten Druckrand, ebenso Ergebnis-KPIs und mehrspaltige Cashflow-Tabellen. Monatswerte und Quadratmeterpreise mit zwei Nachkommastellen, einmalige Kauf-/Verkaufspreise und Kosten ohne. Keine Berechnungsänderung.
+
+### V8.470 – Freigabe von Sammelversionssprüngen (31.12.2026)
+Ausdrücklich abgestimmt: STRATO erlaubt eine strikt höhere Versionsnummer gegenüber dem ersten main-Elterncommit; Zwischenversionen aus Develop können übersprungen werden. Kein Downgrade, keine Wiederverwendung einer Live-Version für neue Commits. Exakter erfolgreicher Develop-Testlauf, Paketprüfung, atomare Aktivierung und Rückrollsicherung unverändert. Kein Backend- oder Datenbankeingriff.

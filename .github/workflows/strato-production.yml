@@ -49,7 +49,7 @@ jobs:
           git fetch origin "$preview_sha"
           tree="$(git rev-parse "$preview_sha^{tree}")"
           test "$tree" = "$(git rev-parse "$GITHUB_SHA^{tree}")" || { echo 'Produktionsquellcode unterscheidet sich von der abgenommenen Vorschau.'; exit 1; }
-          # Enforce the next reserved release number against the immutable preceding main tree.
+          # Require a strictly increasing release number against the immutable preceding main tree.
           # Re-runs use the same SHA; rollback already skips this entire preview step.
           python scripts/release_version.py guard --candidate "$GITHUB_SHA"
           attempt="$(jq -er '.run_attempt | select(type == "number" and . > 0)' <<< "$run")"
