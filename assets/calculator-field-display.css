@@ -22,13 +22,37 @@ html body main.section :is(#dealCalculatorContent,#rentSection) .metric-box>.uni
 .input-wrap>input[data-nic-decimal-display]:not(:focus){-webkit-text-fill-color:transparent!important;}
 .input-wrap:focus-within>.nic-decimal-display,.input-wrap>.nic-decimal-display[hidden]{display:none!important;}
 
-/* Object purchase price and rent use a shared right-aligned numeric column.
-   Reserve the same trailing unit space for both editable and computed values. */
+
+/* Preserve the previously approved right alignment on every screen, but
+   calculate the trailing space from the actual suffix instead of a fixed
+   76 px column. The visual number has exactly 5 CSS px of separation. */
 html body main.section :is(#dealCalculatorContent,#rentSection) .metric-box:has(>.metric-value:is(#purchaseSqm,#rentPurchaseSqm,#rentColdRentSqm)){
  justify-content:flex-end!important;
- padding-right:max(76px,calc(4.5 * var(--nic-hint-font-size,12px)))!important;
+ padding-right:var(--nic-field-unit-inset,50px)!important;
 }
 html body main.section #rentSection .input-wrap>input#rentColdRent{
  text-align:right!important;
- padding-right:max(76px,calc(4.5 * var(--nic-hint-font-size,12px)))!important;
+ padding-right:var(--nic-field-unit-inset,50px)!important;
+}
+/* Only the mobile form gets universal right alignment. Text fields, dropdowns
+   containing words, checkboxes, and the result tiles are intentionally exempt. */
+@media(max-width:700px), (max-width:1024px) and (max-height:600px){
+ html body main.section :is(#dealCalculatorContent,#budgetSection,#rentSection,#nicFinanceModule) input:is([inputmode="decimal"],[inputmode="numeric"],[type="number"]):not([type="range"],[type="hidden"]){
+  text-align:right!important;
+  font-variant-numeric:tabular-nums;
+ }
+ html body main.section :is(#dealCalculatorContent,#budgetSection,#rentSection,#nicFinanceModule) .input-wrap[data-nic-field-unit]>input{
+  padding-right:var(--nic-field-unit-inset,44px)!important;
+ }
+ html body main.section :is(#dealCalculatorContent,#budgetSection,#rentSection,#nicFinanceModule) .input-wrap:not(:has(>.unit))>input:is([inputmode="decimal"],[inputmode="numeric"],[type="number"]){
+  padding-right:14px!important;
+ }
+ html body main.section :is(#dealCalculatorContent,#budgetSection,#rentSection,#nicFinanceModule) input:is([inputmode="decimal"],[inputmode="numeric"],[type="number"])::placeholder{
+  text-align:right!important;
+ }
+ html body main.section :is(#dealCalculatorContent,#rentSection) .metric-box{
+  justify-content:flex-end!important;
+  padding-right:var(--nic-field-unit-inset,44px)!important;
+ }
+ html body main.section #budgetSection select:is(#budgetAdults,#budgetChildren){text-align-last:right!important}
 }

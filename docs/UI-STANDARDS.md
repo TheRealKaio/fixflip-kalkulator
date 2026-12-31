@@ -617,7 +617,7 @@ Weiterführende Architektur- und PDF-Beschreibung: [SHARED_LAYOUT.md](SHARED_LAY
 
 - Der Dev-Build extrahiert die 20 vollständigen Hilfetexte aus dem vorhandenen Fix-&-Flip-`info`-Objekt sowie die neun strukturierten Vermietungs-Hinweise, jeweils mit Haupttext, „Einfach gesagt“ und „Gut zu wissen“.
 - Historische Feldschlüssel und KPI-Titel werden aus dem tatsächlich generierten HTML zugeordnet; unbekannte Schlüssel verhindern ein stilles Entfernen der alten Information.
-- Die Kontextansicht ersetzt die Symbole auch bei Fix-&-Flip-Kennzahlen und bei den beiden Vermietungskennzahlen „Monatlicher Cashflow“ und „Kaufpreisfaktor“. Der Link ist der dezent punktiert unterstrichene Feld- bzw. Kennzahlentitel.
+- Die Kontextansicht ersetzt die Symbole auch bei Fix-&-Flip-Kennzahlen und bei den beiden Vermietungskennzahlen „Cashflow pro Monat“ und „Kaufpreisfaktor“. Der Link ist der dezent punktiert unterstrichene Feld- bzw. Kennzahlentitel.
 - Automatische Tests stellen für ausgewählte Feld- und KPI-Typen sicher, dass kein Seitenwechsel erfolgt und die Originalabschnitte weiterhin abrufbar sind. Die initialen 120 ABC-Einträge bleiben erhalten, die ergänzten Begriffe werden alphabetisch eingeordnet.
 
 ### Finanzierungsrechner: Anschlussfinanzierung (16.11.2026)
@@ -1228,3 +1228,9 @@ Herunterladen und Teilen werden je Kalkulator separat unter Inhalte und Nutzerzu
   Die monatliche Nettokaltmiete trägt „€/Mtl.“ im Feld; die Beschriftung
   heißt nur „Nettokaltmiete“. Dezimalformat bleibt auch bei automatisch
   vorgeschlagener Miete erhalten; keine Änderung des Rohwerts.
+
+### Mobile Zahlenausrichtung / Genauigkeit (31.12.2026, ersetzt pauschale Dezimalvorgabe)
+- In allen fünf Rechnern sind numerische Eingabefelder und berechnete Formularwerte im mobilen Hochformat bis 700 px sowie Querformat bis 1024 px/600 px Höhe rechtsbündig. Textfelder, Ergebnis-KPI-Kacheln und textbasierte Dropdowns behalten ihre Ausrichtung. Tablet und Desktop bleiben sonst unverändert.
+- Der Abstand zwischen rechtsbündiger Zahl und der rechts stehenden Maßeinheit beträgt ca. 5 CSS-Pixel, bemessen an ihrer tatsächlichen Breite, keine fixe Leerzone.
+- Einmalige Kauf-, Verkaufs-, Anschaffungs-, Sanierungs-, Darlehens- und Eigenkapitalbeträge: ganze Euro (nur Darstellung). Laufende Eurobeträge einschließlich Nettokaltmiete, Prozentwerte, Flächen, Quadratmeterpreise und Energiekennzahlen: zwei Nachkommastellen. Jahre, Laufzeitmonate, Anzahlen und PLZ: ganzzahlig; PLZ fünf Zeichen inkl. führender Nullen, rechtsbündig mit vollständig sichtbaren Ziffern. Prozentsätze für Makler und Notar bleiben präzise; Eurokosten dagegen ganze Euro.
+- Der Fokus zeigt weiterhin den ungerundeten Eingabewert; Berechnungen und Speicherung unverändert.

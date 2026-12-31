@@ -2315,7 +2315,7 @@ html.nic-embed .container,html.nic-embed main{max-width:100%!important}
             <div class="note">Kaufpreis ÷ Jahresnettokaltmiete</div>
           </div>
           <div class="kpi rent-kpi-half rent-cashflow-kpi" id="rentCashflowKpi">
-            <div class="name rent-kpi-name"><span>Monatlicher Cashflow</span><button type="button" class="info-dot rent-info-dot rent-kpi-info" aria-label="Info zu Monatlicher Cashflow" data-info="Der monatliche Cashflow zeigt die laufende Liquidität nach Mietausfall, nicht umlagefähigen Eigentümerkosten, Verwaltung, Instandhaltung sowie Zins und Tilgung – vor persönlicher Einkommensteuer. Ampel relativ zur Nettokaltmiete: ab +10 % sehr gut, 0 bis unter +10 % positiv, unter 0 bis -10 % angespannt, unter -10 % kritisch. Eine mögliche AfA ist kein Geldzufluss, kann aber den steuerpflichtigen Überschuss mindern und damit das Ergebnis nach Steuer verbessern. Eine mögliche Wertsteigerung der Immobilie erhöht gegebenenfalls das Vermögen, ist aber kein monatlicher Cashflow und nicht garantiert.">i</button></div>
+            <div class="name rent-kpi-name"><span>Cashflow pro Monat</span><button type="button" class="info-dot rent-info-dot rent-kpi-info" aria-label="Info zu Cashflow pro Monat" data-info="Der monatliche Cashflow zeigt die laufende Liquidität nach Mietausfall, nicht umlagefähigen Eigentümerkosten, Verwaltung, Instandhaltung sowie Zins und Tilgung – vor persönlicher Einkommensteuer. Ampel relativ zur Nettokaltmiete: ab +10 % sehr gut, 0 bis unter +10 % positiv, unter 0 bis -10 % angespannt, unter -10 % kritisch. Eine mögliche AfA ist kein Geldzufluss, kann aber den steuerpflichtigen Überschuss mindern und damit das Ergebnis nach Steuer verbessern. Eine mögliche Wertsteigerung der Immobilie erhöht gegebenenfalls das Vermögen, ist aber kein monatlicher Cashflow und nicht garantiert.">i</button></div>
             <div class="rent-kpi-value-row"><div class="value" id="rentCashflowResult">–</div><span class="rent-kpi-rating" id="rentCashflowRating">–</span></div>
             <div class="note">nach Mietausfall, Eigentümerkosten, Zins und Tilgung · vor Steuer</div>
           </div>
@@ -3401,7 +3401,7 @@ function parseLocalizedNumber(raw, isPercent=false){
 
 const val = id => parseLocalizedNumber($(id).value, percentFields.has(id));
 const pct = id => val(id)/100;
-const fieldNumber = n => Number.isFinite(n) ? new Intl.NumberFormat("de-DE",{minimumFractionDigits:2,maximumFractionDigits:2}).format(n) : "–";
+const fieldNumber = (n,digits=2) => Number.isFinite(n) ? new Intl.NumberFormat("de-DE",{minimumFractionDigits:digits,maximumFractionDigits:digits}).format(n) : "–";
 const eur = n => new Intl.NumberFormat("de-DE",{style:"currency",currency:"EUR",maximumFractionDigits:0}).format(n);
 const per = n => new Intl.NumberFormat("de-DE",{style:"percent",maximumFractionDigits:1}).format(n);
 
@@ -3987,8 +3987,8 @@ function render(){
     if($("saleBreakEvenBenchmark")) $("saleBreakEvenBenchmark").textContent=eur(m.breakEven);
     if($("saleGoalBenchmark")) $("saleGoalBenchmark").textContent=eur(m.s);
   }
-  $("financedAmount").textContent = fieldNumber(m.debt);
-  $("acquisitionCostsTotal").textContent = fieldNumber(m.tax + m.notary + m.buyBroker);
+  $("financedAmount").textContent = fieldNumber(m.debt,0);
+  $("acquisitionCostsTotal").textContent = fieldNumber(m.tax + m.notary + m.buyBroker,0);
   $("profit").textContent=flipReady?eur(m.profit):"–";
   $("profitAfterTax").textContent=flipReady?eur(m.profitAfterTax):"–";
   if($("kpiProfitAfterTax")){
@@ -8637,9 +8637,9 @@ if ("serviceWorker" in navigator) {
 
     setText("rentTransferTaxResult",euro(m.transferTax));
     setText("rentAcquisitionCostsResult",euro(m.acquisitionCosts));
-    setText("rentAcquisitionDisplay",fieldNumber(m.acquisitionCosts));
+    setText("rentAcquisitionDisplay",fieldNumber(m.acquisitionCosts,0));
     setText("rentTotalInvestmentResult",euro(m.totalInvestment));
-    setText("rentCreditAmount",fieldNumber(m.loan));
+    setText("rentCreditAmount",fieldNumber(m.loan,0));
     setText("rentLoanResult",euro(m.loan));
     const gap=document.getElementById("rentFundingGap");
     
@@ -9015,7 +9015,7 @@ if ("serviceWorker" in navigator) {
     y+=Math.max(7,overviewLines.length*4+2);
 
     drawKpiGrid([
-      {title:'Monatlicher Cashflow',value:complete?exactMoney(m.cashflow):'–',note:'vor persönlicher Einkommensteuer'},
+      {title:'Cashflow pro Monat',value:complete?exactMoney(m.cashflow):'–',note:'vor persönlicher Einkommensteuer'},
       {title:'Bruttomietrendite',value:complete?pct(m.grossYield):'–',note:'Jahresnettokaltmiete ÷ Kaufpreis'},
       {title:'Nettomietrendite',value:complete?pct(m.netYield):'–',note:'Nettoertrag vor Finanzierung ÷ Gesamtinvestition'},
       {title:'Rendite auf dein Eigenkapital',value:complete?pct(m.cashOnCash):'–',note:'jährlicher Cashflow ÷ eingesetztes Eigenkapital'},
@@ -9312,8 +9312,8 @@ if ("serviceWorker" in navigator) {
       plain:"Nutze das Feld für regelmäßige Zusatzkosten, die sonst im Cashflow fehlen würden.",
       know:"Achte darauf, Kosten nicht doppelt zu erfassen, wenn sie bereits im Hausgeld, in der Verwaltung oder bei der Instandhaltung enthalten sind."
     },
-    "Monatlicher Cashflow":{
-      title:"Monatlicher Cashflow",
+    "Cashflow pro Monat":{
+      title:"Cashflow pro Monat",
       body:"Der Cashflow zeigt die laufende Liquidität nach Mietausfall, nicht umlagefähigen Eigentümerkosten, Verwaltung, Instandhaltung sowie Zins und Tilgung – vor persönlicher Einkommensteuer.",
       plain:"Positiver Cashflow bedeutet, dass nach den angesetzten laufenden Kosten und der Kreditrate monatlich Geld übrig bleibt.",
       know:"Eine mögliche AfA ist kein Geldzufluss, kann aber die persönliche Steuerbelastung reduzieren. Eine mögliche Wertsteigerung kann Vermögen aufbauen, ist jedoch kein laufender Cashflow und nicht garantiert."

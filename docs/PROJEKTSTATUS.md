@@ -175,10 +175,10 @@ Die Vermietung berechnet laufende Einnahmen, nicht umlagefähige Eigentümerkost
 | Mietausfall / Leerstand | Sicherheitsabschlag auf die Nettokaltmiete | Eingabe in Prozent, auf höchstens 95 % begrenzt. Effektive Miete = Nettokaltmiete \(\times (1 - Abschlag)\). |
 | Eigentümerkosten pro Monat | Kosten, die nicht auf den Mieter umgelegt werden | Nicht umlagefähiges Hausgeld + Verwaltung + zusätzliche Instandhaltung + sonstige Vermieterkosten. Hausgeld gesamt wird nicht zusätzlich addiert. |
 | Kreditrate | Vereinfachte anfängliche Zins- und Tilgungsrate | Darlehen \(\times (Zins\% + Tilgung\%) / 1.200\). |
-| Monatlicher Cashflow | Einnahmen nach Ausfall, Eigentümerkosten und Finanzierung | Effektive Miete − Eigentümerkosten − Kreditrate; vor Steuer. |
+| Cashflow pro Monat | Einnahmen nach Ausfall, Eigentümerkosten und Finanzierung | Effektive Miete − Eigentümerkosten − Kreditrate; vor Steuer. |
 | Bruttomietrendite | Jahresnettokaltmiete bezogen auf den Kaufpreis | Nettokaltmiete pro Monat \(\times 12 / Kaufpreis\). Ohne Mietausfall-Abzug. |
 | Nettomietrendite | Nettoertrag vor Finanzierung bezogen auf die Gesamtinvestition | (Effektive Jahresmiete − jährliche Eigentümerkosten) / Gesamtinvestition. |
-| Rendite auf Eigenkapital | Jährlicher Cashflow bezogen auf angesetztes Eigenkapital | Monatlicher Cashflow \(\times 12 / eingesetztes\ Eigenkapital\). |
+| Rendite auf Eigenkapital | Jährlicher Cashflow bezogen auf angesetztes Eigenkapital | Cashflow pro Monat \(\times 12 / eingesetztes\ Eigenkapital\). |
 | Kaufpreisfaktor | Kaufpreis in Jahresnettokaltmieten | Kaufpreis / (monatliche Nettokaltmiete \(\times 12\)). |
 | Tilgung / Vermögensaufbau | Rechnerische Tilgung im ersten Jahr | Darlehen \(\times Tilgung\% / 100\). |
 | Break-even-Nettokaltmiete | Miete, bei der der modellierte Cashflow 0 € beträgt | (Eigentümerkosten + Kreditrate) / (1 − Mietausfallquote). |
@@ -357,3 +357,7 @@ Der V8.457-Vorschautest 52942263393 erkannte die umbenannte Quadratmeterpreis-Be
 
 ### Rechtsbündige Preis- und Mietfelder V8.459 (31.12.2026)
 V8.458 hat GitHub-Run 52944581968 erfolgreich bestanden. Die Objekt-Quadratmeterpreise in Eigennutzung, Vermietung und Fix & Flip sowie beide Nettokaltmietfelder zeigen rechtsbündige Zahlen mit zwei Nachkommastellen; der monatliche Mietbetrag trägt die Einheit €/Mtl. im Feld statt des Zusatzes in der Beschriftung. Die übrigen Rechner werden erneut auf Einheiten und Nachkommastellen geprüft.
+
+### Mobile Zahlenausrichtung und fachgerechte Genauigkeit V8.460 (31.12.2026)
+V8.459 hat Run 52947047799 bestanden. In V8.460 sind mobile Zahlenwerte in allen fünf Rechnern rechtsbündig (auch Querformat), bei Einheiten mit gemessenem 5-Pixel-Abstand. PLZ rechtsbündig, inklusive führender Null. Kauf-, Verkaufs-, Finanzierungs-, Eigenkapital- und einmalige Kostenbeträge werden als ganze Euro angezeigt; laufende Beträge einschließlich Nettokaltmiete, Flächen-/Quadratmeterpreise und Prozentsätze behalten zwei Nachkommastellen. Bei Tablet/Desktop bleibt bestehende Ausrichtung bis auf die vereinbarte PLZ und den kompakten Abstand schon rechtsbündiger Felder unverändert. Kein Eingabe- oder Rechenwert geändert.
+Die Vermietungskennzahl heißt einheitlich „Cashflow pro Monat“ (Kachel, Kontextansicht und PDF). Kein Rechenwechsel.

@@ -36,6 +36,7 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
     assert(g.x>=0&&g.x+g.width<=width+1);assert(s.x+s.width<=p.x+3);assert(p.x+p.width<=g.x+g.width+1);
     assert.equal(await group.evaluate(el=>getComputedStyle(el).overflow),'hidden');
     const capacity=await plz.evaluate(el=>{const style=getComputedStyle(el),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');ctx.font=style.font;const textWidth=ctx.measureText('88888').width;const usable=el.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);return {textWidth,usable};});
+    assert.equal(await plz.evaluate(el=>getComputedStyle(el).textAlign),'right');
     assert(capacity.usable>=capacity.textWidth+7,'Five PLZ digits have visible extra breathing room: '+JSON.stringify(capacity));
 
     assert((await page.evaluate(()=>document.documentElement.scrollWidth))<=width+2,'No horizontal overflow');
@@ -52,7 +53,7 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
    await navigate('rent');
    const state=page.locator('#rentState'),plz=page.locator('#rentPostalCode'),rent=page.locator('#rentColdRent'),area=page.locator('#rentArea'),ref=page.locator('#rentMarketReference');
    const region=page.locator('#rentMarketRentKpi'),regionRate=page.locator('#rentMarketRentSqm'),regionAmount=page.locator('#rentMarketRentResult');
-   const expectedOrder=['Deine Miete','Miete in der Region','Erforderliche Break-even-Miete','Kaufpreisfaktor','Monatlicher Cashflow','Bruttomietrendite','Nettomietrendite','Rendite auf dein Eigenkapital','Tilgung / Vermögensaufbau'];
+   const expectedOrder=['Deine Miete','Miete in der Region','Erforderliche Break-even-Miete','Kaufpreisfaktor','Cashflow pro Monat','Bruttomietrendite','Nettomietrendite','Rendite auf dein Eigenkapital','Tilgung / Vermögensaufbau'];
    const cards=page.locator('#rentSection .rent-ordered .kpi');
    assert.equal(await cards.count(),9,'Exactly nine result tiles; no duplicate Break-even');
    assert.deepEqual((await cards.locator('.name').allTextContents()).map(x=>x.replace(/i$/,'').replace(/\u00ad/g,'').trim()),expectedOrder);
