@@ -799,7 +799,9 @@ async function assertPortfolioDropdowns(browser){
   assert.match(await detailValue('Einnahmen gesamt').innerText(),/^600,00\s*€$/);
   assert.doesNotMatch(await stats.innerText(),/Einnahmen unvollständig/);
   assert.deepEqual(await openRow.getByRole('heading',{level:3}).allTextContents(),['Vermietung','Abrechnung','Finanzierung','Ergebnis']);
-  assert.equal(await openRow.locator('details').count(),0,'groups are not nested accordions');
+  assert.equal(await openRow.locator('details:not(.portfolio-rent-comparison):not(.portfolio-rent-source)').count(),0,'existing metric groups are not nested accordions');
+  assert.equal(await openRow.locator('[data-portfolio-rent-record]').count(),1,'only the new rental comparison is a separate disclosure');
+  assert.equal(await openRow.locator('[data-portfolio-rent-record]').getAttribute('open'),null,'rent comparison stays closed when the unit details open');
   assert.equal(await openRow.locator('.portfolio-detail-highlight dt').innerText(),'Cashflow bei Vermietung');
   assert.match(await openRow.locator('.portfolio-detail-highlight dd').innerText(),/^350,00\s*€$/);
   assert.match(await openRow.locator('.portfolio-detail-highlight dd').getAttribute('title'),/minus hinterlegte Kreditraten/);
