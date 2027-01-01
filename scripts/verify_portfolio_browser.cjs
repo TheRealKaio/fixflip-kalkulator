@@ -24,7 +24,7 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
    window.NICRegionalRentLookup={async getQuote(postal,area,year){
     window.regionalRentCalls.push({postal,area,year});
     if(!['20095','22846'].includes(postal))return {status:'no_data'};
-    const value=postal==='20095'?20.58:12.12;
+    const value=postal==='20095'?(regionalRent==='multi'&&area===40?18.08:20.58):12.12;
     return {status:'ok',quote:{value,provenance:{}},description:{source:'Demo-Quelle',period:'2025',regionLabel:postal==='20095'?'PLZ 20095':'Kreis Segeberg',resultNote:'Angebotsmiete 2025',detail:'Geprüfter Vergleichswert'}};
    }};
   }
@@ -50,6 +50,12 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
      periods:[{validFrom:fallbackStart,coldRent:'500',operatingCosts:'50',heatingCosts:'10'}]}]:[])],
    contacts:[['Mieter/in','Julia','Beispiel'],...(shortTerm?[['Untermieter','Mia','Beispiel']]:[])]
   }));
+  if(regionalRent==='multi'){
+   const draft=JSON.parse(localStorage.getItem('nic-settlement-draft-v1'));
+   Object.assign(draft.objects[0].fields,{propertyArea:'100',propertyUnits:'2'});
+   draft.units.push({id:'u3',objectId:'one',name:'Wohnung 3',type:'Wohnung',area:'40'});
+   localStorage.setItem('nic-settlement-draft-v1',JSON.stringify(draft));
+  }
   const archive=(objectId,unitId,amount)=>({id:unitId+'-2025',objectId,unitId,year:'2025',
    periodStart:'2025-01-01',periodEnd:'2025-12-31',savedAt:'2026-03-19T12:15:00Z',
    editData:{rows:[
@@ -107,16 +113,42 @@ async function assertRegionalRentComparison(browser){
   assert.equal(await overview.locator('.portfolio-rent-unit').count(),1);
   await overview.locator('summary').first().click();
   const object=stats.locator('.portfolio-record').first();await object.locator('summary').first().click();
-  const local=object.locator('[data-portfolio-rent-record]');
-  assert.equal(await local.getAttribute('open'),null,'Object comparison starts collapsed');
-  await local.locator('summary').first().click();
-  await local.locator('.portfolio-rent-delta').waitFor();
-  assert.match(await local.innerText(),/20,58/);
-  await page.setViewportSize({width:320,height:680});
-  assert.equal(await local.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'Mobile comparison fits');
+  const local=object.locator('[data-metric="regionalRentPerSqm"]');
+  await local.getByText('20,58 €/m²',{exact:true}).waitFor();
+  assert.equal(await local.locator('dt').innerText(),'Ø Kaltmiete regional 20095');
+  assert.equal(await local.evaluate(el=>el.previousElementSibling.querySelector('dt').textContent),'Ø Kaltmiete');
+  assert.equal(await object.locator('details').count(),0,'No duplicate comparison disclosure in object details');
+  assert.equal(await overview.getAttribute('open'),null,'Central comparison remains collapsed when opening object');
+  for(const viewport of [{width:1440,height:900},{width:390,height:844},{width:320,height:680}]){
+   await page.setViewportSize(viewport);
+   assert.equal(await local.evaluate(el=>{
+    const dt=el.querySelector('dt'),dd=el.querySelector('dd');
+    const before=el.previousElementSibling.getBoundingClientRect();
+    const current=el.getBoundingClientRect();
+    return dt.scrollWidth<=dt.clientWidth+1&&dd.scrollWidth<=dd.clientWidth+1&&el.scrollWidth<=el.clientWidth+1&&
+     getComputedStyle(dt).whiteSpace==='nowrap'&&getComputedStyle(dd).whiteSpace==='nowrap'&&
+     dt.getBoundingClientRect().right<=dd.getBoundingClientRect().left&&before.bottom<=current.top+1;
+   }),true,'Regional line is complete, below own rent and fits '+viewport.width+'px');
+  }
+  await page.setViewportSize({width:1440,height:900});
+  await page.locator('#portfolioGrouping').selectOption('units');
+  const unit=stats.locator('.portfolio-record').first();await unit.locator('summary').first().click();
+  await unit.locator('[data-metric="regionalRentPerSqm"]').getByText('20,58 €/m²',{exact:true}).waitFor();
+  assert.equal(await unit.locator('details').count(),0);
   assert.deepEqual(errors,[]);
  }finally{await page.close();}
- console.log('PASS: regional rental comparison, lazy lookup, object filter, unit separation, object details and mobile layout');
+ const multi=await fixture(browser,{viewport:{width:1440,height:900}},null,false,false,false,false,false,'multi');
+ try{
+  await multi.page.getByRole('button',{name:'Statistik',exact:true}).click();
+  await multi.page.locator('#portfolioObject').selectOption('one');
+  const obj=multi.page.locator('#statistik .portfolio-record').first();
+  await obj.locator('summary').first().click();
+  // (60 × 20.58 + 40 × 18.08) / 100 = 19.58 €/m²
+  await obj.locator('[data-metric="regionalRentPerSqm"]').getByText('19,58 €/m²',{exact:true}).waitFor();
+  assert.equal(await obj.locator('[data-metric="regionalRentPerSqm"]').count(),1);
+  assert.deepEqual(multi.errors,[]);
+ }finally{await multi.page.close();}
+ console.log('PASS: regional rental comparison, lazy lookup, object filter, unit separation, compact detail line, weighted object rate and mobile layout');
 }
 
 async function assertWealthLayout(wealth){
@@ -799,9 +831,8 @@ async function assertPortfolioDropdowns(browser){
   assert.match(await detailValue('Einnahmen gesamt').innerText(),/^600,00\s*€$/);
   assert.doesNotMatch(await stats.innerText(),/Einnahmen unvollständig/);
   assert.deepEqual(await openRow.getByRole('heading',{level:3}).allTextContents(),['Vermietung','Abrechnung','Finanzierung','Ergebnis']);
-  assert.equal(await openRow.locator('details:not(.portfolio-rent-comparison):not(.portfolio-rent-source)').count(),0,'existing metric groups are not nested accordions');
-  assert.equal(await openRow.locator('[data-portfolio-rent-record]').count(),1,'only the new rental comparison is a separate disclosure');
-  assert.equal(await openRow.locator('[data-portfolio-rent-record]').getAttribute('open'),null,'rent comparison stays closed when the unit details open');
+  assert.equal(await openRow.locator('details').count(),0,'metric groups are not nested accordions');
+  assert.equal(await openRow.locator('[data-metric="regionalRentPerSqm"] dd').innerText(),'n.a.','Missing postcode never invents a regional rate');
   assert.equal(await openRow.locator('.portfolio-detail-highlight dt').innerText(),'Cashflow bei Vermietung');
   assert.match(await openRow.locator('.portfolio-detail-highlight dd').innerText(),/^350,00\s*€$/);
   assert.match(await openRow.locator('.portfolio-detail-highlight dd').getAttribute('title'),/minus hinterlegte Kreditraten/);
