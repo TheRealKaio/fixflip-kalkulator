@@ -83,6 +83,8 @@ const html='<!doctype html><html lang="de"><meta charset="utf-8"><meta name="vie
    await page.evaluate(()=>{Object.assign(NICSettings.current.access.settlement,{reports:'hidden',sending:'all'});window.dispatchEvent(new Event('nic-settings-updated'));});
    await page.evaluate(()=>document.querySelector('[data-settlement]').shadowRoot.querySelector('[data-page="abrechnungen"]').click());
    await page.locator('#abrechnungen.page.active').waitFor();
+   // The seeded archive rows are for 2025, regardless of the current calendar year.
+   await page.locator('#archiveFilterJahr').selectOption('2025',{force:true});
    const preview=page.locator('.archive-actions [data-settlement-feature="view"]').first();
    await preview.waitFor({state:'attached'});
    assert.equal(await preview.getAttribute('aria-disabled'),person==='admin'?null:'true',person+' review policy');

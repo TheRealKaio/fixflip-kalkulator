@@ -111,6 +111,8 @@ const browserType=process.env.IMMO_WEBKIT==='1'?webkit:chromium;
   // The actual archive correction flow reuses the cost/advance payment controls.
   console.log('Tax and financing passed');
   await goTab('abrechnungen');
+  // The seeded demo archive is historical, not tied to the current year.
+  await page.locator('#archiveFilterJahr').selectOption('2025',{force:true});
   const archiveRow=page.locator('#settlementArchive .settlement-archive-row').filter({hasText:'Jona Beispielfeld'}).first();
   await archiveRow.getByRole('button',{name:'Abrechnung korrigieren',exact:true}).click();
   await page.locator('.wizard-panel[data-panel="2"]').waitFor({state:'visible'});

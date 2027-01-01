@@ -389,6 +389,8 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   // At this desktop viewport the year filter is already visible. The filter toggle only exists visually on phones.
   await archiveYear.waitFor({state:'visible'});
   const assertOutputLocked=async()=>{
+   // The demo fixtures are deliberately historical; the default filter rolls over each year.
+   await archiveYear.selectOption('2025',{force:true});
    const archived=page.locator('#settlementArchive .settlement-archive-row');
    await archived.first().waitFor();
    const signedIn=await page.evaluate(()=>NICAccess.user?.role||'');
