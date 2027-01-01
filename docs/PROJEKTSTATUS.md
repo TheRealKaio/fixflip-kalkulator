@@ -400,3 +400,6 @@ Ausdrücklich abgestimmt: STRATO erlaubt eine strikt höhere Versionsnummer gege
 
 ### V8.471 (31.12.2026) – eigenständige Break-even-Hilfe und Cashflow-Ampel
 Der Break-even-Begriff wird in Standardkatalog und vorhandenen eigenen ABC-Katalogen ergänzt; bereits bearbeitete Texte bleiben erhalten. Die Kachel verlinkt nur diesen Begriff, Titel und i öffnen dieselbe Erklärung. Der Katalogversionsstand wird beim nächsten Admin-Speichern übertragen, damit spätere Löschungen nicht rückgängig gemacht werden. Die Cashflow-Ampel unterscheidet kleine Defizite bis 50 € und 5 % als „Knapp“ (hellgelb) von „Zuschuss“; erst über 150 € und 15 % gleichzeitig „Kritisch“. Positiv ab 0, sehr gut ab 10 %; keine Änderung von Rechenformeln, Datenbank oder PDF.
+
+### V8.472 (31.12.2026) – kompakter Cashflow-Titel in der Statistik
+Auf Wunsch wird der Kacheltitel in der Nebenkostenabrechnung auf „Cashflow“ gekürzt (auch bei Teilbeträgen). Auswertungslogik, Detailzeilen, Infoformel und Monats-/Jahresbeträge bleiben unverändert.

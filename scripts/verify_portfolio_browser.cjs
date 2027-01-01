@@ -7,7 +7,7 @@ const {chromium,webkit,devices}=require('playwright');
 const source=fs.readFileSync('assets/immo-profitability.js','utf8')+'\n'+require('./read-settlement-source.cjs')();
 const html='<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/checkbox.css" data-nic-checkboxes><main id="nicContentView"></main><script src="/workspace.js"></script></html>';
 
-async function fixture(browser,options={},settings=null,limited=false,withPicker=false,shortTerm=false,mixedCurrent=false,futureYears=false){
+async function fixture(browser,options={},settings=null,limited=false,withPicker=false,shortTerm=false,mixedCurrent=false,futureYears=false,regionalRent=false){
  const page=await browser.newPage(options);
  const errors=[];
  page.on('pageerror',error=>errors.push(error.message));
@@ -18,15 +18,24 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
   ?{contentType:'text/javascript; charset=utf-8',body:withPicker?fs.readFileSync('assets/one-tap-select.js','utf8')+'\n'+source:source}:{contentType:'text/html; charset=utf-8',body:withPicker?html.replace('<main', '<style>'+fs.readFileSync('assets/desktop-density.css','utf8')+'</style><main'):html});
  });
  if(futureYears)await page.clock.setFixedTime(new Date(2026,11,31,12));
- await page.addInitScript(({settings,limited,shortTerm,mixedCurrent,futureYears})=>{
+ await page.addInitScript(({settings,limited,shortTerm,mixedCurrent,futureYears,regionalRent})=>{
+  if(regionalRent){
+   window.regionalRentCalls=[];
+   window.NICRegionalRentLookup={async getQuote(postal,area,year){
+    window.regionalRentCalls.push({postal,area,year});
+    if(!['20095','22846'].includes(postal))return {status:'no_data'};
+    const value=postal==='20095'?20.58:12.12;
+    return {status:'ok',quote:{value,provenance:{}},description:{source:'Demo-Quelle',period:'2025',regionLabel:postal==='20095'?'PLZ 20095':'Kreis Segeberg',resultNote:'Angebotsmiete 2025',detail:'Geprüfter Vergleichswert'}};
+   }};
+  }
   if(settings)window.NICSettings={current:{access:{settlement:settings}}};
   const fallbackStart=new Date().getFullYear()+'-01-01';
   const sublet=(id,start,end,amountCents,deductAncillary=false)=>shortTerm?{residents:[{
    id,contactId:'1',role:'Untermieter',start,end,shortTerm:{amountCents,basis:'monthly',includeSurplus:true,deductAncillary}
   }]}:{};
   localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({modelVersion:2,
-   objects:[{id:'one',fields:{propertyName:'Musterweg',propertyArea:'60',propertyUnits:'1'},heating:{enabled:true},heatingPeriods:{2025:{}},wealthBasis:{valueCents:16000000,date:'2025-01-01',acquiredOn:'2025-01-01'}},
-    {id:'two',fields:{propertyName:'Parkweg',propertyArea:'75,25',propertyUnits:'1'}}],
+   objects:[{id:'one',fields:{propertyName:'Musterweg',propertyArea:'60',propertyUnits:'1',...(regionalRent?{propertyPostal:'20095',propertyBuildYear:'1995'}:{})},heating:{enabled:true},heatingPeriods:{2025:{}},wealthBasis:{valueCents:16000000,date:'2025-01-01',acquiredOn:'2025-01-01'}},
+    {id:'two',fields:{propertyName:'Parkweg',propertyArea:'75,25',propertyUnits:'1',...(regionalRent?{propertyPostal:'22846'}:{})}}],
    units:[{id:'u1',objectId:'one',name:'Wohnung 1',area:'60',tenant:'0',wealthBasis:{valueCents:null,date:'',acquiredOn:'2025-01-01'},financingProfile:{startYear:2026,status:'financed',principalCents:12500000,monthlyRateCents:15000,monthlyInterestCents:10000,annualDepreciationCents:30000}},
     {id:'u2',objectId:'two',name:'Wohnung 2',area:'70',...(limited?{financingProfile:{status:'financed',monthlyRateCents:60402,monthlyInterestCents:41888,annualDepreciationCents:214600}}:{})}],
    leases:[{id:'l1',unitId:'u1',tenantId:'0',start:'2024-01-01',end:'2024-12-31',
@@ -67,10 +76,47 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
    statements.push({...archive('one','u1','900,00'),id:'future-archive',year:'2034',periodStart:'2034-01-01',periodEnd:'2034-12-31'});
   }
   localStorage.setItem('nic-settlement-archive-v1',JSON.stringify(statements));
- },{settings,limited,shortTerm,mixedCurrent,futureYears});
+ },{settings,limited,shortTerm,mixedCurrent,futureYears,regionalRent});
  await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
  await page.locator('#objectDetailPanel').waitFor({state:'attached'});
  return {page,errors};
+}
+
+async function assertRegionalRentComparison(browser){
+ const {page,errors}=await fixture(browser,{viewport:{width:1440,height:900}},null,false,false,false,false,false,true);
+ try{
+  await page.getByRole('button',{name:'Statistik',exact:true}).click();
+  const stats=page.locator('#statistik'),overview=stats.locator('[data-portfolio-rent-overview]');
+  await page.locator('#portfolioYear').selectOption('2025');
+  assert.equal(await overview.getAttribute('open'),null,'Regional comparison starts collapsed');
+  assert.deepEqual(await page.evaluate(()=>window.regionalRentCalls),[],'No lookup on closed comparison');
+  await stats.locator('.portfolio-rent-shortcut').click();
+  await overview.locator('[data-rent-unit-id="u1"] .portfolio-rent-delta').waitFor();
+  await overview.locator('[data-rent-unit-id="u2"] .portfolio-rent-delta').waitFor();
+  assert.equal(await overview.locator('.portfolio-rent-object').count(),2);
+  assert.match(await overview.innerText(),/Musterweg/);assert.match(await overview.innerText(),/Parkweg/);
+  assert.match(await overview.locator('[data-rent-unit-id="u1"]').innerText(),/20,58/);
+  assert.match(await overview.locator('[data-rent-unit-id="u2"]').innerText(),/12,12/);
+  assert.match(await overview.innerText(),/kein amtlicher Mietspiegel/);
+  assert.deepEqual((await page.evaluate(()=>window.regionalRentCalls)).map(x=>x.postal).sort(),['20095','22846']);
+  await page.locator('#portfolioObject').selectOption('one');
+  await overview.locator('[data-rent-unit-id="u1"] .portfolio-rent-delta').waitFor();
+  assert.equal(await overview.locator('.portfolio-rent-unit').count(),1);
+  assert.equal(await overview.locator('[data-rent-unit-id="u2"]').count(),0);
+  await page.locator('#portfolioPeriod').selectOption('month');
+  assert.equal(await overview.locator('.portfolio-rent-unit').count(),1);
+  await overview.locator('summary').first().click();
+  const object=stats.locator('.portfolio-record').first();await object.locator('summary').first().click();
+  const local=object.locator('[data-portfolio-rent-record]');
+  assert.equal(await local.getAttribute('open'),null,'Object comparison starts collapsed');
+  await local.locator('summary').first().click();
+  await local.locator('.portfolio-rent-delta').waitFor();
+  assert.match(await local.innerText(),/20,58/);
+  await page.setViewportSize({width:320,height:680});
+  assert.equal(await local.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'Mobile comparison fits');
+  assert.deepEqual(errors,[]);
+ }finally{await page.close();}
+ console.log('PASS: regional rental comparison, lazy lookup, object filter, unit separation, object details and mobile layout');
 }
 
 async function assertWealthLayout(wealth){
@@ -163,6 +209,7 @@ async function assertCompactPortfolioTiles(browser){
     assert(near(tile.valueTop,peer.valueTop)&&near(tile.avgTop,peer.avgTop),JSON.stringify({width,tile,peer}));
    }
    assert(layout.find(t=>t.key==='afterFinancing').positive,'positive cashflow in green');
+   assert.equal(await metrics.locator('[data-tile-key="afterFinancing"] .portfolio-tile-label').innerText(),'Cashflow');
    assert.match(layout.find(t=>t.key==='expenses').text,/Ausgaben gesamt\s+Ohne Finanzierung/);
    assert.doesNotMatch(layout.find(t=>t.key==='nonAllocatable').text,/Rücklage/);
    assert(layout.every(t=>/Ø .+ \/ Monat/.test(t.text.replace(/\n/g,' '))));
@@ -528,6 +575,7 @@ async function assertPortfolioDropdowns(browser){
    assert.equal(await p.locator('[data-wealth-basis-editor]').count(),0);
    assert.deepEqual(retired.errors,[]);
   }finally{await retired.page.close();}
+  await assertRegionalRentComparison(browser);
   await assertPortfolioInfoDialogs(browser);
   if(process.env.TEST_WEBKIT==='1'){
    await assertPortfolioDropdowns(browser);
@@ -605,16 +653,16 @@ async function assertPortfolioDropdowns(browser){
   const range=stats.getByRole('group',{name:'Zeitraum wählen'});
   assert.equal(await range.isVisible(),false);
   const displayedBeforeRange=await metrics.locator('.metric b').allTextContents();
-  const detailCountBeforeRange=await stats.locator('details > summary').count();
+  const detailCountBeforeRange=await stats.locator('.portfolio-record > summary').count();
   await filters.selectOption('range');
   assert.deepEqual(await metrics.locator('.metric b').allTextContents(),displayedBeforeRange);
-  assert.equal(await stats.locator('details > summary').count(),detailCountBeforeRange);
+  assert.equal(await stats.locator('.portfolio-record > summary').count(),detailCountBeforeRange);
   assert.match(await stats.locator('.portfolio-status').innerText(),/Wähle ein Startjahr und ein Endjahr/);
   assert.equal(await range.getByRole('combobox',{name:'Von Jahr',exact:true}).inputValue(),'');
   assert.equal(await range.getByRole('combobox',{name:'Bis Jahr',exact:true}).inputValue(),'');
   await range.getByRole('combobox',{name:'Von Jahr',exact:true}).selectOption('2024');
   assert.deepEqual(await metrics.locator('.metric b').allTextContents(),displayedBeforeRange);
-  assert.equal(await stats.locator('details > summary').count(),detailCountBeforeRange);
+  assert.equal(await stats.locator('.portfolio-record > summary').count(),detailCountBeforeRange);
   await range.getByRole('combobox',{name:'Bis Jahr',exact:true}).selectOption('2025');
   assert.match(await stats.locator('.portfolio-status').innerText(),/2024 bis 2025/);
   assert.match(await stats.locator('.portfolio-status').innerText(),/Für frühere Jahre werden nur die Finanzierungsdaten des jeweiligen Jahres berücksichtigt/);
@@ -624,11 +672,11 @@ async function assertPortfolioDropdowns(browser){
    const detailRows=stats.locator('.portfolio-record');
    const displayedPeriods=[];
    for(const detail of await detailRows.all()){
-    await detail.locator('summary').click();
+    await detail.locator(':scope > summary').click();
     const period=await detail.locator(':scope > p').innerText();
     assert.match(period,/^Ausgewerteter Zeitraum: (2024 bis 2025|2025)$/);
     displayedPeriods.push(period);
-    await detail.locator('summary').click();
+    await detail.locator(':scope > summary').click();
    }
    assert.ok(displayedPeriods.includes('Ausgewerteter Zeitraum: 2024 bis 2025'));
   }
@@ -645,6 +693,7 @@ async function assertPortfolioDropdowns(browser){
      for(const period of ['year','month']){
       await stats.locator('#portfolioPeriod').selectOption(period);
       const cashflow=metrics.locator('[data-tile-key="afterFinancing"]');
+      assert.equal(await cashflow.locator('.portfolio-tile-label').innerText(),'Cashflow');
       const partial=await cashflow.getAttribute('data-metric')==='availableBalance';
       const labels=metrics.locator('.portfolio-cashflow-partial:not([aria-hidden])');
       assert.equal(await labels.count(),partial?1:0,JSON.stringify({mode,object,grouping,period}));
@@ -676,7 +725,7 @@ async function assertPortfolioDropdowns(browser){
   await stats.locator('#portfolioPeriod').selectOption('month');
   assert.equal(await wealth.locator('.portfolio-wealth-heading p').innerText(),'Monatsdurchschnitt · 2024 bis 2025');
   await stats.locator('#portfolioPeriod').selectOption('year');
-  assert.equal(await stats.locator('details > summary').count(),2);
+  assert.equal(await stats.locator('.portfolio-record > summary').count(),2);
   assert.match(await metrics.locator('.metric').nth(2).locator('b').innerText(),/^24\.000,00/);
   assert.match(await average(2).innerText(),/^Ø 1.000,00/);
   await sameBalance();
@@ -700,9 +749,9 @@ async function assertPortfolioDropdowns(browser){
   await sameBalance();
   if(await page.locator('#portfolioYear option[value="2026"]').count()){
    await page.locator('#portfolioYear').selectOption('2026');
-   const summary=stats.locator('details > summary').filter({hasText:'Musterweg'});
+   const summary=stats.locator('.portfolio-record > summary').filter({hasText:'Musterweg'});
    await summary.click();
-   const rest=stats.locator('details[open] .portfolio-detail-list > div').filter({has:page.getByText('Restschuld (geschätzt)',{exact:true})});
+   const rest=stats.locator('.portfolio-record[open] .portfolio-detail-list > div').filter({has:page.getByText('Restschuld (geschätzt)',{exact:true})});
    assert.equal(await rest.locator('dt').innerText(),'Restschuld (geschätzt)');
    assert.match(await rest.locator('dd').innerText(),/124\.400,00\s*€\s+Zum 31\.12\.2026/);
    assert.doesNotMatch(await rest.innerText(),/Wohnung 1/);
@@ -716,11 +765,11 @@ async function assertPortfolioDropdowns(browser){
   for(const mode of ['latest','current']){
    await page.locator('#portfolioYear').selectOption(mode);
    assert.match(await historicalTile.locator('b').innerText(),mode==='current'&&new Date().getFullYear()>2025?/^12,50\s*€\/m²$/:/^16,67\s*€\/m²$/);
-   const detail=stats.locator('details > summary').filter({hasText:'Musterweg'}).locator('xpath=..');
-   if(!await detail.evaluate(el=>el.open))await detail.locator('summary').click();
+   const detail=stats.locator('.portfolio-record > summary').filter({hasText:'Musterweg'}).locator('xpath=..');
+   if(!await detail.evaluate(el=>el.open))await detail.locator(':scope > summary').click();
    const detailRent=detail.locator('.portfolio-detail-list > div').filter({has:page.getByText('Ø Kaltmiete',{exact:true})}).locator('dd');
    assert.equal(await detailRent.innerText(),await historicalTile.locator('b').innerText());
-   await detail.locator('summary').click();
+   await detail.locator(':scope > summary').click();
    await historicalTile.locator('.portfolio-info-button').click();
    const rentHelp=page.locator('dialog.portfolio-info-dialog');
    if(mode==='current'&&new Date().getFullYear()>2025)assert.match(await rentHelp.innerText(),/Heute gültige Kaltmiete je m² \(informativ\): 12,50\s*€\/m²/);
@@ -743,14 +792,16 @@ async function assertPortfolioDropdowns(browser){
   await page.locator('#portfolioGrouping').selectOption('units');
   await sameBalance();
   await stats.locator('summary').getByText('Musterweg · Wohnung 1',{exact:true}).click();
-  assert.equal(await stats.locator('details[open]').count(),1);
-  const openRow=stats.locator('details[open]');
+  assert.equal(await stats.locator('.portfolio-record[open]').count(),1);
+  const openRow=stats.locator('.portfolio-record[open]');
   const detailValue=label=>openRow.locator('.portfolio-detail-list > div').filter({has:page.getByText(label,{exact:true})}).locator('dd');
   assert.equal(await detailValue('Heizkostenvorauszahlungen').innerText(),'n.a.');
   assert.match(await detailValue('Einnahmen gesamt').innerText(),/^600,00\s*€$/);
   assert.doesNotMatch(await stats.innerText(),/Einnahmen unvollständig/);
   assert.deepEqual(await openRow.getByRole('heading',{level:3}).allTextContents(),['Vermietung','Abrechnung','Finanzierung','Ergebnis']);
-  assert.equal(await openRow.locator('details').count(),0,'groups are not nested accordions');
+  assert.equal(await openRow.locator('details:not(.portfolio-rent-comparison):not(.portfolio-rent-source)').count(),0,'existing metric groups are not nested accordions');
+  assert.equal(await openRow.locator('[data-portfolio-rent-record]').count(),1,'only the new rental comparison is a separate disclosure');
+  assert.equal(await openRow.locator('[data-portfolio-rent-record]').getAttribute('open'),null,'rent comparison stays closed when the unit details open');
   assert.equal(await openRow.locator('.portfolio-detail-highlight dt').innerText(),'Cashflow bei Vermietung');
   assert.match(await openRow.locator('.portfolio-detail-highlight dd').innerText(),/^350,00\s*€$/);
   assert.match(await openRow.locator('.portfolio-detail-highlight dd').getAttribute('title'),/minus hinterlegte Kreditraten/);
@@ -759,11 +810,11 @@ async function assertPortfolioDropdowns(browser){
   const alignment=await openRow.locator('.portfolio-detail-highlight dd').evaluate(node=>getComputedStyle(node).textAlign);
   assert.match(alignment,/^(end|right)$/);
 
-  assert.equal(await stats.locator('details[open]').getByText('Ganzjährig',{exact:true}).count(),1);
-  assert.match(await stats.locator('details[open]').textContent(),/Tilgung.*50,00/);
+  assert.equal(await stats.locator('.portfolio-record[open]').getByText('Ganzjährig',{exact:true}).count(),1);
+  assert.match(await stats.locator('.portfolio-record[open]').textContent(),/Tilgung.*50,00/);
   await page.setViewportSize({width:820,height:1180});
   assert.equal(await page.locator('.tabs > .tab:visible').count(),5);
-  assert.equal(await stats.locator('details[open]').count(),1);
+  assert.equal(await stats.locator('.portfolio-record[open]').count(),1);
   for (const id of ['kontakte','objekte','einheiten','abrechnung','abrechnungen']){
    if(id==='einheiten')await page.locator('#objekte .immobilien-view-switch').getByRole('button',{name:'Einheiten',exact:true}).click();else await page.locator('.tabs > [data-page="'+id+'"]').click();
    assert.equal(await page.locator('.shell > .page.active').getAttribute('id'),id);
@@ -777,13 +828,13 @@ async function assertPortfolioDropdowns(browser){
   const yearSelect=limited.page.locator('#portfolioYear');
   await limitedStats.waitFor();
   assert.equal(await limited.page.locator('#portfolioYear').inputValue(),'current');
-  assert.deepEqual(await limitedStats.locator('details > summary').allTextContents(),['Musterweg','Parkweg']);
+  assert.deepEqual(await limitedStats.locator('.portfolio-record > summary').allTextContents(),['Musterweg','Parkweg']);
   assert.equal(await yearSelect.locator('option[value="2025"]').textContent(),'2025 - Abrechnung unvollständig');
   await limited.page.locator('#portfolioObject').selectOption('two');
   assert.equal(await yearSelect.locator('option[value="2025"]').textContent(),'2025 - Abrechnung offen');
   await limited.page.locator('#portfolioObject').selectOption('');
   await limitedStats.locator('summary').filter({hasText:'Parkweg'}).tap();
-  const rentedArea=limitedStats.locator('details[open] .portfolio-detail-list > div').filter({
+  const rentedArea=limitedStats.locator('.portfolio-record[open] .portfolio-detail-list > div').filter({
    has:limited.page.getByText('Wohnfläche',{exact:true})}).locator('dd');
   assert.match(await rentedArea.innerText(),/^70,00\s*m²$/);
   await limited.page.locator('#portfolioPeriod').selectOption('month');
@@ -792,16 +843,16 @@ async function assertPortfolioDropdowns(browser){
   await limitedStats.locator('summary').filter({hasText:'Parkweg'}).tap();
   assert.match(await limitedStats.locator('.portfolio-status').innerText(),new Date().getFullYear()>2025?/Einheiten ohne Abrechnung: 2/:/1 Einheit ohne Abrechnung/);
   await limited.page.locator('#portfolioYear').selectOption('latest');
-  assert.deepEqual(await limitedStats.locator('details > summary').allTextContents(),['Musterweg']);
+  assert.deepEqual(await limitedStats.locator('.portfolio-record > summary').allTextContents(),['Musterweg']);
   assert.match(await limitedStats.locator('.portfolio-status').innerText(),/Fehlende Heizkosten/);
   const limitedMetrics=limitedStats.locator('.portfolio-metrics');
   assert.match(await limitedMetrics.locator('.metric').nth(0).locator('b').innerText(),/^13\.200,00/);
   assert.match(await limitedMetrics.locator('.metric').nth(1).locator('b').innerText(),/^1\.240,00/);
   assert.doesNotMatch(await limitedMetrics.innerText(),/Teilbetrag/);
   await limited.page.locator('#portfolioObject').selectOption('two');
-  assert.deepEqual(await limitedStats.locator('details > summary').allTextContents(),['Parkweg']);
-  await limitedStats.locator('details > summary').click();
-  const single=limitedStats.locator('details[open]');
+  assert.deepEqual(await limitedStats.locator('.portfolio-record > summary').allTextContents(),['Parkweg']);
+  await limitedStats.locator('.portfolio-record > summary').click();
+  const single=limitedStats.locator('.portfolio-record[open]');
   const singleValue=label=>single.locator('.portfolio-detail-list > div').filter({has:limited.page.getByText(label,{exact:true})}).locator('dd');
   assert.match(await singleValue('Einnahmen gesamt').innerText(),/^6\.720,00\s*€$/);
   assert.match(await singleValue('Ø Kaltmiete').innerText(),/^7,14\s*€\/m²$/);
@@ -821,7 +872,7 @@ async function assertPortfolioDropdowns(browser){
   assert.match(await supplemental.first().locator('dd').getAttribute('title'),/ohne noch nicht abgerechnete Kosten/);
   const latestBalance=limitedMetrics.locator('.metric').nth(4);
   assert.match(await latestBalance.locator('b').innerText(),/^-528,24\s*€$/);
-  assert.match(await latestBalance.innerText(),/Cashflow bei Vermietung/);
+  assert.equal(await latestBalance.locator('.portfolio-tile-label').innerText(),'Cashflow');
   await limited.page.locator('#portfolioPeriod').selectOption('month');
   assert.match(await singleValue('Ergebnis vor Tilgung und AfA').innerText(),/^81,12\s*€$/);
   await limited.page.locator('#portfolioObject').selectOption('');
@@ -837,7 +888,7 @@ async function assertPortfolioDropdowns(browser){
   await yearSelect.selectOption('current');
   await limited.page.locator('#portfolioGrouping').selectOption('objects');
   await limited.page.locator('#portfolioPeriod').selectOption('year');
-  assert.deepEqual(await limitedStats.locator('details > summary').allTextContents(),['Musterweg','Parkweg']);
+  assert.deepEqual(await limitedStats.locator('.portfolio-record > summary').allTextContents(),['Musterweg','Parkweg']);
   assert.match(await limitedStats.locator('.portfolio-status').innerText(),new Date().getFullYear()>2025?/Einheiten ohne Abrechnung: 2/:/1 Einheit ohne Abrechnung/);
   assert.match(await limitedMetrics.locator('.metric').nth(0).locator('b').innerText(),new Date().getFullYear()>2025?/^6\.720,00/:/^19\.920,00/);
   assert.equal(await limitedMetrics.locator('[data-metric="availableBalance"] .portfolio-cashflow-partial').innerText(),'Teilbetrag');
@@ -852,7 +903,7 @@ async function assertPortfolioDropdowns(browser){
   await limited.page.locator('#portfolioPeriod').selectOption('month');
   assert.equal(await limitedMetrics.locator('[data-metric="availableBalance"] .portfolio-cashflow-partial').innerText(),'Teilbetrag');
   const balanceTile=limitedMetrics.locator('.metric').nth(4);
-  assert.match(await balanceTile.innerText(),new Date().getFullYear()>2025?/Cashflow bei Vermietung\s*-194,02\s*€/:/Cashflow bei Vermietung\s*802,65\s*€/);
+  assert.match(await balanceTile.innerText(),new Date().getFullYear()>2025?/Cashflow\s*-194,02\s*€/:/Cashflow\s*802,65\s*€/);
   await balanceTile.locator('.portfolio-info-button').tap();
   const balanceHelp=limited.page.locator('dialog.portfolio-info-dialog');
   assert.match(await balanceHelp.innerText(),/Fehlende Beträge sind nicht enthalten/);
@@ -863,15 +914,15 @@ async function assertPortfolioDropdowns(browser){
   assert.match(await limitedMetrics.locator('.metric').nth(3).locator('b').innerText(),/^9\.048,24/);
   assert.match(await balanceTile.locator('b').innerText(),new Date().getFullYear()>2025?/^-2\.328,24\s*€$/:/^9\.631,76\s*€$/);
   assert.match(await balanceTile.innerText(),new Date().getFullYear()>2025?/Ø -194,02/:/Ø 802,65/);
-  await limitedStats.locator('details > summary').filter({hasText:'Parkweg'}).tap();
+  await limitedStats.locator('.portfolio-record > summary').filter({hasText:'Parkweg'}).tap();
   assert.equal(await singleValue('Ausgaben gesamt').innerText(),'n.a.');
   assert.match(await singleValue('Überschuss vor Finanzierung').innerText(),/^6\.000,00\s*€$/);
   assert.match(await singleValue('Ergebnis vor Tilgung und AfA').innerText(),/^973,44\s*€$/);
   assert.match(await singleValue('Cashflow bei Vermietung').innerText(),/^-1\.248,24\s*€$/);
   await limited.page.locator('#portfolioGrouping').selectOption('units');
-  assert.deepEqual(await limitedStats.locator('details > summary').allTextContents(),['Musterweg · Wohnung 1','Parkweg · Wohnung 2']);
+  assert.deepEqual(await limitedStats.locator('.portfolio-record > summary').allTextContents(),['Musterweg · Wohnung 1','Parkweg · Wohnung 2']);
   await yearSelect.selectOption('latest');
-  assert.deepEqual(await limitedStats.locator('details > summary').allTextContents(),['Musterweg · Wohnung 1']);
+  assert.deepEqual(await limitedStats.locator('.portfolio-record > summary').allTextContents(),['Musterweg · Wohnung 1']);
   assert.deepEqual(limited.errors,[]);
   await limited.page.close();
 
@@ -883,9 +934,9 @@ async function assertPortfolioDropdowns(browser){
    assert.match(await ms.locator('.portfolio-status').innerText(),new RegExp('Aktueller Stand: '+year));
    assert.match(await ms.locator('.portfolio-status').innerText(),/1 Einheit ohne Abrechnung/);
    assert.match(await ms.locator('.portfolio-status').innerText(),/1 Einheit teilweise abgerechnet/);
-   assert.deepEqual(await ms.locator('details > summary').allTextContents(),['Musterweg','Parkweg']);
+   assert.deepEqual(await ms.locator('.portfolio-record > summary').allTextContents(),['Musterweg','Parkweg']);
    for(const detail of await ms.locator('.portfolio-record').all()){
-    await detail.locator('summary').click();
+    await detail.locator(':scope > summary').click();
     assert.equal(await detail.locator(':scope > p').innerText(),'Ausgewerteter Zeitraum: '+year);
    }
    assert.match(await ms.locator('.metric[data-metric="income"] b').innerText(),/^10\.320,00/);
@@ -893,7 +944,7 @@ async function assertPortfolioDropdowns(browser){
    assert.equal(await ms.locator('.portfolio-wealth-heading p').innerText(),'Gesamtzeitraum · '+year);
    await ms.locator('#portfolioYear').selectOption('latest');
    assert.match(await ms.locator('.portfolio-status').innerText(),new RegExp('Letzte gültige Abrechnung je Einheit: 2025.*'+year));
-   assert.deepEqual(await ms.locator('details > summary').allTextContents(),['Musterweg','Parkweg']);
+   assert.deepEqual(await ms.locator('.portfolio-record > summary').allTextContents(),['Musterweg','Parkweg']);
    assert.deepEqual(mixedFixture.errors,[]);
    await mp.close();
   }
@@ -1062,9 +1113,9 @@ async function assertPortfolioDropdowns(browser){
   for(const mode of ['latest','current']){
    await ss.locator('#portfolioYear').selectOption(mode);
    await value('rentPerSqm',money(mode==='current'&&new Date().getFullYear()>2025?24:25.42)+'/m²');
-   const summary=ss.locator('details > summary').filter({hasText:'Musterweg'});
+   const summary=ss.locator('.portfolio-record > summary').filter({hasText:'Musterweg'});
    await summary.click();
-   const detail=ss.locator('details[open] .portfolio-detail-list > div').filter({has:sp.getByText('Ø Kaltmiete',{exact:true})}).locator('dd');
+   const detail=ss.locator('.portfolio-record[open] .portfolio-detail-list > div').filter({has:sp.getByText('Ø Kaltmiete',{exact:true})}).locator('dd');
    assert.equal(await detail.innerText(),await metric('rentPerSqm').innerText());
    await summary.click();
   }

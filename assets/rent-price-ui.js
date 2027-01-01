@@ -98,6 +98,39 @@
    })().catch(error=>{snapshots.delete(cacheKey);throw error;}));
   return snapshots.get(cacheKey);
  }
+ // Shared, read-only regional reference for the settlement statistics. The
+ // address never becomes a request parameter: only public, verified dataset
+ // files are downloaded, and the postal lookup runs entirely in the browser.
+ const stateByAgsPrefix={'01':'DE-SH','02':'DE-HH','03':'DE-NI','04':'DE-HB','05':'DE-NW','06':'DE-HE','07':'DE-RP','08':'DE-BW','09':'DE-BY','10':'DE-SL','11':'DE-BE','12':'DE-BB','13':'DE-MV','14':'DE-SN','15':'DE-ST','16':'DE-TH'};
+ let postalIndexPromise=null;
+ async function postalIndex(){
+  if(!postalIndexPromise)postalIndexPromise=(async()=>{
+   const {m}=await manifest();
+   if(!validFile(m.postalDownloadSha256,new RegExp('^'+hex+'$'))||m.postalDownload!=='postal-crosswalk.'+m.postalDownloadSha256+'.json')return new Map();
+   const data=await fetchJson(m.postalDownload,m.postalDownloadSha256);
+   if(!Array.isArray(data?.postalCodes))throw Error('Mietdaten-PLZ-Zuordnung');
+   return new Map(data.postalCodes.filter(row=>/^\d{5}$/.test(row.id)&&Array.isArray(row.municipalities)).map(row=>[row.id,[...new Set(row.municipalities.map(ags=>stateByAgsPrefix[String(ags).slice(0,2)]).filter(Boolean))]]));
+  })().catch(error=>{postalIndexPromise=null;throw error;});
+  return postalIndexPromise;
+ }
+ window.NICRegionalRentLookup=Object.freeze({
+  async getQuote(postal,area,constructionYear){
+   const code=String(postal??'').trim();
+   if(!/^\d{5}$/.test(code))return {status:'missing_postal'};
+   try{
+    const index=await postalIndex(),states=index.get(code)||[];
+    if(states.length!==1)return {status:states.length?'ambiguous_postal':'no_data'};
+    const local=await lookup(states[0],true);
+    if(!local)return {status:'no_data'};
+    const request={metric:'asking',state:states[0],plz:code,stock:'existing_stock'};
+    if(Number.isFinite(area)&&area>0)request.area=area;
+    if(Number.isInteger(constructionYear)&&constructionYear>=1600&&constructionYear<=Number(asOf().slice(0,4)))request.constructionYear=constructionYear;
+    const q=local.getQuote(request);
+    if(q?.status!=='ok'||!Number.isFinite(q.value)||q.value<=0)return {status:'no_data'};
+    return {status:'ok',quote:q,description:quoteDescription(q),postalDownload,postalAttributionUrl};
+   }catch(_){return {status:'unavailable'};}
+  }
+ });
  const resultAmount=$('rentMarketRentResult'),resultRate=$('rentMarketRentSqm'),resultDetails=$('rentMarketResultDetails'),resultSummary=$('rentComparisonSummary');
  const eur=n=>new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(n);
  function clearInputReference(){reference.hidden=true;reference.removeAttribute('aria-busy');reference.textContent='';}

@@ -702,6 +702,10 @@ async function checkAbcClose(popup){
       page.off('dialog',handleCreationDialog);
      }
      assert.deepEqual(errorsDuringCreation,[],'Settlement creation blocked: '+errorsDuringCreation.join('; '));
+     // The flow deliberately creates a 2025 statement. The default archive filter
+     // follows the previous calendar year, so select the tested historical year explicitly.
+     await module.locator('#abrechnungen.page.active').waitFor({state:'visible'});
+     await module.locator('#archiveFilterJahr').selectOption('2025',{force:true});
      const archived=module.locator('.settlement-archive-row');
      await archived.filter({hasText:'Testmieter'}).waitFor({state:'visible'});
      assert.equal(await archived.count(),2,'Owner and tenant archived together');
@@ -809,6 +813,7 @@ async function checkAbcClose(popup){
       await selector.locator(':scope > summary').click();
       await selector.locator('[data-section-option="abrechnungen"]').click();
      }
+     await module.locator('#archiveFilterJahr').selectOption('2025',{force:true});
      const restoredTenant=module.locator('.settlement-archive-row').filter({hasText:'Testmieter'});
      await restoredTenant.getByRole('button',{name:'Vorschau öffnen'}).click();
      const restoredPreview=module.locator('.settlement-archive').filter({has:page.getByRole('button',{name:'Schließen',exact:true})});
