@@ -1892,7 +1892,7 @@ Mit freundlichen Grüßen
      // For several apartments use exactly their area-weighted market rates.
      const postal=String(items[0].object?.fields?.propertyPostal??'').trim();
      const validPostal=/^\d{5}$/.test(postal);
-     const label='Ø Kaltmiete regional'+(validPostal?' '+postal:'');
+     const label='Ø Regionale Kaltmiete';
      const line=makeImportEl('div',undefined,'portfolio-regional-rent-line');
      line.dataset.metric='regionalRentPerSqm';
      const name=makeImportEl('dt',label);

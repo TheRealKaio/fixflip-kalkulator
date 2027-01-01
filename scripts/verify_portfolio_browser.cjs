@@ -115,7 +115,7 @@ async function assertRegionalRentComparison(browser){
   const object=stats.locator('.portfolio-record').first();await object.locator('summary').first().click();
   const local=object.locator('[data-metric="regionalRentPerSqm"]');
   await local.getByText('20,58 €/m²',{exact:true}).waitFor();
-  assert.equal(await local.locator('dt').innerText(),'Ø Kaltmiete regional 20095');
+  assert.equal(await local.locator('dt').innerText(),'Ø Regionale Kaltmiete');
   assert.equal(await local.evaluate(el=>el.previousElementSibling.querySelector('dt').textContent),'Ø Kaltmiete');
   assert.equal(await object.locator('details').count(),0,'No duplicate comparison disclosure in object details');
   assert.equal(await overview.getAttribute('open'),null,'Central comparison remains collapsed when opening object');
