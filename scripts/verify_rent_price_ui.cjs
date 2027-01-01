@@ -98,6 +98,13 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
    assert(await rent.isVisible());assert.equal(await rent.inputValue(),'848');assert(await ref.isVisible());
 
    // Actual licensed city submarket snapshots and weighted geo joins.
+   const lookupBefore=await page.evaluate(()=>({rent:document.getElementById('rentColdRent').value,state:document.getElementById('rentState').value,postal:document.getElementById('rentPostalCode').value}));
+   const regionalRef=await page.evaluate(async()=>window.NICRegionalRentLookup.getQuote('20095',78,1990));
+   assert.equal(regionalRef.status,'ok');assert.equal(regionalRef.quote.metric,'asking');
+   assert.equal(regionalRef.quote.value.toFixed(2),'20.58');assert.match(regionalRef.description.regionLabel,/20095/);
+   assert.deepEqual(await page.evaluate(()=>({rent:document.getElementById('rentColdRent').value,state:document.getElementById('rentState').value,postal:document.getElementById('rentPostalCode').value})),lookupBefore,'Read-only statistics lookup cannot mutate calculator form');
+   assert.equal((await page.evaluate(async()=>window.NICRegionalRentLookup.getQuote('',78,1990))).status,'missing_postal');
+   assert.equal((await page.evaluate(async()=>window.NICRegionalRentLookup.getQuote('00000',78,1990))).status,'no_data');
    await state.selectOption('Hamburg');await plz.fill('22765');
    await page.waitForFunction(()=>document.getElementById('rentMarketRentSqm').textContent.includes('18,94'));
    assert.equal(await rent.inputValue(),'1326');assert.match(await region.innerText(),/Teilmarkt/);assert.match(await ref.innerText(),/Hamburger Teilmärkte/);

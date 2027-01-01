@@ -7,7 +7,7 @@ const {chromium,webkit,devices}=require('playwright');
 const source=fs.readFileSync('assets/immo-profitability.js','utf8')+'\n'+require('./read-settlement-source.cjs')();
 const html='<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/checkbox.css" data-nic-checkboxes><main id="nicContentView"></main><script src="/workspace.js"></script></html>';
 
-async function fixture(browser,options={},settings=null,limited=false,withPicker=false,shortTerm=false,mixedCurrent=false,futureYears=false){
+async function fixture(browser,options={},settings=null,limited=false,withPicker=false,shortTerm=false,mixedCurrent=false,futureYears=false,regionalRent=false){
  const page=await browser.newPage(options);
  const errors=[];
  page.on('pageerror',error=>errors.push(error.message));
@@ -18,15 +18,24 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
   ?{contentType:'text/javascript; charset=utf-8',body:withPicker?fs.readFileSync('assets/one-tap-select.js','utf8')+'\n'+source:source}:{contentType:'text/html; charset=utf-8',body:withPicker?html.replace('<main', '<style>'+fs.readFileSync('assets/desktop-density.css','utf8')+'</style><main'):html});
  });
  if(futureYears)await page.clock.setFixedTime(new Date(2026,11,31,12));
- await page.addInitScript(({settings,limited,shortTerm,mixedCurrent,futureYears})=>{
+ await page.addInitScript(({settings,limited,shortTerm,mixedCurrent,futureYears,regionalRent})=>{
+  if(regionalRent){
+   window.regionalRentCalls=[];
+   window.NICRegionalRentLookup={async getQuote(postal,area,year){
+    window.regionalRentCalls.push({postal,area,year});
+    if(!['20095','22846'].includes(postal))return {status:'no_data'};
+    const value=postal==='20095'?20.58:12.12;
+    return {status:'ok',quote:{value,provenance:{}},description:{source:'Demo-Quelle',period:'2025',regionLabel:postal==='20095'?'PLZ 20095':'Kreis Segeberg',resultNote:'Angebotsmiete 2025',detail:'Geprüfter Vergleichswert'}};
+   }};
+  }
   if(settings)window.NICSettings={current:{access:{settlement:settings}}};
   const fallbackStart=new Date().getFullYear()+'-01-01';
   const sublet=(id,start,end,amountCents,deductAncillary=false)=>shortTerm?{residents:[{
    id,contactId:'1',role:'Untermieter',start,end,shortTerm:{amountCents,basis:'monthly',includeSurplus:true,deductAncillary}
   }]}:{};
   localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({modelVersion:2,
-   objects:[{id:'one',fields:{propertyName:'Musterweg',propertyArea:'60',propertyUnits:'1'},heating:{enabled:true},heatingPeriods:{2025:{}},wealthBasis:{valueCents:16000000,date:'2025-01-01',acquiredOn:'2025-01-01'}},
-    {id:'two',fields:{propertyName:'Parkweg',propertyArea:'75,25',propertyUnits:'1'}}],
+   objects:[{id:'one',fields:{propertyName:'Musterweg',propertyArea:'60',propertyUnits:'1',...(regionalRent?{propertyPostal:'20095',propertyBuildYear:'1995'}:{})},heating:{enabled:true},heatingPeriods:{2025:{}},wealthBasis:{valueCents:16000000,date:'2025-01-01',acquiredOn:'2025-01-01'}},
+    {id:'two',fields:{propertyName:'Parkweg',propertyArea:'75,25',propertyUnits:'1',...(regionalRent?{propertyPostal:'22846'}:{})}}],
    units:[{id:'u1',objectId:'one',name:'Wohnung 1',area:'60',tenant:'0',wealthBasis:{valueCents:null,date:'',acquiredOn:'2025-01-01'},financingProfile:{startYear:2026,status:'financed',principalCents:12500000,monthlyRateCents:15000,monthlyInterestCents:10000,annualDepreciationCents:30000}},
     {id:'u2',objectId:'two',name:'Wohnung 2',area:'70',...(limited?{financingProfile:{status:'financed',monthlyRateCents:60402,monthlyInterestCents:41888,annualDepreciationCents:214600}}:{})}],
    leases:[{id:'l1',unitId:'u1',tenantId:'0',start:'2024-01-01',end:'2024-12-31',
@@ -67,10 +76,47 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
    statements.push({...archive('one','u1','900,00'),id:'future-archive',year:'2034',periodStart:'2034-01-01',periodEnd:'2034-12-31'});
   }
   localStorage.setItem('nic-settlement-archive-v1',JSON.stringify(statements));
- },{settings,limited,shortTerm,mixedCurrent,futureYears});
+ },{settings,limited,shortTerm,mixedCurrent,futureYears,regionalRent});
  await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
  await page.locator('#objectDetailPanel').waitFor({state:'attached'});
  return {page,errors};
+}
+
+async function assertRegionalRentComparison(browser){
+ const {page,errors}=await fixture(browser,{viewport:{width:1440,height:900}},null,false,false,false,false,false,true);
+ try{
+  await page.getByRole('button',{name:'Statistik',exact:true}).click();
+  const stats=page.locator('#statistik'),overview=stats.locator('[data-portfolio-rent-overview]');
+  await page.locator('#portfolioYear').selectOption('2025');
+  assert.equal(await overview.getAttribute('open'),null,'Regional comparison starts collapsed');
+  assert.deepEqual(await page.evaluate(()=>window.regionalRentCalls),[],'No lookup on closed comparison');
+  await stats.locator('.portfolio-rent-shortcut').click();
+  await overview.locator('[data-rent-unit-id="u1"] .portfolio-rent-delta').waitFor();
+  await overview.locator('[data-rent-unit-id="u2"] .portfolio-rent-delta').waitFor();
+  assert.equal(await overview.locator('.portfolio-rent-object').count(),2);
+  assert.match(await overview.innerText(),/Musterweg/);assert.match(await overview.innerText(),/Parkweg/);
+  assert.match(await overview.locator('[data-rent-unit-id="u1"]').innerText(),/20,58/);
+  assert.match(await overview.locator('[data-rent-unit-id="u2"]').innerText(),/12,12/);
+  assert.match(await overview.innerText(),/kein amtlicher Mietspiegel/);
+  assert.deepEqual((await page.evaluate(()=>window.regionalRentCalls)).map(x=>x.postal).sort(),['20095','22846']);
+  await page.locator('#portfolioObject').selectOption('one');
+  await overview.locator('[data-rent-unit-id="u1"] .portfolio-rent-delta').waitFor();
+  assert.equal(await overview.locator('.portfolio-rent-unit').count(),1);
+  assert.equal(await overview.locator('[data-rent-unit-id="u2"]').count(),0);
+  await page.locator('#portfolioPeriod').selectOption('month');
+  assert.equal(await overview.locator('.portfolio-rent-unit').count(),1);
+  await overview.locator('summary').first().click();
+  const object=stats.locator('.portfolio-record').first();await object.locator('summary').first().click();
+  const local=object.locator('[data-portfolio-rent-record]');
+  assert.equal(await local.getAttribute('open'),null,'Object comparison starts collapsed');
+  await local.locator('summary').first().click();
+  await local.locator('.portfolio-rent-delta').waitFor();
+  assert.match(await local.innerText(),/20,58/);
+  await page.setViewportSize({width:320,height:680});
+  assert.equal(await local.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'Mobile comparison fits');
+  assert.deepEqual(errors,[]);
+ }finally{await page.close();}
+ console.log('PASS: regional rental comparison, lazy lookup, object filter, unit separation, object details and mobile layout');
 }
 
 async function assertWealthLayout(wealth){
@@ -529,6 +575,7 @@ async function assertPortfolioDropdowns(browser){
    assert.equal(await p.locator('[data-wealth-basis-editor]').count(),0);
    assert.deepEqual(retired.errors,[]);
   }finally{await retired.page.close();}
+  await assertRegionalRentComparison(browser);
   await assertPortfolioInfoDialogs(browser);
   if(process.env.TEST_WEBKIT==='1'){
    await assertPortfolioDropdowns(browser);

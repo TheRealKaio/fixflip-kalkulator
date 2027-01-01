@@ -1850,6 +1850,124 @@ Mit freundlichen Grüßen
      panels.append(hero,list,makeImportEl('p',notes.join(' '),'mini wealth-footnote'));
      tile.append(panels);portfolioMetrics.append(tile);
     }
+    // The existing profitability report defines the exact filtered units and
+    // period. No extra storage, settlement calculations or rent changes.
+    function regionalComparisonUnits(report,record=null){
+     const unitMap=new Map(savedUnits.map(unit=>[String(unit.id),unit]));
+     const objectMap=new Map(savedObjects.map(object=>[String(object.id),object]));
+     return report.units.filter(unit=>!record||(portfolioGrouping.value==='units'?String(unit.id)===String(record.id):String(unit.objectId)===String(record.id)))
+      .map(row=>({row,unit:unitMap.get(String(row.id)),object:objectMap.get(String(row.objectId))}))
+      .filter(({unit})=>unit&&(!unit.type||unit.type==='Wohnung'));
+    }
+    function regionalRentText(status){
+     return ({missing_postal:'PLZ fehlt oder ist unvollständig.',ambiguous_postal:'PLZ ist keinem Bundesland eindeutig zugeordnet.',unavailable:'Mietdaten derzeit nicht verfügbar.',no_data:'Für diesen Standort liegen keine belastbaren Mietdaten vor.'})[status]||'Mietrichtwert nicht verfügbar.';
+    }
+    function regionalMoney(cents){return Number.isFinite(cents)?portfolioCurrency.format(cents/100):'n.a.';}
+    function regionalRate(cents){return Number.isFinite(cents)?regionalMoney(cents)+'/m²':'n.a.';}
+    function regionalQuoteSource(result){
+     const q=result.quote,desc=result.description,details=makeImportEl('details',undefined,'portfolio-rent-source');
+     details.append(makeImportEl('summary','Quelle: '+desc.source+' · '+(desc.period||'Stand offen')+' · Details'));
+     const attribution=makeImportEl('p',desc.detail,'mini');
+     const links=[['Mietdatenquelle',q.provenance?.sourceUrl],['Mietdaten-Lizenz',q.provenance?.licenseUrl],
+      ['Geodaten-Lizenz',q.provenance?.geographyLicenseUrl],['Gebietszuordnung',q.localMarket?.geometryUrl],
+      ['PLZ-Geometrien',q.localMarket?.postalUrl],['Gewichte',q.localMarket?.weightUrl],
+      ...(q.provenance?.postalSourceName?[['PLZ-Datendownload',result.postalDownload],['© OpenStreetMap / ODbL','https://www.openstreetmap.org/copyright'],['PLZ-Lizenz & Quellen',result.postalAttributionUrl]]:[])];
+     for(const [label,href] of links)if(href){
+      const a=makeImportEl('a',label);a.href=href;a.target='_blank';a.rel='noopener noreferrer';
+      attribution.append(document.createTextNode(' · '),a);
+     }
+     details.append(attribution);return details;
+    }
+    function regionalRentCard(item){
+     const {row,unit,object}=item;
+     const postal=String(object?.fields?.propertyPostal??'').trim();
+     const card=makeImportEl('article',undefined,'portfolio-rent-unit');
+     card.dataset.rentUnitId=String(row.id);
+     const title=makeImportEl('h4',row.name||unit.name||'Wohnung');
+     const context=makeImportEl('p',[postal?'PLZ '+postal:'PLZ fehlt',Number.isFinite(row.area)&&row.area>0?portfolioNumber.format(row.area)+' m²':null,portfolioPeriodYears(row.periods||[])||'Zeitraum offen'].filter(Boolean).join(' · '),'mini');
+     const ownRate=Number.isFinite(row.rentPerSqm)&&row.rentPerSqm>0&&row.occupancy!=='Leerstand'&&!portfolioCoverage(row,'rentPerSqm')?row.rentPerSqm:null;
+     const ownMonthly=ownRate!==null&&Number.isFinite(row.monthly?.coldRent)?row.monthly.coldRent:null;
+     const compare=makeImportEl('div',undefined,'portfolio-rent-values');
+     const own=makeImportEl('div',undefined,'portfolio-rent-value');
+     own.append(makeImportEl('span','Ø Soll-Kaltmiete','mini'),makeImportEl('b',ownMonthly===null?'n.a.':regionalMoney(ownMonthly)+' / Monat'),makeImportEl('span',regionalRate(ownRate),'mini'));
+     const regional=makeImportEl('div',undefined,'portfolio-rent-value portfolio-rent-region');
+     regional.append(makeImportEl('span','Regionaler Mietrichtwert','mini'),makeImportEl('b','…'),makeImportEl('span','Mietdaten werden geladen …','mini'));
+     compare.append(own,regional);
+     const breakdown=makeImportEl('div',undefined,'portfolio-rent-breakdown');
+     card.append(title,context,compare,breakdown);
+     // Keep a network failure or missing postcode local to just this unit.
+     const area=Number.isFinite(row.area)&&row.area>0?row.area:null;
+     const year=Number(object?.fields?.propertyBuildYear);
+     const lookup=window.NICRegionalRentLookup;
+     Promise.resolve(lookup?.getQuote(postal,area,year)||{status:'unavailable'}).then(result=>{
+      if(!card.isConnected)return;
+      if(result.status!=='ok'){
+       regional.children[1].textContent='n.a.';regional.children[2].textContent=regionalRentText(result.status);return;
+      }
+      const q=result.quote,desc=result.description,rate=Math.round(q.value*100);
+      const marketMonthly=area?Math.round(q.value*area)*100:null;
+      regional.children[1].textContent=marketMonthly===null?regionalRate(rate):regionalMoney(marketMonthly)+' / Monat';
+      regional.children[2].textContent=regionalRate(rate)+' · '+desc.regionLabel;
+      breakdown.append(makeImportEl('p',desc.resultNote,'mini'));
+      if(ownRate!==null&&ownMonthly!==null&&marketMonthly>0){
+       const scale=Math.max(ownRate,rate);
+       for(const [label,value] of [['Eigene Ø Kaltmiete',ownRate],['Region',rate]]){
+        const line=makeImportEl('div',undefined,'portfolio-rent-bar-row');
+        const track=makeImportEl('div',undefined,'portfolio-rent-bar');track.setAttribute('aria-hidden','true');
+        const fill=makeImportEl('span');fill.style.width=(100*value/scale)+'%';track.append(fill);
+        line.append(makeImportEl('span',label),track,makeImportEl('b',regionalRate(value)));breakdown.append(line);
+       }
+       const diff=ownMonthly-marketMonthly,percent=(ownMonthly/marketMonthly-1)*100;
+       const signed=value=>new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR',signDisplay:'exceptZero',maximumFractionDigits:2}).format(value/100);
+       const diffText=signed(diff)+' / Monat · '+new Intl.NumberFormat('de-DE',{signDisplay:'exceptZero',maximumFractionDigits:1}).format(percent)+' %';
+       const delta=makeImportEl('p',undefined,'portfolio-rent-delta');delta.append(makeImportEl('span','Rechnerische Abweichung zum Richtwert'),makeImportEl('strong',diffText));breakdown.append(delta);
+      }else breakdown.append(makeImportEl('p','Keine vergleichbare eigene Kaltmiete im ausgewerteten Zeitraum.','mini'));
+      if(row.shortTermSurplus>0)breakdown.append(makeImportEl('p','Die Ø Soll-Kaltmiete enthält berücksichtigte Mehrerlöse aus Kurzzeitvermietung.','mini'));
+      breakdown.append(regionalQuoteSource(result));
+      // Update the compact object summary only if the matching comparison is still shown.
+      card.dispatchEvent(new CustomEvent('nic-regional-rent-ready',{bubbles:true,detail:{rate,label:desc.regionLabel}}));
+     }).catch(()=>{if(card.isConnected){regional.children[1].textContent='n.a.';regional.children[2].textContent='Mietdaten derzeit nicht verfügbar.';}});
+     return card;
+    }
+    function appendRegionalRentComparison(parent,report,record=null,open=false,outerRecord=null){
+     const items=regionalComparisonUnits(report,record);
+     const box=makeImportEl('details',undefined,'portfolio-rent-comparison');
+     if(!record)box.dataset.portfolioRentOverview='';
+     else box.dataset.portfolioRentRecord=String(record.id);
+     const summary=makeImportEl('summary','Regionaler Mietvergleich');
+     const hint=makeImportEl('span',record&&items.length===1?'PLZ '+(items[0].object?.fields?.propertyPostal||'n.a.'):(items.length===1?'1 Wohnung':items.length+' Wohnungen'),'mini portfolio-rent-summary-hint');
+     summary.append(hint);box.append(summary);
+     const content=makeImportEl('div',undefined,'portfolio-rent-content');
+     box.append(content);
+     let loaded=false;
+     function load(){
+      if(loaded)return;loaded=true;
+      if(!items.length){content.append(makeImportEl('p','Keine auswertbaren Wohnungen in dieser Auswahl.','mini'));return;}
+      if(!record){
+       const groups=new Map();
+       for(const item of items){const key=String(item.row.objectId);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(item);}
+       for(const group of groups.values()){
+        const block=makeImportEl('section',undefined,'portfolio-rent-object');
+        block.append(makeImportEl('h3',group[0].object?.fields?.propertyName||'Objekt ohne Bezeichnung'));
+        for(const item of group)block.append(regionalRentCard(item));content.append(block);
+       }
+      }else for(const item of items)content.append(regionalRentCard(item));
+      content.append(makeImportEl('p','Regionale Angebotsmieten zur Orientierung, kein amtlicher Mietspiegel und keine Aussage zur zulässigen Miete. Die eigene Ø Soll-Kaltmiete folgt dem ausgewählten Statistikzeitraum.','mini portfolio-rent-note'));
+     }
+     if(record&&items.length===1)box.addEventListener('nic-regional-rent-ready',event=>{
+      hint.textContent=regionalRate(event.detail.rate)+' · '+event.detail.label;
+     });
+     parent.append(box);box.open=open;
+     if(open)load();
+     box.addEventListener('toggle',()=>{if(box.open)load();});
+     // A user who explicitly expands a single-unit object can see the compact
+     // regional rate immediately, with full comparison still collapsed.
+     if(outerRecord&&items.length===1){
+      outerRecord.addEventListener('toggle',()=>{if(outerRecord.open)load();});
+      if(outerRecord.open)queueMicrotask(load);
+     }
+     return box;
+    }
     let portfolioLastSingleMode='current',portfolioFilterYear=null;
     function renderPortfolio(refreshFilters=false){
      let draft=null;
@@ -1911,6 +2029,8 @@ Mit freundlichen Grüßen
        window.NICDropdowns?.sync(field);
       }
      }
+     const previouslyRentOpen=refreshFilters!==true&&Boolean(portfolioMetrics.querySelector('[data-portfolio-rent-overview][open]'));
+     const previouslyRentDetails=new Set([...portfolioRows.querySelectorAll('[data-portfolio-rent-record][open]')].map(row=>row.dataset.portfolioRentRecord));
      portfolioMetrics.replaceChildren();delete portfolioMetrics.dataset.tileCount;
      const selectedTiles=tileOrder();updateTilePicker(selectedTiles);
      const previouslyOpen=new Set([...portfolioRows.querySelectorAll('details[open]')].map(row=>row.dataset.recordId));
@@ -1988,6 +2108,13 @@ Mit freundlichen Grüßen
       const heading=makeImportEl('div',undefined,'portfolio-tile-heading');
       heading.append(makeImportEl('span',id==='expenses'?'Ausgaben gesamt':label,'portfolio-tile-label'));
       if(hint)heading.append(makeImportEl('span',hint,'mini portfolio-tile-subtitle'));
+      if(id==='rentPerSqm'){
+       const shortcut=action('Mietvergleich öffnen',()=>{
+        const comparison=portfolioMetrics.querySelector('[data-portfolio-rent-overview]');
+        if(comparison){comparison.open=true;comparison.querySelector('summary')?.focus({preventScroll:true});comparison.scrollIntoView({block:'start'});}
+       });
+       shortcut.className='portfolio-rent-shortcut';heading.append(shortcut);
+      }
       if(key==='coldRent'&&source?.shortTermSurplus>0)heading.append(makeImportEl('span','Davon Mehrerlös aus Kurzzeitvermietung: '+portfolioValue('shortTermSurplus',source,monthly),'mini portfolio-tile-subtitle'));
       const mainValue=makeImportEl('b',portfolioValue(key,source,monthly),'portfolio-tile-value');
       const amount=monthly?source?.monthly?.[key]:source?.[key];
@@ -2009,6 +2136,7 @@ Mit freundlichen Grüßen
       tile.append(portfolioInfoButton(key,label,source,monthly));
       portfolioMetrics.append(tile);
      }
+     appendRegionalRentComparison(portfolioMetrics,report,null,previouslyRentOpen);
      appendWealth(report,monthly,showAvailableBalance);
      const objectNames=new Map(savedObjects.map(object=>[object.id,object.fields.propertyName]));
      for(const row of rows){
@@ -2043,6 +2171,7 @@ Mit freundlichen Grüßen
         item.append(makeImportEl('dt',label),value);
         list.append(item);
        }
+       if(heading==='Vermietung')appendRegionalRentComparison(section,report,row,previouslyRentDetails.has(String(row.id)),entry);
        if(heading==='Finanzierung'&&row.loanEstimates?.length){
         for(const loan of row.loanEstimates){
          const item=makeImportEl('div');
@@ -18416,6 +18545,34 @@ ${form.elements.fromName.value}`;
       .portfolio-tile-dialog-footer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0}
       .portfolio-tile-dialog-footer > button{min-width:0;min-height:44px;white-space:normal;overflow-wrap:anywhere}
       @media(max-width:450px){.portfolio-tile-dialog{padding:12px}.portfolio-tile-dialog-footer{gap:6px}.portfolio-tile-dialog-footer > button{padding-inline:6px}}
+      #statistik .portfolio-rent-shortcut{align-self:start;justify-self:start;min-width:0;min-height:0;padding:0;margin:0;border:0;background:transparent;box-shadow:none;color:var(--nic-green);font-size:var(--nic-hint-font-size,12px);text-align:start;font-weight:600;line-height:1.35;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+      #statistik .portfolio-rent-shortcut:is(:hover,:active){background:transparent;border:0;box-shadow:none;text-decoration:underline}
+      #statistik .portfolio-rent-comparison{grid-column:1/-1;min-width:0;border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);background:#fff;margin:0;overflow:hidden}
+      #statistik .portfolio-detail-group > .portfolio-rent-comparison{margin-block:10px 0}
+      #statistik .portfolio-rent-comparison > summary{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;min-height:44px;padding:8px 12px;color:var(--nic-green);font-weight:700;cursor:pointer;list-style:none;background:var(--nic-settlement-surface)}
+      #statistik .portfolio-rent-comparison > summary::-webkit-details-marker{display:none}
+      #statistik .portfolio-rent-comparison > summary::after{content:'';margin-inline-start:auto;width:9px;height:9px;border-inline-end:2px solid currentColor;border-block-end:2px solid currentColor;transform:rotate(45deg);flex:none}
+      #statistik .portfolio-rent-comparison[open] > summary::after{transform:rotate(225deg)}
+      #statistik .portfolio-rent-summary-hint{margin-inline-start:auto;font-weight:400;color:var(--nic-muted);overflow-wrap:anywhere}
+      #statistik .portfolio-rent-content{padding:10px 12px;min-width:0}
+      #statistik .portfolio-rent-object + .portfolio-rent-object{margin-block-start:14px;padding-block-start:12px;border-block-start:1px solid var(--nic-border)}
+      #statistik .portfolio-rent-object > h3,#statistik .portfolio-rent-unit > h4{margin:0 0 4px;overflow-wrap:anywhere;color:var(--nic-ink);font-size:var(--nic-subtext-font-size,14px)}
+      #statistik .portfolio-rent-unit > p,#statistik .portfolio-rent-breakdown > p{margin:4px 0 8px;overflow-wrap:anywhere}
+      #statistik .portfolio-rent-unit + .portfolio-rent-unit{margin-top:12px;padding-top:10px;border-top:1px solid var(--nic-border)}
+      #statistik .portfolio-rent-values{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+      #statistik .portfolio-rent-value{display:grid;gap:4px;align-content:start;min-width:0;padding:10px;border:1px solid var(--nic-border);border-radius:var(--nic-radius,10px);background:#f5f6f7;overflow-wrap:anywhere}
+      #statistik .portfolio-rent-region{background:var(--nic-settlement-surface);color:var(--nic-green)}
+      #statistik .portfolio-rent-value > b{font-size:var(--nic-h2-size,20px);line-height:1.25;font-variant-numeric:tabular-nums}
+      #statistik .portfolio-rent-bar-row{display:grid;grid-template-columns:minmax(0,130px) minmax(0,1fr) auto;align-items:center;gap:8px;min-width:0;margin:6px 0;font-size:var(--nic-subtext-font-size,14px)}
+      #statistik .portfolio-rent-bar{background:#e3e9e7;border-radius:20px;height:9px;min-width:0;overflow:hidden}
+      #statistik .portfolio-rent-bar > span{display:block;height:100%;border-radius:20px;background:#9ab3ad}
+      #statistik .portfolio-rent-bar-row:nth-of-type(even) .portfolio-rent-bar > span{background:var(--nic-green)}
+      #statistik .portfolio-rent-delta{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+      #statistik .portfolio-rent-source{margin:8px 0}
+      #statistik .portfolio-rent-source summary{color:var(--nic-green);font-size:var(--nic-hint-font-size,12px);cursor:pointer}
+      #statistik .portfolio-rent-source p{margin:6px 0;overflow-wrap:anywhere}
+      #statistik .portfolio-rent-note{margin:8px 0 0;padding-top:8px;border-top:1px solid var(--nic-border);color:var(--nic-muted)}
+      @media(max-width:450px){#statistik .portfolio-rent-values{grid-template-columns:minmax(0,1fr)}#statistik .portfolio-rent-bar-row{grid-template-columns:minmax(0,1fr) auto}#statistik .portfolio-rent-bar-row .portfolio-rent-bar{grid-row:2;grid-column:1/-1}#statistik .portfolio-rent-bar-row b{grid-column:2;grid-row:1}}
       .portfolio-metrics > .portfolio-wealth:first-child{margin-block-start:0}
       .portfolio-wealth{grid-column:1/-1;min-width:0;margin-block-start:16px;border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);overflow:hidden;background:#fff}
       .portfolio-wealth-heading{padding:14px 12px;background:#fff}
