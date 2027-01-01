@@ -137,7 +137,7 @@ async function assertRegionalRentComparison(browser){
   assert.equal(await unit.locator('details').count(),0);
   assert.deepEqual(errors,[]);
  }finally{await page.close();}
- const multi=await fixture(browser,{viewport:{width:390,height:844}},null,false,false,false,false,false,'multi');
+ const multi=await fixture(browser,{viewport:{width:1440,height:900}},null,false,false,false,false,false,'multi');
  try{
   await multi.page.getByRole('button',{name:'Statistik',exact:true}).click();
   await multi.page.locator('#portfolioObject').selectOption('one');
