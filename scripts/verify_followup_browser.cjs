@@ -1,0 +1,105 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const {chromium,webkit}=require('playwright');
+const source=fs.readFileSync('assets/immo-profitability.js','utf8')+'\n'+require('./read-settlement-source.cjs')();
+const DK='nic-settlement-draft-v1',AK='nic-settlement-archive-v1';
+const html='<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/checkbox.css" data-nic-checkboxes><link rel="stylesheet" href="/theme.css"><main id="nicContentView"></main><script src="/app.js"></script></html>';
+const url='http://localhost/nebenkostenabrechnung/?bereich=pruefen&modus=manuell';
+const fields={propertyName:'WEG Test',propertyStreet:'Musterweg 1',propertyCity:'Hamburg',propertyPostal:'20095',propertyArea:'200',propertyUnits:'3',propertyOwnershipShare:'1000',propertyBuildYear:'1990',objectLandlord:'owner',objectManager:''};
+const object={id:'obj',fields};
+const contacts={owner:['Vermieter/in','Elin','Beispiel'],tenant:['Mieter/in','Jona','Beispielfeld']};
+const units=['1','2','3'].map(n=>({id:'u'+n,objectId:'obj',name:'WE '+n,area:'50',objectArea:'50',share:'250'}));
+const leases=units.map(u=>({id:'lease-'+u.id,unitId:u.id,tenantId:'tenant',start:'2024-01-01',end:'',periods:[{validFrom:'2024-01-01',coldRent:'500',operatingCosts:'100',heatingCosts:'50'}]}));
+const rows=[['umlagefaehig',['Wasser','Verbrauch','2.400,00','245','49','480,00'],[],{method:'meter',meter:{'["old","lease",1,2]':'17'},ocrOriginal:'old evidence',ocrValues:{total:'2.400,00'},calculated:true}],['nicht_umlagefaehig',['Verwaltung','Direktzuordnung','','','','-25,00'],[],{}],['ruecklage',['Rücklage','Direktzuordnung','','','','0,00'],[],{}]];
+const record=(n,year)=>({id:'record-'+n+'-'+year,objectId:'obj',unitId:'u'+n,year:String(year),objectName:'WEG Test',unit:'WE '+n,tenantName:'Vermieter gesamt',periodStart:year+'-01-01',periodEnd:year+'-12-31',savedAt:'2026-01-01T00:00:00Z',sentAt:'2026-01-01T00:00:00Z',sentBy:'user',pdfId:'pdf-'+n+'-'+year,report:['div','',{},[]],editData:{fields:{objectName:'WEG Test',reviewUnit:'WE '+n,wizardYear:String(year),wizardFrom:year+'-01-01',wizardTo:year+'-12-31',billingLandlord:'owner'},rows,references:{umlagefaehig:['2.400,00','480,00']},payments:{[JSON.stringify(['lease-u'+n,year+'-01-01',year+'-12-31'])]:'1.800,00'},master:JSON.stringify([object,units[n-1],leases.filter(l=>l.unitId==='u'+n)])}});
+const sourceRecords=[record(1,2025),record(2,2025),record(3,2025),record(3,2026),record(1,2024),{...record(1,2025),id:'tenant-report',leaseId:'lease-u1',tenantId:'tenant',tenantName:'Jona Beispielfeld'}];
+const initial={modelVersion:2,contactVersion:1,contacts,objects:[object],units,leases,fields:{},rows:[]};
+async function fixture(browser,privateMode=false){
+ const page=await browser.newPage({viewport:{width:1440,height:950}}),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());page.setDefaultTimeout(7500);
+ await page.route('http://localhost/**',route=>{
+  const path=new URL(route.request().url()).pathname;
+  if(path==='/app.js')return route.fulfill({contentType:'text/javascript',body:source});
+  if(path==='/theme.css')return route.fulfill({contentType:'text/css',path:'assets/immocheck-brand-theme.css'});
+  if(path==='/checkbox.css')return route.fulfill({contentType:'text/css',path:'assets/checkbox.css'});
+  return route.fulfill({contentType:'text/html',body:html});
+ });
+ let stored={revision:1,payload:{values:{[DK]:JSON.stringify(initial),[AK]:JSON.stringify(sourceRecords)}}};
+ if(privateMode){
+  await page.exposeFunction('fixturePrivateData',async(namespace,value,revision,owner)=>{
+   assert.equal(namespace,'settlement-state');assert.equal(owner,'fixture-owner');
+   if(value===undefined)return stored;
+   assert.equal(revision,stored.revision);stored={revision:revision+1,payload:value};return {ok:true,revision:stored.revision};
+  });
+  await page.addInitScript(()=>{window.NICAccess={enabled:true,user:{id:'fixture-owner',role:'user'},init:async()=>true,refresh:async()=>true,privateData:(...args)=>window.fixturePrivateData(...args),privateDocuments:async()=>({records:[],keys:[]})};});
+ }else await page.addInitScript(({dk,ak,data,archive})=>{if(!localStorage.getItem(dk))localStorage.setItem(dk,JSON.stringify(data));if(!localStorage.getItem(ak))localStorage.setItem(ak,JSON.stringify(archive));},{dk:DK,ak:AK,data:initial,archive:sourceRecords});
+ const read=async()=>privateMode?JSON.parse(stored.payload.values[DK]):page.evaluate(key=>JSON.parse(localStorage.getItem(key)),DK);
+ const archive=async()=>privateMode?JSON.parse(stored.payload.values[AK]):page.evaluate(key=>JSON.parse(localStorage.getItem(key)),AK);
+ await page.goto(url);await page.locator('#archiveFilterJahr').waitFor({state:'attached'});
+ return {page,errors,read,archive};
+}
+async function allYears(page){
+ await page.locator('[data-page="abrechnungen"]').evaluate(el=>el.click());
+ await page.locator('#archiveFilterJahr').evaluate(el=>{el.value='';el.dispatchEvent(new Event('change'));});
+}
+const row=(page,label)=>page.locator('#settlementArchiveContent .settlement-archive-row').filter({hasText:label});
+async function copy(page,label){
+ await row(page,label).getByRole('button',{name:'Ins Folgejahr übernehmen',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'Abrechnung ins Folgejahr übernehmen'});
+ await dialog.waitFor();await dialog.getByRole('button',{name:'Übernehmen',exact:true}).click();
+ await dialog.waitFor({state:'detached'});await page.locator('#abrechnung.page.active').waitFor({state:'visible'});
+}
+(async()=>{
+ const browser=await (process.env.TEST_WEBKIT==='1'?webkit:chromium).launch({headless:true,...(process.env.TEST_WEBKIT==='1'?{}:{executablePath:process.env.IMMO_CHROMIUM,args:['--no-sandbox']})});
+ try{
+ for(const privateMode of process.env.TEST_WEBKIT==='1'?[false]:[false,true]){
+  const {page,errors,read,archive}=await fixture(browser,privateMode);
+  try{
+   await allYears(page);
+   const eligible=page.getByRole('button',{name:'Ins Folgejahr übernehmen',exact:true});
+   // WE 3 may seed 2027 from 2026, but its 2025 and all renter/older rows must not seed duplicates.
+   assert.equal(await row(page,'2025 · WEG Test · WE 3 · Vermieter gesamt').locator('[data-follow-up]').count(),0);
+   assert.equal(await row(page,'Jona Beispielfeld').locator('[data-follow-up]').count(),0);
+   assert.equal(await row(page,'2024 · WEG Test · WE 1 · Vermieter gesamt').locator('[data-follow-up]').count(),0);
+   const first=row(page,'2025 · WEG Test · WE 1 · Vermieter gesamt');
+   assert.equal(await first.locator('.archive-actions button').first().getAttribute('aria-label'),'Ins Folgejahr übernehmen');
+   await page.setViewportSize({width:390,height:844});
+   const geometry=await first.locator('.archive-actions').evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth,top:[...el.querySelectorAll('button')].map(e=>e.getBoundingClientRect().top)}));
+   assert.ok(geometry.scroll<=geometry.width+1,JSON.stringify(geometry));
+   assert.ok(Math.max(...geometry.top)-Math.min(...geometry.top)<3,'all eight actions in one mobile row');
+   const before=await archive();
+   await first.getByRole('button',{name:'Ins Folgejahr übernehmen'}).click();
+   const dialog=page.getByRole('dialog',{name:'Abrechnung ins Folgejahr übernehmen'});
+   await dialog.getByRole('button',{name:'Abbrechen'}).click();
+   assert.deepEqual((await read()).followUpDrafts??[],[]);
+   await copy(page,'2025 · WEG Test · WE 1 · Vermieter gesamt');
+   assert.equal(await page.locator('#wizardYear').inputValue(),'2026');
+   assert.equal(await page.locator('#wizardFrom').inputValue(),'2026-01-01');
+   assert.equal(await page.locator('#wizardTo').inputValue(),'2026-12-31');
+   assert.equal(await page.locator('#reviewUnit').inputValue(),'WE 1');
+   assert.equal(await page.locator('[data-follow-up-notice]').isVisible(),true);
+   assert.deepEqual(await archive(),before,'source archive unchanged');
+   let draft=await read();assert.equal(draft.followUpDrafts.length,1);
+   const parked=draft.followUpDrafts[0];assert.equal(parked.year,'2026');assert.equal(parked.sourceYear,'2025');
+   assert.equal(parked.rows[0][1][5],'480,00');assert.deepEqual(parked.rows[0][3].meter,{});assert.equal(parked.rows[0][3].ocrOriginal,'');
+   assert.equal(parked.payments[JSON.stringify(['lease-u1','2026-01-01','2026-12-31'])],'1.800,00');
+   const water=page.locator('.review-position-row').filter({has:page.locator('.review-position[value="Wasser"]')});
+   // Inputs are live values; use the known copied first cost row, whose DOM order is retained.
+   const input=page.locator('.review-position-row').filter({has:page.locator('.review-money')}).first().locator('.review-money');
+   await input.fill('3.000,00');await input.press('Tab');
+   await allYears(page);await copy(page,'2025 · WEG Test · WE 2 · Vermieter gesamt');
+   draft=await read();assert.equal(draft.followUpDrafts.length,2);assert.equal(draft.followUpDrafts.find(d=>d.unitId==='u1').rows[0][1][2],'3.000,00');
+   assert.deepEqual(await archive(),before);
+   await allYears(page);await page.reload();await page.locator('#archiveFilterJahr').waitFor({state:'attached'});await allYears(page);
+   assert.equal(await row(page,'2026 · WEG Test · WE 1 · Vermieter gesamt').getByRole('button',{name:'Entwurf öffnen'}).count(),1);
+   await row(page,'2026 · WEG Test · WE 1 · Vermieter gesamt').getByRole('button',{name:'Entwurf öffnen'}).click();
+   await page.locator('#abrechnung.page.active').waitFor({state:'visible'});
+   assert.equal(await page.locator('#reviewUnit').inputValue(),'WE 1');assert.equal((await read()).followUpDrafts.length,2);assert.deepEqual(await archive(),before);
+   if(privateMode)assert.equal(await page.evaluate(key=>localStorage.getItem(key),DK),null,'private account data never written to guest local storage');
+   assert.deepEqual(errors,[]);
+   console.log('PASS',privateMode?'private revisioned storage':'guest storage','follow-up icon, confirmation, copy, periods, previously saved values, multiple drafts, reload, no archive alteration.');
+  }finally{await page.close();}
+ }
+ }finally{await browser.close();}
+})().catch(error=>{console.error(error);process.exit(1);});

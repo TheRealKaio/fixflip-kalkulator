@@ -44,6 +44,8 @@
       return [block,values,marks,clean];
     });
     draft.ocrImportAudit=null;
+    // Working follow-up drafts are private to the demo session, not a published demo template.
+    delete draft.followUpDrafts;delete draft.activeFollowUpId;
     draft.rows=cleanRows(draft.rows);
     const archive=JSON.parse(values[archiveKey]||'[]').map(record=>{
       const {history,mailConfirmations,sentTo,attachmentSignature,pdfId,editData,...recordFields}=record;

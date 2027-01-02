@@ -50,6 +50,27 @@ if($mode==='normal'){
  $residentDraft['leases'][0]['residents'][0]['contactId']='missing';
  try{$validateDraft($residentDraft);throw new RuntimeException('Orphaned resident unexpectedly accepted');}
  catch(InvalidArgumentException $expected){}
+ // Independent next-year drafts stay in the same authenticated state and deletion registry.
+ $followId='a0000000-0000-4000-8000-000000000001';
+ $followModel=(object)['contacts'=>(object)[],'objects'=>[(object)['id'=>'obj']],
+  'units'=>[(object)['id'=>'unit','objectId'=>'obj']],'leases'=>[],
+  'activeFollowUpId'=>$followId,'followUpDrafts'=>[(object)['id'=>$followId,'objectId'=>'obj','unitId'=>'unit',
+   'sourceYear'=>'2025','year'=>'2026','periodStart'=>'2026-01-01','periodEnd'=>'2026-12-31','fields'=>(object)['wizardYear'=>'2026'],
+   'rows'=>[['umlagefaehig',['Wasser','Verbrauch','2.400,00','245','49','480,00'],[],(object)[]]],
+   'references'=>(object)[],'payments'=>(object)[],'manualTemplatePrepared'=>false]]];
+ nic_validate_follow_up_drafts($followModel);
+ check(isset(nic_master_draft_ids($followModel)['followUpDrafts'][$followId]),'follow-up UUID in master deletion registry');
+ $followState=['values'=>['nic-settlement-draft-v1'=>json_encode($followModel,JSON_THROW_ON_ERROR)]];
+ foreach(['edit','billing','archive','step2','step3','step4'] as $required)
+  check(in_array($required,nic_settlement_changed_rules($followState,[]),true),'follow-up save permission '.$required);
+ foreach(['wrong-unit','duplicate','wrong-active','invalid-period'] as $case){
+  $bad=json_decode(json_encode($followModel,JSON_THROW_ON_ERROR),false,64,JSON_THROW_ON_ERROR);
+  if($case==='wrong-unit')$bad->followUpDrafts[0]->unitId='foreign-unit';
+  if($case==='duplicate')$bad->followUpDrafts[]=$bad->followUpDrafts[0];
+  if($case==='wrong-active')$bad->activeFollowUpId='unknown';
+  if($case==='invalid-period')$bad->followUpDrafts[0]->periodEnd='2026-02-31';
+  try{nic_validate_follow_up_drafts($bad);throw new RuntimeException('Invalid follow-up accepted: '.$case);}catch(InvalidArgumentException $expected){}
+ }
  check(nic_coupon_discount(1499,'percent',50)===750,'half cents round up');
  check(nic_coupon_discount(400,'fixed',500)===400,'fixed rebate capped at subtotal');
  check(nic_coupon_discount(1500,'percent',100)===1500,'full discount');
