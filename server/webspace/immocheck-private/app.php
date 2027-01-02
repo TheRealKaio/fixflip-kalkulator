@@ -1827,7 +1827,7 @@ function nic_validate_follow_up_drafts(stdClass $draft): void {
             !is_string($item->objectId??null)||!isset($objects[$item->objectId])||!is_string($item->unitId??null)||
             !isset($units[$item->unitId])||$units[$item->unitId]->objectId!==$item->objectId||
             !is_string($item->sourceYear??null)||!preg_match('/^[1-9][0-9]{3}$/D',$item->sourceYear)||
-            !is_string($item->year??null)||$item->year!==(string)((int)$item->sourceYear+1)||strlen($item->year)!==4||
+            !is_string($item->year??null)||!preg_match('/^[1-9][0-9]{3}$/D',$item->year)||(int)$item->year<=(int)$item->sourceYear||
             !$date($item->periodStart??null)||!$date($item->periodEnd??null)||$item->periodStart>$item->periodEnd||
             !$strings($item->fields??null)||!$strings($item->payments??null)||!(($item->references??null) instanceof stdClass)||
             !is_array($item->rows??null)||!array_is_list($item->rows)||count($item->rows)>1000||

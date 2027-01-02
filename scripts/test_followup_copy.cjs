@@ -7,6 +7,12 @@ assert.deepEqual(next({year:'2025',periodStart:'2025-01-01',periodEnd:'2025-12-3
 assert.equal(next({year:'2023',periodStart:'2023-03-01',periodEnd:'2024-02-29'}).periodEnd,'2025-02-28');
 assert.equal(next({year:'2022',periodStart:'2022-03-01',periodEnd:'2023-02-28'}).periodEnd,'2024-02-29');
 assert.equal(next({year:'2025',periodStart:'2025-02-31',periodEnd:'2025-12-31'}),null);
+assert.deepEqual(next({year:'2025',periodStart:'2025-01-01',periodEnd:'2025-12-31'},'2027'),{year:'2027',periodStart:'2027-01-01',periodEnd:'2027-12-31'});
+assert.equal(next({year:'2023',periodStart:'2023-03-01',periodEnd:'2024-02-29'},2025).periodEnd,'2026-02-28');
+assert.equal(next({year:'2025',periodStart:'2025-01-01',periodEnd:'2025-12-31'},'2025'),null);
+assert.equal(next({year:'2025',periodStart:'2025-01-01',periodEnd:'2025-12-31'},'2024'),null);
+assert.equal(next({year:'2025',periodStart:'2025-01-01',periodEnd:'2025-12-31'},'20'),null);
+assert.equal(next({year:'9998',periodStart:'9998-03-01',periodEnd:'9999-02-28'},9999),null);
 const snapshot=src.slice(src.indexOf('    function followUpSnapshot('),src.indexOf('    function updateFollowUpNotice('));
 const oldLease={id:'lease',unitId:'unit',tenantId:'tenant',start:'2025-01-01',end:'',periods:[]};
 const unit={id:'unit',objectId:'obj',name:'WE1',area:'50'},object={id:'obj',fields:{propertyName:'Objekt'}};

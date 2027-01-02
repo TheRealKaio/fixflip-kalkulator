@@ -44,10 +44,10 @@ async function allYears(page){
  await page.locator('#archiveFilterJahr').evaluate(el=>{el.value='';el.dispatchEvent(new Event('change'));});
 }
 const row=(page,label)=>page.locator('#settlementArchiveContent .settlement-archive-row').filter({hasText:label});
-async function copy(page,label){
- await row(page,label).getByRole('button',{name:'Ins Folgejahr übernehmen',exact:true}).click();
- const dialog=page.getByRole('dialog',{name:'Abrechnung ins Folgejahr übernehmen'});
- await dialog.waitFor();await dialog.getByRole('button',{name:'Übernehmen',exact:true}).click();
+async function copy(page,label,targetYear){
+ await row(page,label).getByRole('button',{name:'Ins Zieljahr übernehmen',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'Abrechnung ins Zieljahr übernehmen'});
+ await dialog.waitFor();if(targetYear)await dialog.getByLabel('Zieljahr',{exact:true}).fill(targetYear);await dialog.getByRole('button',{name:'Übernehmen',exact:true}).click();
  await dialog.waitFor({state:'detached'});await page.locator('#abrechnung.page.active').waitFor({state:'visible'});
 }
 (async()=>{
@@ -57,13 +57,12 @@ async function copy(page,label){
   const {page,errors,read,archive}=await fixture(browser,privateMode);
   try{
    await allYears(page);
-   const eligible=page.getByRole('button',{name:'Ins Folgejahr übernehmen',exact:true});
-   // WE 3 may seed 2027 from 2026, but its 2025 and all renter/older rows must not seed duplicates.
-   assert.equal(await row(page,'2025 · WEG Test · WE 3 · Vermieter gesamt').locator('[data-follow-up]').count(),0);
+   // Even if the immediate next year is occupied, the owner can select a later free year.
+   assert.equal(await row(page,'2025 · WEG Test · WE 3 · Vermieter gesamt').locator('[data-follow-up]').count(),1);
    assert.equal(await row(page,'Jona Beispielfeld').locator('[data-follow-up]').count(),0);
-   assert.equal(await row(page,'2024 · WEG Test · WE 1 · Vermieter gesamt').locator('[data-follow-up]').count(),0);
+   assert.equal(await row(page,'2024 · WEG Test · WE 1 · Vermieter gesamt').locator('[data-follow-up]').count(),1);
    const first=row(page,'2025 · WEG Test · WE 1 · Vermieter gesamt');
-   assert.equal(await first.locator('.archive-actions button').first().getAttribute('aria-label'),'Ins Folgejahr übernehmen');
+   assert.equal(await first.locator('.archive-actions button').first().getAttribute('aria-label'),'Ins Zieljahr übernehmen');
    for(const width of [1440,320,390]){
     await page.setViewportSize({width,height:844});
     const style=await first.locator('.archive-actions').evaluate(el=>{
@@ -86,28 +85,58 @@ async function copy(page,label){
     assert.ok(geometry.buttons.every((b,i)=>!i||b.x>=geometry.buttons[i-1].x+geometry.buttons[i-1].w-1),JSON.stringify({width,geometry}));
    }
    const before=await archive();
-   await first.getByRole('button',{name:'Ins Folgejahr übernehmen'}).click();
-   const dialog=page.getByRole('dialog',{name:'Abrechnung ins Folgejahr übernehmen'});
+   await first.getByRole('button',{name:'Ins Zieljahr übernehmen'}).click();
+   const dialog=page.getByRole('dialog',{name:'Abrechnung ins Zieljahr übernehmen'});
    const heading=dialog.locator('#followUpDialogTitle');
    await heading.evaluate(el=>el.focus());
    assert.equal(await heading.evaluate(el=>getComputedStyle(el).outlineStyle),'none','the non-interactive dialog heading must not have a visible focus frame');
    await page.keyboard.press('Tab');
-   assert.equal(await dialog.getByRole('button',{name:'Abbrechen'}).evaluate(el=>el.matches(':focus-visible')),true,'keyboard focus remains visible on dialog actions');
+   const targetYear=dialog.getByLabel('Zieljahr',{exact:true});
+   await targetYear.focus();
+   assert.equal(await targetYear.evaluate(el=>el.matches(':focus-visible')),true,'keyboard focus remains visible on editable year');
+   assert.equal(await targetYear.inputValue(),'2026');
+   assert.equal(await dialog.getByRole('button',{name:'Vorheriges Zieljahr'}).isDisabled(),true);
+   for(const width of [320,390,1440]){
+    await page.setViewportSize({width,height:844});
+    const layout=await dialog.locator('.follow-up-year-picker').evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth,items:[...el.children].map(c=>{const r=c.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width};})}));
+    assert.ok(layout.scroll<=layout.width+1,JSON.stringify({width,layout}));
+    assert.ok(layout.items.every((v,i)=>!i||v.left>=layout.items[i-1].right-1),JSON.stringify({width,layout}));
+    assert.ok(layout.items[1].width>=40,JSON.stringify({width,layout}));
+   }
+   await page.setViewportSize({width:390,height:844});
+   await dialog.getByRole('button',{name:'Nächstes Zieljahr'}).click();
+   assert.equal(await targetYear.inputValue(),'2027');
+   assert.match(await dialog.innerText(),/2025 für 2027 übernehmen/);
+   await dialog.getByRole('button',{name:'Vorheriges Zieljahr'}).click();
+   assert.equal(await targetYear.inputValue(),'2026');
+   await targetYear.fill('2025');
+   assert.equal(await dialog.getByRole('button',{name:'Übernehmen',exact:true}).isDisabled(),true);
+   await targetYear.fill('20');
+   assert.equal(await dialog.getByRole('button',{name:'Übernehmen',exact:true}).isDisabled(),true);
+   await targetYear.fill('2027');
+   assert.equal(await dialog.getByRole('button',{name:'Übernehmen',exact:true}).isEnabled(),true);
    await dialog.getByRole('button',{name:'Abbrechen'}).click();
    assert.deepEqual((await read()).followUpDrafts??[],[]);
-   await copy(page,'2025 · WEG Test · WE 1 · Vermieter gesamt');
-   assert.equal(await page.locator('#wizardYear').inputValue(),'2026');
-   assert.equal(await page.locator('#wizardFrom').inputValue(),'2026-01-01');
-   assert.equal(await page.locator('#wizardTo').inputValue(),'2026-12-31');
+   await row(page,'2025 · WEG Test · WE 3 · Vermieter gesamt').getByRole('button',{name:'Ins Zieljahr übernehmen'}).click();
+   assert.equal(await dialog.getByLabel('Zieljahr',{exact:true}).inputValue(),'2026');
+   assert.equal(await dialog.getByRole('button',{name:'Übernehmen',exact:true}).isDisabled(),true);
+   assert.match(await dialog.locator('#followUpYearStatus').innerText(),/bereits eine Abrechnung/);
+   await dialog.getByRole('button',{name:'Nächstes Zieljahr'}).click();
+   assert.equal(await dialog.getByRole('button',{name:'Übernehmen',exact:true}).isEnabled(),true);
+   await dialog.getByRole('button',{name:'Abbrechen'}).click();
+   await copy(page,'2025 · WEG Test · WE 1 · Vermieter gesamt','2027');
+   assert.equal(await page.locator('#wizardYear').inputValue(),'2027');
+   assert.equal(await page.locator('#wizardFrom').inputValue(),'2027-01-01');
+   assert.equal(await page.locator('#wizardTo').inputValue(),'2027-12-31');
    assert.equal(await page.locator('#reviewUnit').inputValue(),'WE 1');
    await page.locator('[data-follow-up-notice]').waitFor({state:'visible'});
    assert.match(await page.locator('[data-follow-up-notice]').innerText(),/Aus Abrechnung 2025 übernommen/);
    assert.equal(await page.locator('[data-follow-up-notice]').evaluate(el=>Boolean(el.closest('details'))),false,'notice must remain visible when the mobile stepper is collapsed');
    assert.deepEqual(await archive(),before,'source archive unchanged');
    let draft=await read();assert.equal(draft.followUpDrafts.length,1);
-   const parked=draft.followUpDrafts[0];assert.equal(parked.year,'2026');assert.equal(parked.sourceYear,'2025');
+   const parked=draft.followUpDrafts[0];assert.equal(parked.year,'2027');assert.equal(parked.sourceYear,'2025');
    assert.equal(parked.rows[0][1][5],'480,00');assert.deepEqual(parked.rows[0][3].meter,{});assert.equal(parked.rows[0][3].ocrOriginal,'');
-   assert.equal(parked.payments[JSON.stringify(['lease-u1','2026-01-01','2026-12-31'])],'1.800,00');
+   assert.equal(parked.payments[JSON.stringify(['lease-u1','2027-01-01','2027-12-31'])],'1.800,00');
    await page.locator('.wizard-panel[data-panel="2"]').waitFor({state:'visible'});
    const costGroup=page.locator('[data-toggle-position-section="umlagefaehig"]');
    assert.equal(await costGroup.getAttribute('aria-expanded'),'true','the first populated cost group opens with the copied draft');
@@ -117,10 +146,17 @@ async function copy(page,label){
    draft=await read();assert.equal(draft.followUpDrafts.length,2);assert.equal(draft.followUpDrafts.find(d=>d.unitId==='u1').rows[0][1][2],'3.000,00');
    assert.deepEqual(await archive(),before);
    await allYears(page);await page.reload();await page.locator('#archiveFilterJahr').waitFor({state:'attached'});await allYears(page);
-   assert.equal(await row(page,'2026 · WEG Test · WE 1 · Vermieter gesamt').getByRole('button',{name:'Entwurf öffnen'}).count(),1);
-   await row(page,'2026 · WEG Test · WE 1 · Vermieter gesamt').getByRole('button',{name:'Entwurf öffnen'}).click();
+   assert.equal(await row(page,'2027 · WEG Test · WE 1 · Vermieter gesamt').getByRole('button',{name:'Entwurf öffnen'}).count(),1);
+   await row(page,'2027 · WEG Test · WE 1 · Vermieter gesamt').getByRole('button',{name:'Entwurf öffnen'}).click();
    await page.locator('#abrechnung.page.active').waitFor({state:'visible'});
    assert.equal(await page.locator('#reviewUnit').inputValue(),'WE 1');assert.equal((await read()).followUpDrafts.length,2);assert.deepEqual(await archive(),before);
+   await allYears(page);
+   await first.getByRole('button',{name:'Ins Zieljahr übernehmen'}).click();
+   await dialog.getByLabel('Zieljahr',{exact:true}).fill('2027');
+   await dialog.getByRole('button',{name:'Entwurf öffnen',exact:true}).click();
+   await page.locator('#abrechnung.page.active').waitFor({state:'visible'});
+   assert.equal((await read()).followUpDrafts.length,2,'existing selected-year draft is opened, not duplicated');
+   assert.equal((await read()).followUpDrafts.find(d=>d.unitId==='u1').rows[0][1][2],'3.000,00');
    if(privateMode)assert.equal(await page.evaluate(key=>localStorage.getItem(key),DK),null,'private account data never written to guest local storage');
    assert.deepEqual(errors,[]);
    console.log('PASS',privateMode?'private revisioned storage':'guest storage','follow-up icon, confirmation, copy, periods, previously saved values, multiple drafts, reload, no archive alteration.');
