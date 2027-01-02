@@ -342,7 +342,7 @@ function install(id,equityId){
  // Use one confirmation and recalculation policy for own-use and rental.
  const acquisitionCheckbox=byId(id==='rentLtv'?'rentFinanceAcquisition':'financeAcquisition');
  if(acquisitionCheckbox){
-  let shareBeforeToggle=null;
+  let shareBeforeToggle=null,acquisitionConfirmPending=false;
   acquisitionCheckbox.addEventListener('click',event=>{
    // Remember the current loan before the checkbox changes the financeable
    // basis; changing the checkbox must not accidentally finance ancillary costs.
@@ -351,7 +351,23 @@ function install(id,equityId){
     shareBeforeToggle=Math.max(0,before.base*parseNumber(original.value)/100);
    }
    if(!event.isTrusted||acquisitionCheckbox.checked)return;
-   const accepted=window.confirm('Möchtest du die Kaufnebenkosten wirklich aus deinem Eigenkapital finanzieren?\n\nOhne Mitfinanzierung steigt dein Eigenkapitalbedarf.');
+   const question='Möchtest du die Kaufnebenkosten wirklich aus deinem Eigenkapital finanzieren?\n\nOhne Mitfinanzierung steigt dein Eigenkapitalbedarf.';
+   if(typeof window.NICConfirm==='function'){
+    // Cancel the original trusted toggle synchronously. An accepted sheet
+    // replays the original DOM click once (untrusted, no second prompt), so
+    // the existing calculator and slider change handlers remain authoritative.
+    event.preventDefault();event.stopImmediatePropagation();shareBeforeToggle=null;
+    if(acquisitionConfirmPending)return;
+    const beforeRatio=original.value,beforeEquity=equity.value;
+    acquisitionConfirmPending=true;
+    Promise.resolve(window.NICConfirm(question,{title:'Kaufnebenkosten finanzieren?',action:'Aus Eigenkapital finanzieren'})).then(accepted=>{
+     if(!accepted||!acquisitionCheckbox.isConnected||!original.isConnected||!equity.isConnected)return;
+     if(!acquisitionCheckbox.checked||original.value!==beforeRatio||equity.value!==beforeEquity){window.NICNotice?.('Die Finanzierungsangaben haben sich geändert. Bitte bestätige erneut.');return;}
+     acquisitionCheckbox.click();
+    }).catch(error=>window.NICNotice?.(error.message||'Die Bestätigung konnte nicht geöffnet werden.')).finally(()=>{acquisitionConfirmPending=false;});
+    return;
+   }
+   const accepted=window.confirm(question);
    if(!accepted){
     shareBeforeToggle=null;
     event.preventDefault();

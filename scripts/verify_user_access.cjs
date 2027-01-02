@@ -31,6 +31,16 @@ function environment(enabled,role='admin',totp=false){
  const deleted=environment(true,'user');await deleted.A.init();await deleted.A.deleteOwn();assert.equal(deleted.A.user,null,'deletion clears client login state');
  const protectedAccount=environment(true,'user',true);await protectedAccount.A.init();await protectedAccount.A.startEmailChange('new@example.test');await protectedAccount.A.deleteOwn();assert.equal(protectedAccount.A.user,null);assert.equal(protectedAccount.calls.filter(x=>x.route==='totp-status').length,2);
  const cancelled=environment(true,'user',true);await cancelled.A.init();cancelled.ctx.prompt=()=>null;await assert.rejects(cancelled.A.deleteOwn(),/abgebrochen/);assert(!cancelled.calls.some(x=>x.route==='delete-own-account'),'cancelled factor must prevent deletion');
+ // Lightweight/non-dialog environments keep the old explicit native-confirm
+ // guard. A missing confirmation API must never imply consent.
+ const confirmFixture=environment(false);let asked='';
+ confirmFixture.ctx.confirm=message=>{asked=message;return true;};
+ assert.equal(await confirmFixture.ctx.NICConfirm('Alte Daten bleiben erhalten.',{title:'Übernehmen?',action:'Übernehmen'}),true);
+ assert.equal(asked,'Übernehmen?\n\nAlte Daten bleiben erhalten.');
+ confirmFixture.ctx.confirm=()=>false;
+ assert.equal(await confirmFixture.ctx.NICConfirm('Abbruch prüfen.'),false);
+ delete confirmFixture.ctx.confirm;
+ assert.equal(await confirmFixture.ctx.NICConfirm('Keine Bestätigung verfügbar.'),false);
  const off=environment(false);assert.equal(await off.A.init(),false);assert.equal(await off.A.authorize('pdfDownload'),true);assert.equal(off.calls.length,0);
  await assert.rejects(off.A.uploadMedia(null,'00000000-0000-4000-8000-000000000000'),/Medienuploads sind in dieser Vorschau deaktiviert/);assert.equal(off.calls.length,0,'disabled preview must never transmit media to the production API');
  const mail=environment(true,'user');await mail.A.init();
@@ -87,14 +97,20 @@ assert(source.includes(".nic-auth-dialog input[autocomplete=one-time-code],.nic-
 // Keep field labels separate from their controls, including narrow mobile layouts.
 assert(source.includes(".nic-auth-dialog label > :is(input:not([type=checkbox]),select,textarea){margin-top:8px}"));
 
-// All global notices use German browser hyphenation and normal word boundaries.
+// Global top sheets use German browser hyphenation and preserve full text,
+// with an explicit expandable Details region instead of notice pagination.
 assert(source.includes("(legacyClass?' '+legacyClass:''),lang:'de'"));
 assert(source.includes("white-space:normal;overflow-wrap:break-word;word-break:normal;hyphens:auto;-webkit-hyphens:auto"));
-assert(!source.includes('wordEnd>prefix.length*0.65'),'Do not split normal words at page boundaries');
+assert(source.includes("function fitWords("));
+assert(source.includes("aria-label':'Vollständiger Hinweis'"));
+assert(!source.includes("Hinweisseiten"),'No paginated notice controls');
+assert(source.includes("parseFloat(getComputedStyle(text).lineHeight)"));
+assert(source.includes("window.NICConfirm=showConfirmation;"),'Decisions use a dedicated native dialog');
+assert(source.includes("class:'nic-confirm-sheet'"));
+assert(source.includes("prefers-reduced-motion:reduce"));
 
 // Global notice typography and geometry are independent of inline PDF import notices.
 assert(source.includes('font:400 var(--nic-body-font-size,16px)'));
-assert(!source.includes("const heading=title?element('strong',title)"));
+assert(source.includes('background:#fff'));
 assert(source.includes("cross.setAttribute('stroke-width','1.5')"));
 assert(source.includes('scale(1.0208333333)'));
-assert(source.includes('parseFloat(getComputedStyle(text).lineHeight)*2+0.5'));

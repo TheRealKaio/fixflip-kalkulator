@@ -100,8 +100,11 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
      if(parent.tagName==='DETAILS')parent.open=true;
     }
    });
-   page.once('dialog',dialog=>dialog.accept());
-   await checkbox.uncheck();
+   await checkbox.click();
+   const confirmation=page.getByRole('dialog',{name:'Kaufnebenkosten finanzieren?'});
+   await confirmation.waitFor({state:'visible'});
+   await confirmation.getByRole('button',{name:'Aus Eigenkapital finanzieren',exact:true}).click();
+   await confirmation.waitFor({state:'detached'});
    await page.waitForFunction(()=>Number(document.getElementById('ownEquityInput').value)>=window.model().acquisitionCosts);
    assert.equal(await checkbox.isChecked(),false);
    assert((await state()).debt<restored.debt);
@@ -118,16 +121,20 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 
    await equity.fill('0');
    await verify(0);
-   page.once('dialog',dialog=>dialog.accept());
-   await checkbox.uncheck();
+   await checkbox.click();
+   await confirmation.waitFor({state:'visible'});
+   await confirmation.getByRole('button',{name:'Aus Eigenkapital finanzieren',exact:true}).click();
+   await confirmation.waitFor({state:'detached'});
    await page.waitForFunction(()=>Number(document.getElementById('ownEquityInput').value)>=window.model().acquisitionCosts);
    await checkbox.check();
    assert(Math.abs((await verify(0)).debt-full.debt)<0.01);
 
    await equity.fill('60000');
    const manual=await verify(60000);
-   page.once('dialog',dialog=>dialog.accept());
-   await checkbox.uncheck();
+   await checkbox.click();
+   await confirmation.waitFor({state:'visible'});
+   await confirmation.getByRole('button',{name:'Aus Eigenkapital finanzieren',exact:true}).click();
+   await confirmation.waitFor({state:'detached'});
    await verify(60000);
    await checkbox.check();
    assert(Math.abs((await verify(60000)).debt-manual.debt)<0.01);

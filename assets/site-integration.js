@@ -230,8 +230,14 @@ S.init().then(()=>{const page=document.documentElement.dataset.nicPage||'website
       clear.className='nic-clear-reno';
       clear.innerHTML=deleteIcon;
       clear.setAttribute('aria-label','Sanierungseingaben dieser Maske löschen');
-      clear.addEventListener('click',()=>{
-        if(!window.confirm('Möchtest du die Eingaben dieser Maske wirklich löschen?'))return;
+      clear.addEventListener('click',async()=>{
+        if(clear.disabled)return;
+        clear.disabled=true;
+        const question='Möchtest du die Eingaben dieser Maske wirklich löschen?';
+        try{
+          const accepted=typeof window.NICConfirm==='function'?await window.NICConfirm(question,{title:'Eingaben zurücksetzen?',action:'Zurücksetzen'}):window.confirm(question);
+          if(!accepted||!panel.isConnected)return;
+        }finally{clear.disabled=false;}
         panel.querySelectorAll('#tradeList input.trade-amount, #tradeList input.trade-area').forEach(input=>{
           if(input.disabled)return;
           input.value='0';
@@ -258,8 +264,14 @@ S.init().then(()=>{const page=document.documentElement.dataset.nicPage||'website
       clear.className='nic-clear-reno';
       clear.innerHTML=deleteIcon;
       clear.setAttribute('aria-label','Feste monatliche Ausgaben auf null setzen');
-      clear.addEventListener('click',()=>{
-        if(!window.confirm('Möchtest du die Eingaben dieser Maske wirklich löschen?'))return;
+      clear.addEventListener('click',async()=>{
+        if(clear.disabled)return;
+        clear.disabled=true;
+        const question='Möchtest du die Eingaben dieser Maske wirklich löschen?';
+        try{
+          const accepted=typeof window.NICConfirm==='function'?await window.NICConfirm(question,{title:'Eingaben zurücksetzen?',action:'Zurücksetzen'}):window.confirm(question);
+          if(!accepted||!panel.isConnected)return;
+        }finally{clear.disabled=false;}
         panel.querySelectorAll('#budgetExpensesBody input:not([type="hidden"]):not([type="range"])').forEach(input=>{
           if(input.disabled||input.readOnly)return;
           if(input.type==='checkbox'||input.type==='radio')return;
@@ -293,8 +305,14 @@ S.init().then(()=>{const page=document.documentElement.dataset.nicPage||'website
       clear.className='nic-clear-reno';
       clear.innerHTML=deleteIcon;
       clear.setAttribute('aria-label','Modernisierungseingaben der Vermietung auf null setzen');
-      clear.addEventListener('click',()=>{
-        if(!window.confirm('Möchtest du die Eingaben dieser Maske wirklich löschen?'))return;
+      clear.addEventListener('click',async()=>{
+        if(clear.disabled)return;
+        clear.disabled=true;
+        const question='Möchtest du die Eingaben dieser Maske wirklich löschen?';
+        try{
+          const accepted=typeof window.NICConfirm==='function'?await window.NICConfirm(question,{title:'Eingaben zurücksetzen?',action:'Zurücksetzen'}):window.confirm(question);
+          if(!accepted||!panel.isConnected)return;
+        }finally{clear.disabled=false;}
         panel.querySelectorAll('input.rent-trade-amount,input.rent-trade-area').forEach(input=>{
           if(input.disabled)return;
           input.value='0';

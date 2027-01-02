@@ -197,11 +197,17 @@ async function assertPortfolioInfoDialogs(browser){
      closeStationary:before.top===after.top&&before.left===after.left,scrollable:body.scrollTop>0};
    });
    const {x,y,w,h,vw,vh}=layout;
+   const mobile=vw<=700||(vw<=1023&&vh<=500&&vw>vh);
    if(!first)first=[x,y,w,h];
-   assert([x,y,w,h].every((value,j)=>Math.abs(value-first[j])<1),JSON.stringify({viewport,i,layout}));
    assert(Math.abs(x+w/2-vw/2)<1&&y>=0&&y+h<=vh+1&&layout.closeVisible&&layout.closeStationary,JSON.stringify(layout));
-   if(vw<=451||vh<=431)assert(y>=12&&y<=16.1,JSON.stringify(layout));
-   else assert(Math.abs(y+h/2-vh/2)<1,JSON.stringify(layout));
+   if(mobile){
+    // Unlike the desktop's fixed size, a short mobile explanation takes
+    // only its own height; long explanations scroll up to the sheet cap.
+    assert(Math.abs(y+h-vh)<2&&h<=vh*.9+2&&Math.abs(w-vw)<2,JSON.stringify(layout));
+   }else{
+    assert([x,y,w,h].every((value,j)=>Math.abs(value-first[j])<1),JSON.stringify({viewport,i,layout}));
+    assert(Math.abs(y+h/2-vh/2)<1,JSON.stringify(layout));
+   }
    scrollable ||= layout.scrollable;
    await dialog.getByRole('button',{name:'Schließen',exact:true}).click();
    await dialog.waitFor({state:'detached'});
@@ -371,9 +377,9 @@ async function assertPortfolioTileCustomization(browser){
   const geometry=await dialog.evaluate(el=>{
    const box=el.getBoundingClientRect(),button=el.querySelector('.portfolio-tile-close').getBoundingClientRect(),footer=el.querySelector('.portfolio-tile-dialog-footer').getBoundingClientRect(),body=el.querySelector('.portfolio-tile-dialog-body');
    return {inside:box.left>=0&&box.right<=innerWidth+1&&box.top>=0&&box.bottom<=innerHeight+1,close:button.top>=box.top&&button.bottom<=box.bottom,
-    footer:footer.top>=box.top&&footer.bottom<=box.bottom,scrollable:body.scrollHeight>body.clientHeight,overflow:el.scrollWidth-el.clientWidth};
+    bottomSheet:Math.abs(box.bottom-innerHeight)<2&&box.height<=innerHeight*.9+2,footer:footer.top>=box.top&&footer.bottom<=box.bottom,scrollable:body.scrollHeight>body.clientHeight,overflow:el.scrollWidth-el.clientWidth};
   });
-  assert(geometry.inside&&geometry.close&&geometry.footer&&geometry.scrollable&&geometry.overflow<=1,JSON.stringify(geometry));
+  assert(geometry.inside&&geometry.close&&geometry.bottomSheet&&geometry.footer&&geometry.scrollable&&geometry.overflow<=1,JSON.stringify(geometry));
   await dialog.getByRole('button',{name:'Standard wiederherstellen',exact:true}).click();
   assert.equal(await dialog.locator('input:checked').count(),6);
   await apply().click();await dialog.waitFor({state:'detached'});

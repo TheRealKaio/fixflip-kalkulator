@@ -307,7 +307,12 @@ const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css'
     const excess=await page.evaluate(()=>window.rentalCalculation());
     assert.equal(excess.nonAlloc,350);assert.equal(excess.excessNonAlloc,50);assert.equal(excess.additionalCosts,163.5);
     assert.equal(excess.ownerMonthlyCostsWithoutVacancy,513.5);assert(await page.locator('#rentCostWarning').isVisible());
-    await page.locator('#recalc').click();await page.waitForFunction(()=>window.rentalCalculation().additionalCosts===0);
+    await page.locator('#recalc').click();
+    const resetConfirm=page.getByRole('dialog',{name:'Rechner zurücksetzen?'});
+    await resetConfirm.waitFor({state:'visible'});
+    await resetConfirm.getByRole('button',{name:'Zurücksetzen',exact:true}).click();
+    await resetConfirm.waitFor({state:'detached'});
+    await page.waitForFunction(()=>window.rentalCalculation().additionalCosts===0);
     assert.equal(await page.evaluate(()=>window.rentalCalculation().vacancy),.03);
     assert(!(await extra.isVisible()));assert(!(await page.locator('#rentCostTotal').isVisible()));
 

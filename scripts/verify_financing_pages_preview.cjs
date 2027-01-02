@@ -63,11 +63,12 @@ const parse=v=>Number(String(v).replace(/\./g,'').replace(',','.').replace(/[^\d
     assert(before.checked,'Financed acquisition initially enabled');
     assert(Math.abs(before.percent-100)<0.01,'Initial preview financing display is 100%');
     // Test a real trusted user interaction with a real confirm dialog.
-    let prompts=0;
-    const acceptDialog=async dialog=>{prompts++;await dialog.accept();};
-    page.on('dialog',acceptDialog);
+    const confirmation=page.getByRole('dialog',{name:'Kaufnebenkosten finanzieren?'});
     await page.locator('#'+test.checkbox).focus();
     await page.locator('#'+test.checkbox).press('Space');
+    await confirmation.waitFor({state:'visible'});
+    await confirmation.getByRole('button',{name:'Aus Eigenkapital finanzieren',exact:true}).click();
+    await confirmation.waitFor({state:'detached'});
     await page.waitForTimeout(200);
     const after=await page.evaluate(t=>{
      const c=t.mode==='rent'?window.rentalCalculation():window.model();
@@ -77,8 +78,6 @@ const parse=v=>Number(String(v).replace(/\./g,'').replace(',','.').replace(/[^\d
      return {checked:document.getElementById(t.checkbox).checked,percent:Number(range.value),
       label:output.textContent,total,base:c.financingBase,equity:Number(document.getElementById(t.eq).value)};
     },test);
-    page.off('dialog',acceptDialog);
-    assert.equal(prompts,1,'Checkbox uncheck confirmation shown on actual Pages preview');
     assert.equal(after.checked,false,'Confirmed box unchecked in actual Pages preview');
     assert(after.base<before.base,'Removing financing reduced eligible borrowing base');
     const expected=after.base/after.total*100;

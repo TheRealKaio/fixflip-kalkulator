@@ -4,168 +4,321 @@ const ROOT=new URL('.',document.currentScript.src);
 let config=null,boot=null,user=null,csrf=null,revision=null,authPending=null,requestPending=false,authControlsVersion=0,totpRequiredReady=false,maintenanceActive=false;
 let demoTemplateVersion=0;
 const demoTemplatePreviewKey='nic-preview-demo-template-v1';
-// Keep notifications dismissible even when the action originated inside a modal.
-let dismissNotice;
-function showNotice(message,{persistent=true,legacyClass='',title='',details='',confirmation=null,signalColor=''}={}){
- dismissNotice?.();
- const workspace=document.querySelector('[data-settlement]')?.shadowRoot;
- const modal=[...document.querySelectorAll('dialog:modal'),
-  ...(workspace?.querySelectorAll('dialog:modal')||[])].at(-1);
- const host=modal||document.body;
- const box=element('div',null,{class:'nic-global-notice'+(legacyClass?' '+legacyClass:''),lang:'de'});
- const announcement=element('div',null,{role:persistent?'alert':'status'});
- const text=element('div');
- const close=element('button',null,{type:'button','aria-label':'Hinweis schließen','data-nic-plain-close':''});
+// The shared top sheet is nonmodal. A confirmation belongs to a separate
+// native modal sheet, so informational notices never block the current task.
+let dismissNotice,dismissConfirm,noticeSequence=0;
+function noticeHost(){
+ const workspace=document.querySelector?.('[data-settlement]')?.shadowRoot;
+ const opened=root=>{
+  try{return [...(root?.querySelectorAll('dialog:modal')||[])];}
+  catch{return [...(root?.querySelectorAll('dialog[open]')||[])];}
+ };
+ return [...opened(document),...opened(workspace)].at(-1)||document.body;
+}
+function noticeActiveElement(root=document){
+ let active=root?.activeElement;
+ while(active?.shadowRoot?.activeElement)active=active.shadowRoot.activeElement;
+ return active;
+}
+function noticeCloseButton(label){
+ const close=element('button',null,{type:'button','aria-label':label,'data-nic-plain-close':''});
  const closeIcon=document.createElementNS('http://www.w3.org/2000/svg','svg');
  closeIcon.setAttribute('viewBox','0 0 24 24');closeIcon.setAttribute('aria-hidden','true');
  const cross=document.createElementNS('http://www.w3.org/2000/svg','path');
  cross.setAttribute('d','M6 6l12 12M18 6L6 18');cross.setAttribute('fill','none');cross.setAttribute('stroke','currentColor');cross.setAttribute('stroke-width','1.5');cross.setAttribute('stroke-linecap','round');closeIcon.append(cross);close.append(closeIcon);
  closeIcon.style.cssText='display:block;width:24px;height:24px;flex:none;pointer-events:none';
- close.style.cssText='all:unset;box-sizing:border-box;display:grid;place-items:center;width:44px;height:44px;color:#172033;cursor:pointer;grid-area:close;align-self:center;justify-self:end';
+ close.style.cssText='all:unset;box-sizing:border-box;display:grid;place-items:center;width:44px;height:44px;min-width:44px;min-height:44px;color:#172033;cursor:pointer;grid-area:close;align-self:start;justify-self:end';
  for(const [property,value] of Object.entries({background:'transparent',border:'0',boxShadow:'none',filter:'none',transform:'none',padding:'0',margin:'0'}))close.style.setProperty(property.replace(/[A-Z]/g,c=>'-'+c.toLowerCase()),value,'important');
+ close.style.setProperty('color','#172033','important');
  close.addEventListener('pointerenter',event=>{if(event.pointerType==='mouse')closeIcon.style.transform='scale(1.0208333333)';});
  close.addEventListener('pointerleave',()=>{closeIcon.style.transform='none';});
- const controls=element('div',null,{'aria-label':'Hinweisseiten'});
- const previous=element('button','Zurück',{type:'button'});
- const next=element('button','Weiter',{type:'button'});
- const counter=element('span',null,{'aria-live':'polite'});
- const listeners=new AbortController();
- const {signal}=listeners;
- const focusBefore=host.getRootNode().activeElement;
- const viewport=window.visualViewport;
- let page=0,detailsPage,frame,timer,pages=[];
- const body=[String(title||'').trim().replace(/[.:!?]+$/u,''),String(message??'').trim()].filter(Boolean).join('. ').replace(/\s+/gu,' ');
- box.style.cssText='position:fixed;inset:auto;top:12px;left:50%;transform:translateX(-50%);box-sizing:border-box;z-index:2147483646;margin:0;padding:12px 16px;display:grid;grid-template-columns:minmax(0,1fr) 44px;grid-template-areas:"message close" "controls controls";align-items:start;gap:6px 12px;border:1px solid #b89400;border-radius:12px;background:#fff0a8;color:#172033;box-shadow:none;font:400 var(--nic-body-font-size,16px)/1.45 var(--nic-body-font-family,system-ui,sans-serif);text-align:left;overflow:hidden';
- if(signalColor){box.style.background=signalColor;box.style.borderColor=signalColor;}
- announcement.style.cssText='grid-area:message;min-width:0;align-self:center;overflow-wrap:break-word;word-break:normal;hyphens:auto;-webkit-hyphens:auto';
- text.style.cssText='white-space:normal;overflow-wrap:break-word;word-break:normal;hyphens:auto;-webkit-hyphens:auto';
- announcement.append(text);
- for(const node of [box,announcement,text]){node.style.setProperty('font-size','var(--nic-body-font-size,16px)','important');node.style.setProperty('font-weight','400','important');node.style.setProperty('box-shadow','none','important');node.style.setProperty('filter','none','important');}
- box.style.setProperty('background',signalColor||'var(--nic-highlight-bg,#f7ca43)','important');
- box.style.setProperty('border-color',signalColor||'var(--nic-highlight-bg,#f7ca43)','important');
- controls.style.cssText='grid-area:controls;display:flex;align-items:center;justify-content:space-between;gap:6px';
- for(const button of [previous,next]){
-  button.style.cssText='all:unset;display:inline-flex;align-items:center;min-height:44px;padding-inline:8px;color:inherit;font:inherit;font-weight:650;text-underline-offset:3px;outline:none';
-  for(const [property,value] of Object.entries({'background':'transparent','border':'0','box-shadow':'none','filter':'none','transform':'none'}))button.style.setProperty(property,value,'important');
-  button.addEventListener('focus',()=>{
-   if(button.matches(':focus-visible'))button.style.textDecorationThickness='3px';
-  });
-  button.addEventListener('blur',()=>{button.style.textDecorationThickness='';});
+ return close;
+}
+function noticeText(value){return String(value??'').trim();}
+function noticeType(message,title,kind,persistent,legacyClass,retry){
+ if(['success','warning','info','progress'].includes(kind))return kind;
+ if(retry||/fehler|fehlgeschlagen|ungültig|konnte[n]? nicht|kann nicht|nicht (?:vollständig |sicher |mehr |erneut )?(?:eingelesen|gespeichert|bestätigt|abgeschlossen|übernommen|geladen|gelesen|möglich|verfügbar)|nicht erreichbar|benutzerkonto gewechselt|bitte .*prüf/iu.test(title+' '+message))return 'warning';
+ if(legacyClass==='import-progress-dialog')return 'progress';
+ if(!persistent&&/erfolgreich|gespeichert|übernommen|gelöscht|abgemeldet|gemeldet|geändert/iu.test(title+' '+message))return 'success';
+ return 'info';
+}
+function noticeActionButton(label,primary=false,signalColor=''){
+ const button=element('button',label,{type:'button'});
+ button.style.cssText=primary
+  ?'box-sizing:border-box;min-height:44px;max-width:100%;min-width:0;padding:8px 16px;border:0;border-radius:var(--nic-corner-radius,12px);background:var(--nic-highlight-bg,#f7ca43);color:#172033;font:inherit;font-weight:700;cursor:pointer;white-space:normal;overflow-wrap:anywhere'
+  :'all:unset;box-sizing:border-box;display:inline-flex;justify-content:center;align-items:center;min-height:44px;max-width:100%;min-width:0;padding:8px 12px;color:var(--nic-green,#14624a);font:inherit;font-weight:650;text-decoration:underline;text-underline-offset:3px;cursor:pointer;white-space:normal;text-align:center;overflow-wrap:anywhere';
+ if(primary){button.style.setProperty('background',signalColor||'var(--nic-highlight-bg,#f7ca43)','important');button.style.setProperty('border','0','important');button.style.setProperty('color','#172033','important');}
+ else button.style.setProperty('color','var(--nic-green,#14624a)','important');
+ if(!primary){
+  for(const [property,value] of Object.entries({background:'transparent',border:'0','box-shadow':'none',filter:'none',transform:'none'}))button.style.setProperty(property,value,'important');
  }
- controls.append(previous,counter,next);
- box.append(announcement,close,controls);
- const actions=confirmation?element('div'):null;
- const cancel=confirmation?element('button','Abbrechen',{type:'button'}):null;
- const accept=confirmation?element('button',confirmation.label,{type:'button'}):null;
- let confirmed=false;
- if(actions){
-  box.style.gridTemplateAreas='"message close" "controls controls" "actions actions"';
-  actions.style.cssText='grid-area:actions;display:flex;justify-content:flex-end;align-items:center;gap:12px;flex-wrap:wrap';
-  cancel.style.cssText='all:unset;display:inline-flex;align-items:center;min-height:44px;padding-inline:8px;color:var(--nic-green,#14624a);font:inherit;font-weight:650;text-decoration:underline;text-underline-offset:3px;outline:none;cursor:pointer';
-  cancel.addEventListener('focus',()=>{if(cancel.matches(':focus-visible'))cancel.style.textDecorationThickness='3px';});
-  cancel.addEventListener('blur',()=>{cancel.style.textDecorationThickness='';});
-  accept.style.cssText='box-sizing:border-box;min-height:44px;max-width:100%;padding:8px 16px;border:1px solid #d5ad32;border-radius:var(--nic-corner-radius,22px);background:var(--nic-highlight-bg,#f7ca43);color:#302400;font:inherit;font-weight:700;cursor:pointer';
-  if(signalColor){accept.style.background=signalColor;accept.style.borderColor='currentColor';}
-  accept.addEventListener('focus',()=>{if(accept.matches(':focus-visible'))accept.style.outline='2px solid currentColor';});
-  accept.addEventListener('blur',()=>{accept.style.outline='';});
-  actions.append(cancel,accept);box.append(actions);
- }
+ button.addEventListener('focus',()=>{
+  if(button.matches(':focus-visible')){
+   if(primary){button.style.outline='2px solid currentColor';button.style.outlineOffset='2px';}
+   else button.style.textDecorationThickness='3px';
+  }
+ });
+ button.addEventListener('blur',()=>{button.style.outline='';button.style.outlineOffset='';button.style.textDecorationThickness='';});
+ return button;
+}
+function showNotice(message,{persistent=true,legacyClass='',title='',details='',summary='',kind='',retry=null,signalColor='',confirmation=null}={}){
+ if(confirmation)return showConfirmation(message,{title,action:confirmation.label,signalColor}).then(confirmation.resolve);
+ dismissNotice?.();
+ message=noticeText(message);title=noticeText(title);details=noticeText(details);summary=noticeText(summary);
+ const type=noticeType(message,title,kind,persistent,legacyClass,retry);
+ const host=noticeHost(),modal=host!==document.body?host:null;
+ const focusBefore=noticeActiveElement(host.getRootNode()),viewport=window.visualViewport;
+ const id=++noticeSequence;
+ const box=element('div',null,{class:'nic-global-notice'+(legacyClass?' '+legacyClass:''),lang:'de','data-nic-notice-kind':type});
+ const announcement=element('div',null,{role:type==='warning'?'alert':'status'});
+ const accent=element('span',null,{'aria-hidden':'true'});
+ const icon=element('span',type==='success'?'✓':type==='warning'?'!':'i',{'aria-hidden':'true'});
+ const text=element('div',null,{class:'nic-notice-summary'});
+ const heading=element('strong',null,{class:'nic-notice-heading'});
+ const body=element('div',null,{class:'nic-notice-subtext'});
+ const close=noticeCloseButton('Hinweis schließen');
+ const panel=element('div',null,{id:'nic-notice-details-'+id,class:'nic-notice-details',role:'region','aria-label':'Vollständiger Hinweis',tabindex:'0'});
+ const detailsButton=noticeActionButton('Details');detailsButton.setAttribute('aria-controls',panel.id);detailsButton.setAttribute('aria-expanded','false');
+ const actions=element('div',null,{class:'nic-notice-actions'});
+ const retrySpec=typeof retry==='function'?{run:retry}:retry;
+ const retryButton=typeof retrySpec?.run==='function'?noticeActionButton(retrySpec.label||'Erneut versuchen',true,signalColor):null;
+ const retryStatus=element('p',null,{role:'status',class:'nic-notice-retry-status'});
+ const retryError=element('div',null,{class:'nic-notice-retry-error'});
+ const listeners=new AbortController();const {signal}=listeners;
+ let opened=false,hasMore=false,busy=false,closed=false,retryFailure='',frame,timer;
+ const accentColor=signalColor||'var(--nic-highlight-bg,#f7ca43)';
+ box.style.cssText='position:fixed;inset:auto;top:12px;left:50%;transform:translateX(-50%);box-sizing:border-box;z-index:2147483646;margin:0;padding:12px 12px 12px 16px;display:grid;grid-template-columns:minmax(0,1fr) 44px;grid-template-areas:"message close" "details details" "retryStatus retryStatus" "actions actions";align-items:start;gap:4px 8px;border:1px solid #d9e3de;border-radius:12px;background:#fff;color:#172033;box-shadow:0 6px 16px rgba(32,53,45,.12);font:400 var(--nic-body-font-size,16px)/1.35 var(--nic-body-font-family,system-ui,sans-serif);text-align:left;overflow:auto;overscroll-behavior:contain';
+ box.style.setProperty('background','#fff','important');
+ accent.style.cssText='position:absolute;inset:10px auto 10px 2px;width:4px;border-radius:4px;pointer-events:none';
+ accent.style.background=accentColor;
+ announcement.style.cssText='grid-area:message;min-width:0;align-self:center;display:grid;grid-template-columns:24px minmax(0,1fr);align-items:start;gap:8px';
+ icon.style.cssText='display:grid;place-items:center;width:24px;height:24px;border-radius:50%;font:700 16px/1 system-ui,sans-serif;color:#075c55;background:#e6f4ed';
+ if(type==='warning'){icon.style.background='#fff1c6';icon.style.color='#172033';}
+ if(type==='progress'){icon.textContent='…';}
+ text.style.cssText='min-width:0;white-space:normal;overflow-wrap:break-word;word-break:normal;hyphens:auto;-webkit-hyphens:auto';
+ heading.style.cssText='display:block;font:inherit;font-weight:700;overflow-wrap:break-word;color:'+(type==='success'?'var(--nic-green,#075c55)':'inherit');
+ body.style.cssText='display:block;font:inherit;color:#526174;overflow-wrap:break-word';
+ text.append(heading,body);
+ announcement.append(icon,text);
+ for(const node of [box,announcement,text]){node.style.setProperty('font-size','var(--nic-body-font-size,16px)','important');node.style.setProperty('font-weight','400','important');node.style.setProperty('filter','none','important');}
+ panel.style.cssText='grid-area:details;display:none;min-width:0;max-height:300px;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;padding:10px 4px 6px;border-top:1px solid #d9e3de;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;hyphens:auto;-webkit-hyphens:auto;font:inherit;color:inherit';
+ const detailTitle=element('strong',title||'Hinweis');detailTitle.style.display='block';
+ const detailBody=element('div',message);
+ if(title)panel.append(detailTitle);
+ panel.append(detailBody);
+ if(details){const fileLabel=element('strong','Dateidetails');fileLabel.style.cssText='display:block;margin-top:8px';panel.append(fileLabel,element('div',details));}
+ retryError.style.cssText='display:none;margin-top:8px';panel.append(retryError);
+ actions.style.cssText='grid-area:actions;display:none;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap';
+ if(retryButton)actions.append(retryButton);
+ actions.append(detailsButton);
+ retryStatus.style.cssText='grid-area:retryStatus;display:none;margin:0;color:#526174;font:inherit';
+ box.append(accent,announcement,close,panel,retryStatus,actions);
+ const firstSentence=message.match(/^.*?(?:[.!?](?=\s|$)|\n)/u)?.[0]?.trim()||message;
+ let previewHead=summary||title||firstSentence,previewBody=summary?'':title?message:message.slice(firstSentence.length).trim();
+ if(!previewHead&&previewBody){previewHead=previewBody;previewBody='';}
+ const restore=()=>{
+  if(focusBefore?.isConnected)focusBefore.focus({preventScroll:true});
+ };
  const dismiss=()=>{
-  const focused=box.contains(host.getRootNode().activeElement);
+  if(closed)return;
+  closed=true;
+  const focused=box.contains(noticeActiveElement(host.getRootNode()));
   listeners.abort();clearTimeout(timer);cancelAnimationFrame(frame);box.remove();
   if(dismissNotice===dismiss)dismissNotice=null;
-  if(focused)focusBefore?.focus({preventScroll:true});
-  confirmation?.resolve(confirmed);
+  if(focused)restore();
  };
  dismissNotice=dismiss;
- function renderPage(){
-  text.textContent=pages[page];
-  controls.style.display=pages.length>1?'flex':'none';
-  previous.disabled=page===0;next.disabled=page===pages.length-1;
-  next.textContent=page+1===detailsPage?'Dateidetails':'Weiter';
-  for(const button of [previous,next]){
-   button.style.textDecoration=button.disabled?'none':'underline';
-   button.style.opacity=button.disabled?'0.65':'1';
-   button.style.cursor=button.disabled?'default':'pointer';
+ const setCompact=(head,content)=>{
+  heading.textContent=head;body.textContent=content;
+  heading.style.display=head?'block':'none';body.style.display=content?'block':'none';
+ };
+ // Keep whole words in the two-line overview. Every omitted part remains
+ // available as the original full message, not as artificial notice pages.
+ function fitWords(value,render,fits){
+  const words=value.match(/\S+(?:\s+|$)/gu)||[];
+  let low=0,high=words.length;
+  while(low<high){
+   const mid=Math.ceil((low+high)/2);
+   render(words.slice(0,mid).join('').trimEnd()+' …');
+   if(fits())low=mid;else high=mid-1;
   }
-  counter.textContent=(page+1)+' / '+pages.length;
-  if(accept)accept.disabled=page!==pages.length-1;
+  return low?words.slice(0,low).join('').trimEnd()+' …':'';
+ }
+ function renderCompact(){
+  let clipped=false;
+  const fits=()=>text.offsetHeight<=2*parseFloat(getComputedStyle(text).lineHeight)+1;
+  setCompact(previewHead,'');
+  if(!fits()){
+   const shortened=fitWords(previewHead,head=>setCompact(head,''),fits);
+   setCompact(shortened||(type==='warning'?'Bitte prüfen':'Hinweis'),'');clipped=true;
+  }else if(previewBody){
+   setCompact(previewHead,previewBody);
+   if(!fits()){
+    const shortened=fitWords(previewBody,content=>setCompact(previewHead,content),fits);
+    setCompact(previewHead,shortened);clipped=true;
+   }
+  }
+  hasMore=Boolean(clipped||details||retryFailure||(summary&&(summary!==message||title)));
+  if(hasMore)clearTimeout(timer);
+  if(!hasMore)opened=false;
+  detailsButton.style.display=hasMore?'inline-flex':'none';
+  detailsButton.setAttribute('aria-expanded',String(opened));
+  detailsButton.textContent=opened?'Details schließen':'Details';
+  panel.style.display=opened?'block':'none';
+  actions.style.display=hasMore||retryButton?'flex':'none';
+  retryError.textContent=retryFailure?'Erneuter Versuch: '+retryFailure:'';
+  retryError.style.display=retryFailure?'block':'none';
  }
  function layout(){
+  if(closed||!box.isConnected)return;
   const viewWidth=viewport?.width??document.documentElement.clientWidth;
   const viewHeight=viewport?.height??window.innerHeight;
-  const viewLeft=viewport?.offsetLeft??0;
-  const viewTop=viewport?.offsetTop??0;
+  const viewLeft=viewport?.offsetLeft??0,viewTop=viewport?.offsetTop??0;
   const header=document.querySelector('#nicBrandBar,.nic-brand-bar')||document.querySelector('.app > .hero,body > header');
   const bounds=header?.getBoundingClientRect();
   const fallback=document.querySelector('.app')?.getBoundingClientRect();
   const widthBounds=bounds?.width?bounds:fallback?.width?fallback:null;
-  const left=Math.max(viewLeft+12,widthBounds?.left??0);
-  const right=Math.min(viewLeft+viewWidth-12,widthBounds?.right??Infinity);
-  const zoom=box.currentCSSZoom||1;
-  const available=right>left?right-left:viewWidth-24;
+  const left=Math.max(viewLeft+12,widthBounds?.left??0),right=Math.min(viewLeft+viewWidth-12,widthBounds?.right??Infinity);
+  const zoom=box.currentCSSZoom||1,available=right>left?right-left:viewWidth-24;
   const center=right>left?(left+right)/2:viewLeft+viewWidth/2;
   const below=bounds?.height&&bounds.bottom>viewTop?bounds.bottom+8:viewTop+12;
   const top=viewTop+viewHeight-below>=200?below:viewTop+12;
-  box.style.left=center/zoom+'px';box.style.top=top/zoom+'px';
-  box.style.width=Math.min(600*zoom,available)/zoom+'px';
-  const actionHeight=actions?actions.offsetHeight+12:0;
-  const contentHeight=Math.max(parseFloat(getComputedStyle(text).lineHeight),
-   Math.min(parseFloat(getComputedStyle(text).lineHeight)*2+0.5,(viewTop+viewHeight-top-12)/zoom-86-actionHeight));
-  const chunks=[body,...(details?['Dateidetails · '+details]:[])];
-  pages=[];detailsPage=undefined;
-  for(const [index,chunk] of chunks.entries()){
-   if(index===1)detailsPage=pages.length;
-   let remaining=chunk;
-   do {
-    text.textContent=remaining;
-    if(text.offsetHeight<=contentHeight){pages.push(remaining);break;}
-    const chars=Array.from(remaining);
-    let low=1,high=chars.length;
-    while(low<high){
-     const mid=Math.ceil((low+high)/2);
-     text.textContent=chars.slice(0,mid).join('');
-     if(text.offsetHeight<=contentHeight)low=mid;else high=mid-1;
-    }
-    // Prefer complete words at page boundaries; use code-point offsets for Unicode.
-    const prefix=chars.slice(0,low).join('');
-    let end=prefix.length;
-    if(!/^\s/u.test(remaining.slice(end))&&!/\s$/u.test(prefix)){
-     const wordEnd=prefix.search(/\s+\S*$/u);
-     if(wordEnd>0)end=wordEnd;
-    }
-    pages.push(remaining.slice(0,end).trimEnd());
-    remaining=remaining.slice(end).trimStart();
-   }while(remaining);
-  }
-  page=Math.min(page,pages.length-1);
-  renderPage();
+  box.style.left=center/zoom+'px';box.style.top='max('+top/zoom+'px,calc(env(safe-area-inset-top,0px) + 8px))';
+  box.style.width=Math.max(0,Math.min(600*zoom,available))/zoom+'px';
+  const actualTop=Math.max(top,box.getBoundingClientRect().top);
+  const maxHeight=Math.max(44,(viewTop+viewHeight-actualTop-12)/zoom);
+  box.style.maxHeight=maxHeight+'px';
+  renderCompact();
+  const reserve=Math.max(44,announcement.offsetHeight)+actions.offsetHeight+retryStatus.offsetHeight+38;
+  panel.style.maxHeight=Math.max(60,Math.min(320,maxHeight-reserve))+'px';
  }
+ const scheduleLayout=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(layout);};
+ const scheduleDismiss=()=>{
+  clearTimeout(timer);
+  if(!closed&&!persistent&&type!=='warning'&&type!=='progress'&&!hasMore&&!retryButton&&!box.matches(':hover')&&!box.contains(noticeActiveElement(host.getRootNode())))timer=setTimeout(dismiss,6000);
+ };
  close.addEventListener('click',dismiss);
- cancel?.addEventListener('click',dismiss);
- accept?.addEventListener('click',()=>{if(!accept.disabled){confirmed=true;dismiss();}});
- previous.addEventListener('click',()=>{if(page>0){page--;renderPage();if(previous.disabled)next.focus();}});
- next.addEventListener('click',()=>{if(page<pages.length-1){page++;renderPage();if(next.disabled)previous.focus();}});
+ detailsButton.addEventListener('click',()=>{if(hasMore){opened=!opened;layout();if(opened)panel.scrollTop=0;}});
+ retryButton?.addEventListener('click',async()=>{
+  if(busy||closed)return;
+  busy=true;retryButton.disabled=true;retryButton.style.opacity='.65';
+  retryStatus.style.display='block';retryStatus.textContent='Wird erneut versucht …';
+  layout();
+  try{
+   const result=await retrySpec.run();
+   if(closed)return;
+   // A retry only clears the error after explicit confirmation by its
+   // caller; an undefined return does not imply a successful save.
+   if(result===true||result?.ok===true){dismiss();return;}
+   retryFailure=noticeText(result?.message)||'Der erneute Versuch wurde nicht bestätigt.';
+   retryStatus.textContent='Erneuter Versuch nicht bestätigt.';
+  }catch(error){if(!closed){retryFailure=noticeText(error?.message||error);retryStatus.textContent='Erneuter Versuch fehlgeschlagen.';}}
+  finally{if(!closed){busy=false;retryButton.disabled=false;retryButton.style.opacity='';layout();}}
+ });
+ box.addEventListener('pointerenter',()=>clearTimeout(timer),{signal});
+ box.addEventListener('pointerleave',scheduleDismiss,{signal});
+ box.addEventListener('focusin',()=>clearTimeout(timer),{signal});
+ box.addEventListener('focusout',()=>queueMicrotask(scheduleDismiss),{signal});
  window.addEventListener('keydown',event=>{
-  if(event.key==='Escape'&&box.isConnected){
-   event.preventDefault();event.stopPropagation();dismiss();
-  }
+  if(event.key==='Escape'&&box.isConnected){event.preventDefault();event.stopPropagation();dismiss();}
  },{capture:true,signal});
  modal?.addEventListener('close',dismiss,{once:true,signal});
- const scheduleLayout=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(layout);};
  window.addEventListener('resize',scheduleLayout,{signal});
  viewport?.addEventListener('resize',scheduleLayout,{signal});
  viewport?.addEventListener('scroll',scheduleLayout,{signal});
  if(typeof box.showPopover==='function')box.setAttribute('popover','manual');
  host.append(box);
- if(box.hasAttribute('popover'))box.showPopover();
- layout();
- if(!persistent&&pages.length===1)timer=setTimeout(dismiss,6000);
+ if(box.hasAttribute('popover')){try{box.showPopover();}catch{box.removeAttribute('popover');}}
+ layout();scheduleDismiss();
  box.dismiss=dismiss;
  return box;
 }
+function showConfirmation(message,{title='',action='Bestätigen',signalColor=''}={}){
+ dismissNotice?.();dismissConfirm?.();
+ title=noticeText(title)||'Bitte bestätigen';message=noticeText(message);
+ // Keep lightweight/legacy runtime fixtures and older browsers safe without
+ // requiring any modal DOM APIs or accidentally granting a confirmation.
+ if(typeof document.createElement?.('dialog')?.showModal!=='function')return Promise.resolve(typeof window.confirm==='function'&&window.confirm(title+'\n\n'+message)===true);
+ return new Promise(resolve=>{
+  const host=noticeHost(),parentModal=host!==document.body?host:null,viewport=window.visualViewport;
+  const id=++noticeSequence,focusBefore=noticeActiveElement(host.getRootNode());
+  const dialog=element('dialog',null,{class:'nic-confirm-sheet',lang:'de','aria-labelledby':'nic-confirm-title-'+id,'aria-describedby':'nic-confirm-text-'+id});
+  const style=element('style',`.nic-confirm-sheet::backdrop{background:rgba(24,36,45,.42)}
+   .nic-confirm-sheet{transition:none!important;animation:none}
+   .nic-confirm-sheet [data-nic-plain-close]{outline:none!important}
+   @keyframes nic-confirm-sheet-enter{from{transform:translate(-50%,100%);opacity:.92}to{transform:translate(-50%,0);opacity:1}}
+   @media(max-width:700px),(orientation:landscape) and (max-width:1023px) and (max-height:500px){.nic-confirm-sheet[open]{animation:nic-confirm-sheet-enter .2s ease-out both}}
+   @media(prefers-reduced-motion:reduce){.nic-confirm-sheet[open]{animation:none!important}}
+  `);
+  const handle=element('span',null,{'aria-hidden':'true'});
+  const header=element('header');
+  const heading=element('h2',title,{id:'nic-confirm-title-'+id});
+  const close=noticeCloseButton('Schließen');
+  const content=element('div',message,{id:'nic-confirm-text-'+id,tabindex:'0'});
+  const footer=element('footer');
+  const cancel=element('button','Abbrechen',{type:'button',autofocus:''});
+  const accept=noticeActionButton(noticeText(action)||'Bestätigen',true,signalColor);
+  const listeners=new AbortController();const {signal}=listeners;
+  let closed=false,frame,observer;
+  dialog.style.cssText='position:fixed;inset:auto;box-sizing:border-box;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:12px;margin:0;padding:18px;border:1px solid #d9e3de;border-radius:16px;background:#fff;color:#172033;width:min(560px,calc(100% - 24px));max-width:none;overflow:auto;overscroll-behavior:contain;text-align:left;font:400 var(--nic-body-font-size,16px)/1.45 var(--nic-body-font-family,system-ui,sans-serif);box-shadow:0 16px 40px rgba(20,37,42,.18)';
+  handle.style.cssText='display:none;width:40px;height:4px;background:#c4ceca;border-radius:4px;justify-self:center';
+  header.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:8px';
+  heading.style.cssText='margin:0;min-width:0;font:700 var(--nic-h2-font-size,20px)/1.25 var(--nic-body-font-family,system-ui,sans-serif);color:inherit;overflow-wrap:anywhere;outline:none';
+  close.style.gridArea='auto';header.append(heading,close);
+  content.style.cssText='min-width:0;min-height:48px;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;white-space:pre-wrap;overflow-wrap:anywhere;hyphens:auto;-webkit-hyphens:auto';
+  footer.style.cssText='display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;align-items:center';
+  cancel.style.cssText='box-sizing:border-box;min-height:44px;max-width:100%;padding:8px 16px;border:1px solid var(--nic-green,#075c55);border-radius:var(--nic-corner-radius,12px);background:#fff;color:var(--nic-green,#075c55);font:inherit;font-weight:650;cursor:pointer;white-space:normal';
+  cancel.style.setProperty('background','#fff','important');cancel.style.setProperty('border','1px solid var(--nic-green,#075c55)','important');cancel.style.setProperty('color','var(--nic-green,#075c55)','important');
+  footer.append(cancel,accept);dialog.append(style,handle,header,content,footer);
+  const finish=value=>{
+   if(closed)return;
+   closed=true;listeners.abort();cancelAnimationFrame(frame);observer?.disconnect();
+   if(dialog.open)dialog.close();dialog.remove();
+   if(focusBefore?.isConnected)focusBefore.focus({preventScroll:true});
+   if(dismissConfirm===abort)dismissConfirm=null;
+   resolve(value===true);
+  };
+  const abort=()=>finish(false);
+  dismissConfirm=abort;
+  function layout(){
+   if(closed||!dialog.isConnected)return;
+   const vw=viewport?.width??document.documentElement.clientWidth,vh=viewport?.height??window.innerHeight;
+   const vx=viewport?.offsetLeft??0,vy=viewport?.offsetTop??0,zoom=dialog.currentCSSZoom||1;
+   const landscape=window.matchMedia('(orientation:landscape) and (max-width:1023px) and (max-height:500px)').matches;
+   const mobile=window.matchMedia('(max-width:700px), (orientation:landscape) and (max-width:1023px) and (max-height:500px)').matches;
+   const stacked=mobile&&!landscape;
+   dialog.style.width=(mobile?Math.max(0,vw-16):Math.min(Math.max(0,vw-24),560*zoom))/zoom+'px';
+   dialog.style.maxHeight=Math.max(44,Math.min(vh-16,vh*.92)/zoom)+'px';
+   dialog.style.left=(vx+vw/2)/zoom+'px';
+   dialog.style.top=mobile?'auto':(vy+vh/2)/zoom+'px';
+   dialog.style.bottom=mobile?Math.max(0,(document.documentElement.clientHeight-(vy+vh))/zoom)+'px':'auto';
+   dialog.style.transform=mobile?'translateX(-50%)':'translate(-50%,-50%)';
+   dialog.style.gridTemplateRows=mobile?'auto auto minmax(0,1fr) auto':'auto minmax(0,1fr) auto';
+   dialog.style.paddingBottom=mobile?'max(18px,env(safe-area-inset-bottom,0px))':'18px';dialog.style.borderRadius=mobile?'16px 16px 0 0':'16px';
+   handle.style.display=mobile?'block':'none';footer.style.flexDirection=stacked?'column':'row';
+   cancel.style.width=accept.style.width=stacked?'100%':'auto';
+  }
+  const schedule=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(layout);};
+  cancel.addEventListener('click',abort);close.addEventListener('click',abort);accept.addEventListener('click',()=>finish(true));
+  dialog.addEventListener('cancel',e=>{e.preventDefault();abort();},{signal});
+  dialog.addEventListener('close',abort,{once:true,signal});
+  parentModal?.addEventListener('close',abort,{once:true,signal});
+  window.addEventListener('resize',schedule,{signal});viewport?.addEventListener('resize',schedule,{signal});viewport?.addEventListener('scroll',schedule,{signal});
+  host.append(dialog);
+  if(typeof dialog.showModal!=='function'){
+   const answer=window.confirm(title+'\n\n'+message);finish(answer);return;
+  }
+  try{
+   dialog.showModal();layout();cancel.focus({preventScroll:true});
+   if(typeof MutationObserver!=='undefined'){
+    observer=new MutationObserver(()=>{if(!dialog.isConnected)abort();});
+    for(let node=dialog;node;node=node.parentNode||node.host)observer.observe(node,{childList:true});
+   }
+  }catch{abort();}
+ });
+}
 window.NICNotice=showNotice;
-window.NICConfirm=(message,{title='',action='Bestätigen',signalColor=''}={})=>new Promise(resolve=>showNotice(message,{title,signalColor,confirmation:{label:action,resolve}}));
+window.NICConfirm=showConfirmation;
 function showMaintenance(){
  maintenanceActive=true;
  if(document.getElementById('nic-maintenance-overlay'))return;

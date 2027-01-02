@@ -62,7 +62,11 @@ const normal=text=>text.replace(/€/g,'EUR').replace(/\s+/g,' ').replace(/-\s+/
    await page.waitForFunction(()=>!flipReportAssessment(model()).ready);
    assert.match((await state()).assessment.text,/Verkaufspreis-Annahme/);
    await page.locator('#projectGoalsSection').evaluate(el=>el.open=true);
-   page.once('dialog',dialog=>dialog.accept());await page.locator('[data-vk-source="project"]').click();
+   await page.locator('[data-vk-source="project"]').click();
+   const transferConfirm=page.getByRole('dialog',{name:'Verkaufspreis übernehmen?'});
+   await transferConfirm.waitFor({state:'visible'});
+   await transferConfirm.getByRole('button',{name:'Übernehmen',exact:true}).click();
+   await transferConfirm.waitFor({state:'detached'});
    await page.waitForTimeout(150);
    assert.equal((await state()).assessment.ready,false,'Benchmark cannot stand in for own sale-price assumption');
    await field('targetProfit',25000);await field('targetMargin',10);await field('targetRoi',15);

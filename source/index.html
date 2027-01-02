@@ -6121,13 +6121,16 @@ function resetDealCalculatorToDefaults(){
   initializeReferenceInterest();
 }
 
-$("recalc").addEventListener("click",()=>{
+// The common app-level confirmation controls the presentation; native fallback
+// is retained for standalone/offline fixtures without the shared access script.
+window.NICCalculatorDecision=(message,title,action)=>typeof window.NICConfirm==="function"?window.NICConfirm(message,{title,action}):Promise.resolve(confirm(message));
+$("recalc").addEventListener("click",async()=>{
   const mode=currentDealType();
   const label = mode==="budget"
     ? "Budget-Rechner"
     : (mode==="own" ? "Eigennutzungs-Rechner" : "Fix-&-Flip-Rechner");
-  const ok=confirm("Möchtest du wirklich alle Eingaben im " + label + " auf die initialen Standardwerte zurücksetzen?");
-  if(!ok) return;
+  const ok=await window.NICCalculatorDecision("Möchtest du wirklich alle Eingaben im " + label + " auf die initialen Standardwerte zurücksetzen?","Rechner zurücksetzen?","Zurücksetzen");
+  if(!ok||currentDealType()!==mode) return;
 
   if(mode==="budget"){
     resetBudgetCalculatorToDefaults();
@@ -6150,9 +6153,10 @@ $("openReno").addEventListener("click",()=>{
   $("openReno").setAttribute("aria-expanded",opening ? "true" : "false");
   $("openReno").setAttribute("aria-label",opening ? "Sanierungsgewerke schließen" : "Sanierungsgewerke öffnen");
 });
-$("resetTrades").addEventListener("click",()=>{
-  const ok = confirm("Möchtest du wirklich alle Sanierungswerte auf die Standardwerte zurücksetzen?");
-  if(!ok) return;
+$("resetTrades").addEventListener("click",async()=>{
+  const mode=currentDealType();
+  const ok=await window.NICCalculatorDecision("Möchtest du wirklich alle Sanierungswerte auf die Standardwerte zurücksetzen?","Sanierungswerte zurücksetzen?","Zurücksetzen");
+  if(!ok||currentDealType()!==mode) return;
 
   // m²-basierte Standardpositionen zurücksetzen.
   // Pauschal-/Stückpositionen inklusive ihrer evtl. erfassten Flächen vollständig auf 0 setzen.
@@ -7127,11 +7131,12 @@ if ("serviceWorker" in navigator) {
 
   const resetButton=document.getElementById("resetTrades");
   if(resetButton){
-    resetButton.addEventListener("click",function(event){
+    resetButton.addEventListener("click",async function(event){
       event.preventDefault();
       event.stopImmediatePropagation();
-      const ok=confirm("Möchtest du wirklich alle Sanierungswerte in diesem Rechner auf 0 zurücksetzen?");
-      if(!ok) return;
+      const mode=renoMode();
+      const ok=await window.NICCalculatorDecision("Möchtest du wirklich alle Sanierungswerte in diesem Rechner auf 0 zurücksetzen?","Sanierungswerte zurücksetzen?","Zurücksetzen");
+      if(!ok||renoMode()!==mode) return;
       initializeTrades(true);
       if($("buffer")) $("buffer").value="";
       const currentMode=renoMode();
@@ -8302,7 +8307,7 @@ if ("serviceWorker" in navigator) {
   }
 
   document.querySelectorAll(".flip-sale-benchmark[data-vk-source]").forEach(function(button){
-    button.addEventListener("click",function(){
+    button.addEventListener("click",async function(){
       if(currentDealType()!=="flip") return;
 
       const source=button.dataset.vkSource;
@@ -8311,8 +8316,8 @@ if ("serviceWorker" in navigator) {
 
       const rounded=Math.round(value);
       const label=labels[source] || "diesen Wert";
-      const ok=confirm("Möchtest du "+eur(rounded)+" aus „"+label+"“ als VK nach Sanierung übernehmen?");
-      if(!ok) return;
+      const ok=await window.NICCalculatorDecision("Möchtest du "+eur(rounded)+" aus „"+label+"“ als VK nach Sanierung übernehmen?","Verkaufspreis übernehmen?","Übernehmen");
+      if(!ok||currentDealType()!=="flip"||Math.round(transferValue(source))!==rounded) return;
 
       const field=document.getElementById("flipSaleTarget");
       if(!field) return;
@@ -8736,12 +8741,12 @@ if ("serviceWorker" in navigator) {
   });
 
   if(recalc){
-    recalc.addEventListener("click",function(event){
+    recalc.addEventListener("click",async function(event){
       if(!rentActive) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      const ok=confirm("Möchtest du wirklich alle Eingaben im Vermietungs-Rechner auf die initialen Standardwerte zurücksetzen?");
-      if(!ok) return;
+      const ok=await window.NICCalculatorDecision("Möchtest du wirklich alle Eingaben im Vermietungs-Rechner auf die initialen Standardwerte zurücksetzen?","Rechner zurücksetzen?","Zurücksetzen");
+      if(!ok||!rentActive) return;
       clearRent();
     },true);
   }
@@ -8806,7 +8811,7 @@ if ("serviceWorker" in navigator) {
     }));
     sync();
   }
-  function reset(ask=true){if(ask&&!confirm('Möchtest du wirklich alle Sanierungswerte der Vermietung auf 0 zurücksetzen?'))return; localStorage.removeItem(manualTotalKey);trades.forEach(t=>{vals[t.key]=0;manual.delete(t.key);localStorage.removeItem(RP+'trade_'+t.key);localStorage.removeItem(RP+'manual_'+t.key);const h=fixedTradeHints[t.name];if(h&&h.areaKey)localStorage.removeItem(areaKey(h));});localStorage.removeItem(RP+'buffer');if($r('rentRenoBuffer'))$r('rentRenoBuffer').value='';render();sync();}
+  async function reset(ask=true){if(ask&&!await window.NICCalculatorDecision('Möchtest du wirklich alle Sanierungswerte der Vermietung auf 0 zurücksetzen?','Sanierungswerte zurücksetzen?','Zurücksetzen'))return; localStorage.removeItem(manualTotalKey);trades.forEach(t=>{vals[t.key]=0;manual.delete(t.key);localStorage.removeItem(RP+'trade_'+t.key);localStorage.removeItem(RP+'manual_'+t.key);const h=fixedTradeHints[t.name];if(h&&h.areaKey)localStorage.removeItem(areaKey(h));});localStorage.removeItem(RP+'buffer');if($r('rentRenoBuffer'))$r('rentRenoBuffer').value='';render();sync();}
   window.resetRentRenoV8300=reset;
   // Match owner-use: a direct amount is the final total, including any buffer.
   const totalInput=$r('rentRenovation');

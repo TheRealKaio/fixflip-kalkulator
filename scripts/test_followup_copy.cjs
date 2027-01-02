@@ -35,3 +35,44 @@ console.log('PASS: independent following-year snapshot, leap dates, exact signed
  await c.discardBlockingBilling(async()=>{},()=>true);assert.equal(clear,1);assert.equal(c.settlementPayments.p,undefined);assert.equal(c.settlementPayments.q,77);assert.equal(c.followUpDrafts,parked);assert.equal(c.settlementArchive[0].editing,false);assert.equal(c.settlementArchive[0].pdfId,'pdf');
  console.log('PASS: conflict reset rollback, unrelated payments and parked drafts, archive PDF retained.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+
+// All settlement decisions use the shared asynchronous confirmation. A positive
+// answer belongs only to the same account, storage mode and unchanged action.
+(async()=>{
+ const vm=require('node:vm');
+ const body=src.slice(src.indexOf('  let settlementConfirmationPending='),src.indexOf('  // Only application-owned browser keys'));
+ let response,opened=0,opts,valid=true;
+ const user={id:'owner-a'},store={owner:user.id},demo={};
+ const c=vm.createContext({
+  privateSettlementStore:store,storageOwner:user.id,demoStore:demo,
+  settlementPalette:{yellow:'#fa0'},
+  window:{NICAccess:{user},NICConfirm:(message,options)=>{opened++;opts={message,...options};return new Promise(resolve=>{response=resolve;});},confirm(){throw Error('Native fallback not expected');}}
+ });
+ vm.runInContext(body,c);
+ let pending=c.confirmSettlementAction('Entwurf wirklich löschen?','Entwurf löschen','Löschen',()=>valid);
+ assert.equal(opts.message,'Entwurf wirklich löschen?');assert.equal(opts.title,'Entwurf löschen');assert.equal(opts.action,'Löschen');assert.equal(opts.signalColor,'#fa0');
+ assert.equal(await c.confirmSettlementAction('Anderer Vorgang','Titel','OK'),false);
+ assert.equal(opened,1,'A second action may not queue another confirmation');
+ response(false);assert.equal(await pending,false,'Cancelling does not authorize mutation');
+ pending=c.confirmSettlementAction('Ja?','Titel','OK');response(true);assert.equal(await pending,true);
+ pending=c.confirmSettlementAction('Ja?','Titel','OK');user.id='owner-b';response(true);
+ assert.equal(await pending,false,'A positive answer may not cross account boundaries');
+ user.id='owner-a';
+ pending=c.confirmSettlementAction('Ja?','Titel','OK');c.privateSettlementStore={owner:user.id};response(true);
+ assert.equal(await pending,false,'A positive answer may not cross a recreated store');
+ c.privateSettlementStore=store;
+ pending=c.confirmSettlementAction('Ja?','Titel','OK');c.demoStore={};response(true);
+ assert.equal(await pending,false,'A positive answer may not cross demo mode boundaries');
+ c.demoStore=demo;
+ pending=c.confirmSettlementAction('Ja?','Titel','OK',()=>valid);valid=false;response(true);
+ assert.equal(await pending,false,'A stale target may not be changed');
+ valid=true;
+ c.window.NICConfirm=()=>{throw Error('Sheet unavailable');};
+ assert.equal(await c.confirmSettlementAction('Ja?','Titel','OK'),false,'A component failure is a denial, not an automatic confirmation');
+ delete c.window.NICConfirm;
+ c.window.confirm=message=>message==='OK';
+ assert.equal(await c.confirmSettlementAction('OK','Titel','OK'),true,'Standalone embed uses native prompt when the shared UI is absent');
+ assert.equal(await c.confirmSettlementAction('NO','Titel','OK'),false);
+ console.log('PASS: shared asynchronous confirmations, cancellation, overlapping operations, stale account/store/demo/target rejection and embedded fallback.');
+})().catch(error=>{console.error(error);process.exitCode=1;});

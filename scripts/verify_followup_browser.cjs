@@ -96,14 +96,27 @@ async function copy(page,label,targetYear){
    assert.equal(await targetYear.evaluate(el=>el.matches(':focus-visible')),true,'keyboard focus remains visible on editable year');
    assert.equal(await targetYear.inputValue(),'2026');
    assert.equal(await dialog.getByRole('button',{name:'Vorheriges Zieljahr'}).isDisabled(),true);
-   for(const width of [320,390,1440]){
-    await page.setViewportSize({width,height:844});
+   for(const [width,height,mobile] of [[320,680,true],[390,844,true],[844,390,true],[844,250,true],[1440,844,false]]){
+    await page.setViewportSize({width,height});
     const layout=await dialog.locator('.follow-up-year-picker').evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth,items:[...el.children].map(c=>{const r=c.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width};})}));
     assert.ok(layout.scroll<=layout.width+1,JSON.stringify({width,layout}));
     assert.ok(layout.items.every((v,i)=>!i||v.left>=layout.items[i-1].right-1),JSON.stringify({width,layout}));
     assert.ok(layout.items[1].width>=40,JSON.stringify({width,layout}));
+    const geometry=await dialog.evaluate(el=>{const r=el.getBoundingClientRect();const style=getComputedStyle(el);return {left:r.left,right:r.right,bottom:r.bottom,top:r.top,height:r.height,vw:innerWidth,vh:innerHeight,scrollable:el.scrollHeight>el.clientHeight,animation:style.animationName};});
+    assert.ok(geometry.left>=-1&&geometry.right<=geometry.vw+1&&geometry.top>=0&&geometry.bottom<=geometry.vh+1,JSON.stringify({width,geometry}));
+    if(mobile){
+     assert.ok(Math.abs(geometry.bottom-geometry.vh)<2&&geometry.height<=geometry.vh*.9+2,JSON.stringify({width,geometry}));
+     assert.equal(geometry.animation,'nic-settlement-sheet-enter');
+     if(height===250)assert.equal(geometry.scrollable,true,'the content exceeds the short landscape viewport and can scroll');
+    }else{
+     assert.ok(geometry.top>0&&geometry.bottom<geometry.vh,JSON.stringify(geometry));
+     assert.equal(geometry.animation,'none');
+    }
    }
    await page.setViewportSize({width:390,height:844});
+   await page.emulateMedia({reducedMotion:'reduce'});
+   assert.equal(await dialog.evaluate(el=>getComputedStyle(el).animationName),'none','reduced motion disables the bottom-sheet animation');
+   await page.emulateMedia({reducedMotion:'no-preference'});
    await dialog.getByRole('button',{name:'Nächstes Zieljahr'}).click();
    assert.equal(await targetYear.inputValue(),'2027');
    assert.match(await dialog.innerText(),/2025 für 2027 übernehmen/);

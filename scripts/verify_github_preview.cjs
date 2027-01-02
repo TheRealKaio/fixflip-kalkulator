@@ -671,12 +671,16 @@ async function addEditorialEntries(page){
    assert.equal(await contacts.locator('#contactOverview .contact-delete').count(),0,'Overview has no delete buttons');
    await mariaEdit.click();
    const removeContact = contacts.locator('#contactEntryBody').getByRole('button',{name:'Maria Test löschen',exact:true});
-   page.once('dialog',dialog=>dialog.dismiss());
+   const contactConfirmation=page.locator('.nic-confirm-sheet');
    await removeContact.click();
+   await contactConfirmation.waitFor();
+   await contactConfirmation.getByRole('button',{name:'Abbrechen',exact:true}).click();
+   await contactConfirmation.waitFor({state:'detached'});
    assert.equal(await mariaEdit.count(),1,'Cancel leaves the contact intact');
    assert.equal(await removeContact.isVisible(),true);
-   page.once('dialog',dialog=>dialog.accept());
    await removeContact.click();
+   await contactConfirmation.waitFor();
+   await contactConfirmation.getByRole('button',{name:'Löschen',exact:true}).click();
    await mariaEdit.waitFor({state:'detached'});
    await page.reload();
    await openContacts();

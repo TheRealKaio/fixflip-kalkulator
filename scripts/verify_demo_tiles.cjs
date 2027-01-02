@@ -76,6 +76,11 @@ async function run(browserType,options){
     }));
     assert(layout.every(b=>b.height>=44&&b.icon>=22&&b.within),person+' '+width+' containment '+JSON.stringify(layout));
     const box=await modal.boundingBox();assert(box.x>=0&&box.x+box.width<=width+1);
+    // Finish the entry animation before asserting mobile anchor and viewport containment.
+    await modal.evaluate(async el=>{await Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{})));});
+    const anchored=await modal.boundingBox(),height=width===844?390:width>700?950:844;
+    if(width<=700||width===844){assert(Math.abs(anchored.y+anchored.height-height)<2,person+' '+width+' bottom sheet: '+JSON.stringify(anchored));assert(anchored.y>=0);}
+    else assert(anchored.y>0&&anchored.y+anchored.height<height,person+' centered desktop modal');
     assert.equal(await modal.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,person+' '+width+' no horizontal overflow');
     for(let i=1;i<layout.length;i++){
      if(width>340){assert(Math.abs(layout[i].top-layout[0].top)<1);assert(Math.abs(layout[i].width-layout[0].width)<1);assert(layout[i].left>=layout[i-1].right);}

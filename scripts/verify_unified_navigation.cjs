@@ -192,7 +192,13 @@ async function checkAbcClose(popup){
    const firstTitle=firstKpi.locator(':scope > .name .nic-abc-term,:scope > span:first-child .nic-abc-term').first();
    const firstIcon=firstKpi.locator(':scope > .nic-abc-kpi-info');
    const abcDialog=page.locator('.nic-abc-context-dialog');
-   await firstTitle.click();await abcDialog.waitFor({state:'visible'});const titleExplanation=await abcDialog.innerText();await abcDialog.locator('.nic-abc-context-close').click();
+   await firstTitle.click();await abcDialog.waitFor({state:'visible'});
+   await abcDialog.evaluate(async el=>{await Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{})));});
+   const helpGeometry=await abcDialog.evaluate(el=>{const r=el.getBoundingClientRect();return {top:r.top,bottom:r.bottom,innerHeight:innerHeight,width:r.width,scrollWidth:el.scrollWidth,clientWidth:el.clientWidth};});
+   if(width===390)assert(Math.abs(helpGeometry.bottom-helpGeometry.innerHeight)<2,'Mobile ABC help is anchored at the bottom: '+JSON.stringify(helpGeometry));
+   else assert(helpGeometry.top>0&&helpGeometry.bottom<helpGeometry.innerHeight,'Desktop ABC help remains centered');
+   assert(helpGeometry.scrollWidth<=helpGeometry.clientWidth+1,'ABC help does not require horizontal scrolling');
+   const titleExplanation=await abcDialog.innerText();await abcDialog.locator('.nic-abc-context-close').click();
    await firstIcon.click();await abcDialog.waitFor({state:'visible'});assert.equal(await abcDialog.innerText(),titleExplanation,key+' title and info icon open identical current ABC explanation');await abcDialog.locator('.nic-abc-context-close').click();
    if(key==='own'){
     assert(await page.locator('#nicOwnIntro').isVisible(),'Eigenheim explanation must appear on internal navigation');
@@ -634,8 +640,11 @@ async function checkAbcClose(popup){
       const added=rows.last();
       assert(await added.isVisible(),'Added cost row visible: '+id);
       await added.locator('.review-position').fill('Testposition');
-      page.once('dialog',async dialog=>{assert.equal(dialog.type(),'confirm');await dialog.accept();});
       await added.locator('.remove-position').click();
+      const confirmation=page.locator('.nic-confirm-sheet');
+      await confirmation.waitFor();
+      await confirmation.getByRole('button',{name:'Löschen',exact:true}).click();
+      await confirmation.waitFor({state:'detached'});
       assert.equal(await rows.count(),originalCount);
       await toggle.click();
       assert.equal(await rows.first().isVisible(),false,'Cost rows collapse: '+id);

@@ -79,7 +79,14 @@ body .nic-abc-context-dialog .nic-abc-context-head > button.nic-abc-context-clos
 .nic-abc-context-example{margin-top:16px;padding:12px 14px;border-radius:8px;background:var(--nic-outer-bg,#f6f1e9)}
 .nic-abc-context-example summary{cursor:pointer;font-weight:600}
 .nic-abc-context-example p{margin-top:8px}
-@media(max-width:600px){.nic-abc-context-backdrop{align-items:flex-end;padding:0}.nic-abc-context-dialog{width:100%;max-height:78dvh;border-radius:16px 16px 0 0;padding:20px 18px max(18px,env(safe-area-inset-bottom))}}
+@media (max-width:700px), (orientation:landscape) and (max-width:1023px) and (max-height:500px){
+ .nic-abc-context-backdrop{align-items:flex-end;padding:0 env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)}
+ .nic-abc-context-dialog{width:100%;max-height:min(90dvh,calc(100dvh - max(16px,env(safe-area-inset-top,0px))));border-radius:16px 16px 0 0;padding:16px 18px max(16px,env(safe-area-inset-bottom,0px));overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#87918d transparent;animation:nic-abc-sheet-enter .22s ease-out}
+ .nic-abc-context-dialog::-webkit-scrollbar{width:5px}
+ .nic-abc-context-dialog::-webkit-scrollbar-thumb{background:#87918d;border-radius:6px}
+ @media(prefers-reduced-motion:reduce){.nic-abc-context-dialog{animation:none}}
+}
+@keyframes nic-abc-sheet-enter{from{transform:translateY(100%)}to{transform:translateY(0)}}
 
 /* One standard info icon only when the KPI title has an actual ABC link. */
 .app main :is(.kpi,.budget-result-card).nic-abc-kpi-linked{position:relative!important}

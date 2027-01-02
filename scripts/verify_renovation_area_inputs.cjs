@@ -54,6 +54,20 @@ async function verify(browser,engine,viewport,slug,mode){
   await amount.fill('10000');await area.fill('7');
   assert.equal(await asNumber(await amount.inputValue()),10000,'Manual override must survive area entry');
   assert.equal(await asNumber(await total.inputValue()),baseline+10000);
+  if(viewport.width===390){
+   const reset=panel.locator('.nic-clear-reno');
+   await reset.waitFor({state:'visible'});
+   await reset.click();
+   const confirm=page.getByRole('dialog',{name:'Eingaben zurücksetzen?'});
+   await confirm.waitFor({state:'visible'});
+   await confirm.getByRole('button',{name:'Abbrechen',exact:true}).click();
+   await confirm.waitFor({state:'detached'});
+   assert.equal(await asNumber(await amount.inputValue()),10000,'cancel retains existing calculator input');
+   await reset.click();await confirm.waitFor({state:'visible'});
+   await confirm.getByRole('button',{name:'Zurücksetzen',exact:true}).click();
+   await confirm.waitFor({state:'detached'});
+   assert.equal(await asNumber(await amount.inputValue()),0,'confirmed reset clears the calculator input');
+  }
   assert.deepEqual(errors,[]);
   console.log(engine,viewport.width+'×'+viewport.height,slug,'underline; 12,5m² × 1.500; focus; individual total; clear; reload; manual override');
  }finally{await page.close();}

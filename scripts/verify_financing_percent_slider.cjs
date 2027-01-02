@@ -227,21 +227,17 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 
     // Keyboard toggles are trusted browser actions, unlike synthetic click().
     // Dismissing the confirmation must leave all values unchanged.
-    let dialogs=0;
-    const dismiss=async dialog=>{dialogs++;assert.match(dialog.message(),/Kaufnebenkosten/);await dialog.dismiss();};
-    page.on('dialog',dismiss);
+    const confirmation=page.getByRole('dialog',{name:'Kaufnebenkosten finanzieren?'});
     await checkbox.focus();
-    await checkbox.press('Space');
-    await page.waitForTimeout(70);
-    page.off('dialog',dismiss);
-    assert.equal(dialogs,1,'Unchecking financed costs requires confirmation');
+    await checkbox.press('Space');await confirmation.waitFor({state:'visible'});
+    assert.match(await confirmation.innerText(),/Kaufnebenkosten/);
+    await confirmation.getByRole('button',{name:'Abbrechen',exact:true}).click();
+    await confirmation.waitFor({state:'detached'});
     assert.equal(await checkbox.isChecked(),true,'Declining confirmation preserves financing');
-    const accept=async dialog=>{dialogs++;await dialog.accept();};
-    page.on('dialog',accept);
-    await checkbox.press('Space');
+    await checkbox.focus();await checkbox.press('Space');await confirmation.waitFor({state:'visible'});
+    await confirmation.getByRole('button',{name:'Aus Eigenkapital finanzieren',exact:true}).click();
+    await confirmation.waitFor({state:'detached'});
     await page.waitForTimeout(120);
-    page.off('dialog',accept);
-    assert.equal(dialogs,2,'Accepting confirmation is prompted');
     assert.equal(await checkbox.isChecked(),false,'Confirmation removes acquisition financing');
     const unfinanced=await page.evaluate(({id,eq})=>{
       const m=id==='rentLtv'?window.rentalCalculation():window.model();

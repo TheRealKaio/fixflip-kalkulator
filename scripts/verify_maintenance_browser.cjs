@@ -10,66 +10,116 @@ async function verifyNoticeLayout(browser){
    if(pathname==='/user-access.js')return route.fulfill({contentType:'application/javascript',body:fs.readFileSync('assets/export-filenames.js','utf8')+'\n'+fs.readFileSync('assets/user-access.js','utf8')});
    if(pathname==='/backend-config.json')return route.fulfill({json:{enabled:false}});
    return route.fulfill({contentType:'text/html; charset=utf-8',body:`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
-    <style>body{margin:0}header{width:calc(100% - 34px);max-width:530px;height:60px;margin:auto}@media(min-width:1200px){body{zoom:.75}}</style>
+    <style>body{margin:0}header#nicBrandBar{width:calc(100% - 34px);max-width:530px;height:60px;margin:auto}@media(min-width:1200px){body{zoom:.75}}</style>
     <header id="nicBrandBar">Neustart ImmoCheck</header><button style="position:fixed;bottom:0" onclick="this.textContent='Erfasst'">Eingabe übernehmen</button>
     <section data-settlement></section><script src="/user-access.js"></script>`});
   });
-  for(const viewport of [{width:390,height:844},{width:1024,height:600},{width:1440,height:900}]){
+  for(const viewport of [{width:320,height:568},{width:390,height:844},{width:844,height:390},{width:1024,height:600},{width:1440,height:900}]){
    await page.setViewportSize(viewport);
    await page.goto('https://notice.test/');
-   await page.evaluate(()=>window.NICNotice('Anlage gespeichert.'));
+   await page.evaluate(()=>window.NICNotice('Anlage gespeichert.',{kind:'success',persistent:false}));
    const notice=page.locator('.nic-global-notice');
    const short=await notice.boundingBox();
    const header=await page.locator('#nicBrandBar').boundingBox();
    assert(short.x>=header.x-1&&short.x+short.width<=header.x+header.width+1,JSON.stringify({viewport,header,short}));
-   await page.evaluate(()=>window.NICNotice('Die Anlage wurde nicht gespeichert. Bitte prüfe die Dateigröße. '.repeat(24),{details:'Anlage_2025_'+ 'lang'.repeat(48)+'.pdf'}));
+   assert.equal(await notice.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
+   const longMessage='Die Anlage wurde nicht gespeichert. Bitte prüfe die Dateigröße. '.repeat(24).trim();
+   const filename='Anlage_2025_'+'lang'.repeat(48)+'.pdf';
+   await page.evaluate(({longMessage,filename})=>window.NICNotice(longMessage,{details:filename}),{longMessage,filename});
    const long=await notice.boundingBox();
    assert.equal(long.width,short.width);
-   assert(long.y+long.height<=viewport.height);
-   const more=notice.getByRole('button',{name:'Weiter',exact:true});
-   const index=await notice.locator('[aria-live="polite"]').textContent();
+   assert(long.y+long.height<=viewport.height+1);
+   const compact=notice.locator('.nic-notice-summary');
+   assert.ok(await compact.evaluate(el=>el.offsetHeight<=2*parseFloat(getComputedStyle(el).lineHeight)+1),'Compact summary does not exceed two lines');
+   assert.equal(await notice.getByRole('button',{name:'Weiter',exact:true}).count(),0);
+   assert.equal(await notice.getByRole('button',{name:'Zurück',exact:true}).count(),0);
+   const more=notice.getByRole('button',{name:'Details',exact:true});
+   const panel=notice.getByRole('region',{name:'Vollständiger Hinweis'});
+   assert.equal(await more.getAttribute('aria-expanded'),'false');
    await more.click();
-   assert.notEqual(await notice.locator('[aria-live="polite"]').textContent(),index);
+   assert.equal(await notice.getByRole('button',{name:'Details schließen'}).getAttribute('aria-expanded'),'true');
+   assert(await panel.isVisible());
+   assert.match(await panel.textContent(),new RegExp(filename.replace('.','\\.')));
+   assert.ok((await panel.textContent()).includes(longMessage),'Original message is preserved, including every sentence');
+   assert(await panel.evaluate(el=>el.scrollHeight>el.clientHeight),'Expanded complete details scroll rather than disappear');
+   const expanded=await notice.boundingBox();
+   assert(expanded.y+expanded.height<=viewport.height+1,JSON.stringify({viewport,expanded}));
+   await notice.getByRole('button',{name:'Details schließen'}).click();
    await page.getByRole('button',{name:'Eingabe übernehmen'}).click();
    await page.getByRole('button',{name:'Erfasst',exact:true}).waitFor();
    await page.keyboard.press('Escape');
    assert.equal(await notice.count(),0);
+
+   // Compact retries retain the warning until their caller confirms success.
+   await page.evaluate(()=>{
+    let attempts=0;window.NICNotice('Speicherung nicht bestätigt.',{title:'Deine Eingaben bleiben erhalten',persistent:false,retry:{run:async()=>++attempts===1?{ok:false,message:'Test: Verbindung fehlt'}:{ok:true}}});
+   });
+   assert.equal(await notice.getAttribute('data-nic-notice-kind'),'warning');
+   if(viewport.width===390){await page.waitForTimeout(6200);assert(await notice.isVisible(),'Errors must not auto-dismiss');}
+   const retry=notice.getByRole('button',{name:'Erneut versuchen'});
+   await retry.click();
+   await notice.getByText('Erneuter Versuch nicht bestätigt.',{exact:true}).waitFor();
+   assert(await notice.isVisible());
+   await notice.getByRole('button',{name:'Details',exact:true}).click();
+   assert.match(await panel.textContent(),/Test: Verbindung fehlt/);
+   await retry.click();await notice.waitFor({state:'detached'});
+
+   // The confirmation is a distinct native modal sheet. It enters from below
+   // on phones and remains centred without motion on desktop.
+   const trigger=page.getByRole('button',{name:'Erfasst'});
+   await trigger.focus();
+   await page.evaluate(()=>{window.confirmResult=null;window.NICConfirm('Diese Aktion ist erst nach ausdrücklicher Bestätigung zulässig.',{title:'Änderung übernehmen?',action:'Übernehmen'}).then(v=>window.confirmResult=v);});
+   const confirmation=page.getByRole('dialog',{name:'Änderung übernehmen?'});
+   assert(await confirmation.isVisible());assert(await confirmation.evaluate(el=>el.matches(':modal')));
+   const animation=await confirmation.evaluate(el=>getComputedStyle(el).animationName);
+   const phone=viewport.width<=700||(viewport.width<=1023&&viewport.height<=500&&viewport.width>viewport.height);
+   if(phone)assert.equal(animation,'nic-confirm-sheet-enter');
+   else assert.equal(animation,'none');
+   await page.emulateMedia({reducedMotion:'reduce'});
+   assert.equal(await confirmation.evaluate(el=>getComputedStyle(el).animationName),'none');
+   const dialogBox=await confirmation.boundingBox();
+   if(phone)assert(Math.abs(dialogBox.y+dialogBox.height-viewport.height)<=3,JSON.stringify({viewport,dialogBox}));
+   else assert(Math.abs(dialogBox.y+dialogBox.height/2-viewport.height/2)<=4,JSON.stringify({viewport,dialogBox}));
+   assert.equal(await confirmation.locator('h2').evaluate(el=>getComputedStyle(el).outlineStyle),'none');
+   assert.equal(await confirmation.getByRole('button',{name:'Abbrechen'}).evaluate(el=>el.getRootNode().activeElement===el),true);
+   await confirmation.getByRole('button',{name:'Abbrechen'}).click();
+   await page.waitForFunction(()=>window.confirmResult===false);
+   assert.equal(await trigger.evaluate(el=>document.activeElement===el),true);
+   await page.emulateMedia({reducedMotion:'no-preference'});
+
+   // A notice and its full details remain reachable inside a shadow-root
+   // modal; Escape closes the notice only, not its parent.
    await page.evaluate(()=>{
     const root=document.querySelector('[data-settlement]').attachShadow({mode:'open'});
-    const dialog=document.createElement('dialog');
-    dialog.textContent='PDF-Upload';root.append(dialog);dialog.showModal();
+    const dialog=document.createElement('dialog');dialog.setAttribute('aria-label','PDF-Upload');dialog.textContent='PDF-Upload';root.append(dialog);
+    const button=document.createElement('button');button.textContent='PDF prüfen';dialog.append(button);
+    dialog.showModal();button.focus();
     window.NICNotice('Bitte wähle ein gültiges PDF.',{title:'Datei kann nicht gelesen werden',details:'Heizkostenabrechnung_2025.pdf'});
    });
-   // A notice title is now part of the continuous message, which can span
-   // multiple two-line pages before the dedicated file details page.
-   const messageText=notice.locator('[role="alert"] > div');
-   const verifyTwoLines=async()=>assert.ok(await messageText.evaluate(el=>el.offsetHeight<=2*parseFloat(getComputedStyle(el).lineHeight)+1),'Notice message must fit within two lines');
-   const detailsButton=notice.getByRole('button',{name:'Dateidetails',exact:true});
-   const forward=notice.getByRole('button',{name:'Weiter',exact:true});
-   const messagePages=[];
-   for(let i=0;i<20;i++){
-    await verifyTwoLines();
-    messagePages.push(await messageText.textContent());
-    if(await detailsButton.count())break;
-    assert.equal(await forward.isEnabled(),true,'File details must remain reachable');
-    await forward.click();
-   }
-   assert.match(messagePages.join(' '),/Datei kann nicht gelesen werden\. Bitte wähle ein gültiges PDF\./);
-   assert.equal(await detailsButton.isEnabled(),true);
-   await detailsButton.click();
-   const detailPages=[];
-   for(let i=0;i<20;i++){
-    await verifyTwoLines();
-    detailPages.push(await messageText.textContent());
-    if(await forward.isDisabled())break;
-    await forward.click();
-   }
-   assert.match(detailPages.join('').replace(/\s+/g,''),/Heizkostenabrechnung_2025\.pdf/);
-   assert.equal(await forward.isDisabled(),true);
-   await notice.getByRole('button',{name:'Hinweis schließen'}).click();
-   assert.equal(await notice.count(),0);
-   assert.equal(await page.locator('dialog[open]').count(),1);
+   const parent=page.locator('dialog[aria-label="PDF-Upload"]');
+   assert(await parent.isVisible());
+   await notice.getByRole('button',{name:'Details',exact:true}).click();
+   assert.match(await panel.textContent(),/Datei kann nicht gelesen werden/);
+   assert.match(await panel.textContent(),/Bitte wähle ein gültiges PDF/);
+   assert.match(await panel.textContent(),/Heizkostenabrechnung_2025\.pdf/);
+   await page.keyboard.press('Escape');
+   assert.equal(await notice.count(),0);assert(await parent.isVisible());
+
+   // A decision sheet can open above an existing shadow-root modal without
+   // trapping the action or unintentionally closing the original dialog.
+   await page.evaluate(()=>{window.confirmResult=null;window.NICConfirm('Längere Erläuterung. '.repeat(100),{title:'Datei übernehmen?',action:'Übernehmen'}).then(v=>window.confirmResult=v);});
+   const nested=page.locator('.nic-confirm-sheet');
+   assert(await nested.isVisible());
+   assert(await nested.evaluate(el=>el.matches(':modal')&&el.parentElement?.matches('dialog[open]')));
+   await nested.getByRole('button',{name:'Übernehmen'}).click();
+   await page.waitForFunction(()=>window.confirmResult===true);
+   assert(await parent.isVisible());
+   assert.equal(await parent.getByRole('button',{name:'PDF prüfen'}).evaluate(el=>el.getRootNode().activeElement===el),true);
+   await page.evaluate(()=>{window.confirmResult=null;window.NICConfirm('Abbruch prüfen.',{title:'Datei übernehmen?',action:'Übernehmen'}).then(v=>window.confirmResult=v);});
+   await nested.waitFor();await page.keyboard.press('Escape');await page.waitForFunction(()=>window.confirmResult===false);
+   assert(await parent.isVisible(),'Escape in the nested confirmation preserves the parent modal');
   }
+  console.log('Shared top notices and native confirmation sheets passed: full details, no pagination, visual viewport geometry, persistent errors and retries, mobile entry, focus and nested modal handling.');
  }finally{await page.close();}
 }
 async function verifyBackupFileFlow(browser){

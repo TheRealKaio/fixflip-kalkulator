@@ -75,14 +75,15 @@ page.on('pageerror', error => pageErrors.push(error.message));
   const close=box.getByRole('button',{name:'Hinweis schließen'});
   assert.equal(await close.locator('svg path').getAttribute('stroke-width'),'1.5');
   assert.equal(await close.locator('svg').getAttribute('aria-hidden'),'true');
-  assert.equal(await box.locator('strong').count(),0);
+  assert.equal(await box.locator('.nic-notice-heading').textContent(),'Import nicht möglich');
   assert.equal(await box.evaluate(el=>getComputedStyle(el).fontWeight),'400');
   const appearance=()=>close.evaluate(el=>{
    const css=getComputedStyle(el);
    return [css.backgroundColor,css.borderTopWidth,css.boxShadow,css.filter,css.transform,css.width,css.height];
   });
   const plain=['rgba(0, 0, 0, 0)','0px','none','none','none','44px','44px'];
-  assert.equal(await box.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(246, 201, 68)');
+  assert.equal(await box.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
+  assert.equal(await box.locator(':scope > span[aria-hidden]').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(246, 201, 68)');
   assert.deepEqual(await appearance(),plain);
   await close.hover();
   assert.deepEqual(await appearance(),plain);

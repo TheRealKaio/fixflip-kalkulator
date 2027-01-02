@@ -250,7 +250,7 @@ async function openPropertyView(page,name){
    assert(await modal.evaluate(el=>{
     const rect=el.getBoundingClientRect(),header=el.querySelector('header').getBoundingClientRect();
     const close=el.querySelector('.meter-close').getBoundingClientRect();
-    return rect.top>=11&&rect.bottom<=innerHeight-11&&header.top>=rect.top-1&&close.top>=rect.top&&close.bottom<=rect.bottom;
+    return rect.top>=11&&Math.abs(rect.bottom-innerHeight)<2&&rect.height<=innerHeight*.9+2&&header.top>=rect.top-1&&close.top>=rect.top&&close.bottom<=rect.bottom;
    }),'financing header and close control remain visible after scrolling');
    assert.equal(await demo.evaluate(()=>window.scrollY),0,'only the dialog scrolls');
    await swipe(3,360,110);

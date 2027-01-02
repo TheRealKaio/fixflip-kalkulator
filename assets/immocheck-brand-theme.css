@@ -992,3 +992,34 @@ body:not(.nic-embed) .footer-note{padding-top:5px!important}
 @media screen and (min-width:1025px) and (hover:hover) and (pointer:fine) {
   .nic-pwa-install .nic-pwa-install-actions>button{min-height:56px}
 }
+
+/* Common mobile bottom sheets for ordinary site-level pop-ups. The sensitive
+   login, account deletion, 2FA and backup/restore workflows keep their existing
+   protected layouts; desktop and inline content remain as before. */
+@media (max-width:700px) and (orientation:portrait),
+       (max-width:1023px) and (max-height:500px) and (orientation:landscape){
+  body:not(.nic-embed) dialog.nic-auth-dialog:is(.nic-demo-dialog,.nic-account-menu,[aria-label="Anmeldung erforderlich"],[aria-label="Persönliche Einstellungen"],[aria-label="Meine Daten exportieren"])[open]{
+    position:fixed;inset:auto 0 0;margin:0 auto;width:100%;max-width:100%;
+    height:auto;min-height:0;max-height:min(92dvh,calc(100dvh - max(16px,env(safe-area-inset-top,0px))));
+    overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+    scrollbar-width:thin;scrollbar-color:#87918d transparent;
+    border-radius:16px 16px 0 0;background:#fff;
+    padding:16px max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
+    transform:none;box-shadow:0 -8px 40px #17203330;
+    animation:nic-bottom-sheet-enter .22s ease-out;
+  }
+  body:not(.nic-embed) dialog.nic-auth-dialog:is(.nic-demo-dialog,.nic-account-menu,[aria-label="Anmeldung erforderlich"],[aria-label="Persönliche Einstellungen"],[aria-label="Meine Daten exportieren"])[open]::-webkit-scrollbar,
+  body:not(.nic-embed) .sheet-backdrop.show>.sheet::-webkit-scrollbar{width:5px}
+  body:not(.nic-embed) dialog.nic-auth-dialog:is(.nic-demo-dialog,.nic-account-menu,[aria-label="Anmeldung erforderlich"],[aria-label="Persönliche Einstellungen"],[aria-label="Meine Daten exportieren"])[open]::-webkit-scrollbar-thumb,
+  body:not(.nic-embed) .sheet-backdrop.show>.sheet::-webkit-scrollbar-thumb{background:#87918d;border-radius:6px}
+  body:not(.nic-embed) .sheet-backdrop.show>.sheet{
+    width:100%;max-width:100%;max-height:min(92dvh,calc(100dvh - max(16px,env(safe-area-inset-top,0px))));
+    overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#87918d transparent;border-radius:16px 16px 0 0;animation:nic-bottom-sheet-enter .22s ease-out
+  }
+  body:not(.nic-embed) dialog.nic-auth-dialog:is(.nic-demo-dialog,.nic-account-menu) h2[tabindex="-1"]:focus{outline:none;box-shadow:none}
+  @media (prefers-reduced-motion:reduce){
+    body:not(.nic-embed) dialog.nic-auth-dialog:is(.nic-demo-dialog,.nic-account-menu,[aria-label="Anmeldung erforderlich"],[aria-label="Persönliche Einstellungen"],[aria-label="Meine Daten exportieren"])[open],
+    body:not(.nic-embed) .sheet-backdrop.show>.sheet{animation:none}
+  }
+}
+@keyframes nic-bottom-sheet-enter{from{translate:0 100%}to{translate:0 0}}
