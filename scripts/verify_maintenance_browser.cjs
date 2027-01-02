@@ -9,14 +9,17 @@ async function verifyNoticeLayout(browser){
    const pathname=new URL(route.request().url()).pathname;
    if(pathname==='/user-access.js')return route.fulfill({contentType:'application/javascript',body:fs.readFileSync('assets/export-filenames.js','utf8')+'\n'+fs.readFileSync('assets/user-access.js','utf8')});
    if(pathname==='/backend-config.json')return route.fulfill({json:{enabled:false}});
-   return route.fulfill({contentType:'text/html; charset=utf-8',body:`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
-    <style>body{margin:0}header#nicBrandBar{width:calc(100% - 34px);max-width:530px;height:60px;margin:auto}@media(min-width:1200px){body{zoom:.75}}</style>
-    <header id="nicBrandBar">Neustart ImmoCheck</header><button style="position:fixed;bottom:0" onclick="this.textContent='Erfasst'">Eingabe übernehmen</button>
-    <section data-settlement></section><script src="/user-access.js"></script>`});
+   return route.fulfill({contentType:'text/html; charset=utf-8',body:`<!doctype html><html data-nic-page="settlement"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>body{margin:0}header#nicBrandBar{width:calc(100% - 34px);max-width:530px;height:60px;margin:auto}@media(min-width:1200px){body{zoom:.75}}
+    /* Match the active settlement's real public-footer hiding rule. */
+    @media screen{html[data-nic-page="settlement"] body.nic-content-active:not(.nic-legal-open):not(.nic-admin-open):has(#nicContentView > [data-settlement]) :is(footer,.footer,.app > .footer-note):not(:has([data-settlement])){display:none!important}}</style>
+    <body class="nic-content-active"><header id="nicBrandBar">Neustart ImmoCheck</header><button style="position:fixed;bottom:0" onclick="this.textContent='Erfasst'">Eingabe übernehmen</button>
+    <main id="nicContentView"><section data-settlement></section></main><footer id="pageFooter">Öffentlicher Fußbereich</footer><script src="/user-access.js"></script></body></html>`});
   });
   for(const viewport of [{width:320,height:568},{width:390,height:844},{width:844,height:390},{width:1024,height:600},{width:1440,height:900}]){
    await page.setViewportSize(viewport);
    await page.goto('https://notice.test/');
+   assert.equal(await page.locator('#pageFooter').isVisible(),false,'The active settlement hides the public site footer');
    await page.evaluate(()=>window.NICNotice('Anlage gespeichert.',{kind:'success',persistent:false}));
    const notice=page.locator('.nic-global-notice');
    const short=await notice.boundingBox();
@@ -71,6 +74,7 @@ async function verifyNoticeLayout(browser){
    await page.evaluate(()=>{window.confirmResult=null;window.NICConfirm('Diese Aktion ist erst nach ausdrücklicher Bestätigung zulässig.',{title:'Änderung übernehmen?',action:'Übernehmen'}).then(v=>window.confirmResult=v);});
    const confirmation=page.getByRole('dialog',{name:'Änderung übernehmen?'});
    assert(await confirmation.isVisible());assert(await confirmation.evaluate(el=>el.matches(':modal')));
+   assert(await confirmation.getByRole('group',{name:'Entscheidung'}).isVisible(),'The active settlement footer-hiding rule must not hide decision actions');
    const animation=await confirmation.evaluate(el=>getComputedStyle(el).animationName);
    const phone=viewport.width<=700||(viewport.width<=1023&&viewport.height<=500&&viewport.width>viewport.height);
    if(phone)assert.equal(animation,'nic-confirm-sheet-enter');

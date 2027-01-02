@@ -255,7 +255,9 @@ function showConfirmation(message,{title='',action='Bestätigen',signalColor=''}
   const heading=element('h2',title,{id:'nic-confirm-title-'+id});
   const close=noticeCloseButton('Schließen');
   const content=element('div',message,{id:'nic-confirm-text-'+id,tabindex:'0'});
-  const footer=element('footer');
+  // The settlement workspace hides public site <footer> elements globally.
+  // This action group is part of the decision sheet, not a site footer.
+  const footer=element('div',null,{class:'nic-confirm-actions',role:'group','aria-label':'Entscheidung'});
   const cancel=element('button','Abbrechen',{type:'button',autofocus:''});
   const accept=noticeActionButton(noticeText(action)||'Bestätigen',true,signalColor);
   const listeners=new AbortController();const {signal}=listeners;
