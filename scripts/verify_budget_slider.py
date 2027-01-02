@@ -85,7 +85,7 @@ required_implementation = {
     "VK breakeven button": 'class="flip-sale-benchmark" data-vk-source="breakeven"',
     "VK postreno button": 'class="flip-sale-benchmark" data-vk-source="postreno"',
     "VK transfer arrow": 'class="vk-transfer-mark" width="22" height="22" viewBox="0 0 24 24"',
-    "VK confirm before apply": 'const ok=confirm("Möchtest du "+eur(rounded)+" aus „"+label+"“ als VK nach Sanierung übernehmen?");',
+    "VK confirm before apply": 'const ok=await window.NICCalculatorDecision("Möchtest du "+eur(rounded)+" aus „"+label+"“ als VK nach Sanierung übernehmen?","Verkaufspreis übernehmen?","Übernehmen");',
     "VK target input update": 'field.value=String(rounded);',
     "VK persisted primary": 'localStorage.setItem("ff_flipSaleTarget",String(rounded));',
     "VK persisted dedicated": 'localStorage.setItem("ff_flip_sale_after_reno_value",String(rounded));',
@@ -595,11 +595,13 @@ if remaining == household_income - household_expenses - property_cost - financin
     raise SystemExit("Slider acceptance failed - financing reserve must not be double-subtracted in Eigennutzung")
 
 # 55) VK transfer confirmation must occur before the target input is overwritten.
-confirm_token = 'const ok=confirm("Möchtest du "+eur(rounded)+" aus „"+label+"“ als VK nach Sanierung übernehmen?");'
+confirm_token = 'const ok=await window.NICCalculatorDecision("Möchtest du "+eur(rounded)+" aus „"+label+"“ als VK nach Sanierung übernehmen?","Verkaufspreis übernehmen?","Übernehmen");'
 input_token = 'field.value=String(rounded);'
 confirm_pos = html.find(confirm_token)
 input_pos = html.find(input_token)
-if confirm_pos < 0 or input_pos < 0 or confirm_pos >= input_pos:
+guard_token = 'if(!ok||currentDealType()!=="flip"||Math.round(transferValue(source))!==rounded) return;'
+guard_pos = html.find(guard_token,confirm_pos)
+if confirm_pos < 0 or input_pos < 0 or guard_pos < 0 or not confirm_pos < guard_pos < input_pos:
     raise SystemExit("Slider acceptance failed - VK transfer confirmation precedes input update")
 
 # 56) Exactly the three existing VK benchmark boxes are transferable.
