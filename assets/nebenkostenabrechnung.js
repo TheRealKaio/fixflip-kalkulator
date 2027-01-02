@@ -17165,7 +17165,11 @@ ${form.elements.fromName.value}`;
       .archive-follow-up-draft{padding-inline:8px;background:#edf4fc;border-radius:8px}.archive-follow-up-draft .archive-link{font-weight:600;flex:1 1 auto}
       .follow-up-open{color:var(--nic-green,#075c55);border:1px solid currentColor;border-radius:7px;padding:8px 12px;min-height:36px}
       .follow-up-years{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-block:12px}.follow-up-year{display:grid;gap:4px;padding:12px;border-radius:8px;background:#edf4fc}.follow-up-year:last-child{background:#edf7f1;color:#075c55}.follow-up-year strong{font-size:1.55em}.follow-up-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}.follow-up-actions button{flex:1 1 120px}.follow-up-notice{margin:8px 0;padding:10px 12px;background:#fff7d9;border:1px solid #eadca6;border-radius:8px;line-height:1.4}.follow-up-notice[hidden]{display:none!important}
-      @media(max-width:700px) and (orientation:portrait){.settlement-archive-row .archive-actions:has(.archive-follow-up-button){gap:2px}.archive-actions:has(.archive-follow-up-button) .archive-icon-button{min-width:32px;min-height:38px;flex:0 0 32px}.archive-actions:has(.archive-follow-up-button) .archive-delete{flex:0 0 32px;margin-inline-start:0}}
+      @media(max-width:700px) and (orientation:portrait){
+        .settlement-archive-row .archive-actions:has(.archive-follow-up-button){display:flex;flex:1 1 100%;width:100%;min-width:0;max-width:100%;flex-wrap:nowrap;align-items:center;justify-content:flex-end;gap:2px;box-sizing:border-box}
+        .settlement-archive-row .archive-actions:has(.archive-follow-up-button)>:is(.archive-icon-button,.archive-delete){flex:0 1 40px;width:40px;min-width:0;max-width:40px;height:40px;min-height:40px;max-height:40px;padding:0;margin:0;box-sizing:border-box;align-items:center;justify-content:center}
+        .settlement-archive-row .archive-actions:has(.archive-follow-up-button)>:is(.archive-icon-button,.archive-delete) svg{width:24px;height:24px;max-width:100%;flex:none}
+      }
 
       .settlement-archive .a4-page{display:block;width:auto;min-height:0;margin-block:12px;box-shadow:none}
       .settlement-archive .settlement-letter{white-space:pre-line}

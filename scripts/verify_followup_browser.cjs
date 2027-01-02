@@ -64,10 +64,15 @@ async function copy(page,label){
    assert.equal(await row(page,'2024 · WEG Test · WE 1 · Vermieter gesamt').locator('[data-follow-up]').count(),0);
    const first=row(page,'2025 · WEG Test · WE 1 · Vermieter gesamt');
    assert.equal(await first.locator('.archive-actions button').first().getAttribute('aria-label'),'Ins Folgejahr übernehmen');
-   await page.setViewportSize({width:390,height:844});
-   const geometry=await first.locator('.archive-actions').evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth,top:[...el.querySelectorAll('button')].map(e=>e.getBoundingClientRect().top)}));
-   assert.ok(geometry.scroll<=geometry.width+1,JSON.stringify(geometry));
-   assert.ok(Math.max(...geometry.top)-Math.min(...geometry.top)<3,'all eight actions in one mobile row');
+   for(const width of [320,390]){
+    await page.setViewportSize({width,height:844});
+    const geometry=await first.locator('.archive-actions').evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth,buttons:[...el.querySelectorAll('button')].map(e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,center:r.y+r.height/2};})}));
+    assert.equal(geometry.buttons.length,8);
+    assert.ok(geometry.scroll<=geometry.width+1,JSON.stringify({width,geometry}));
+    const centers=geometry.buttons.map(b=>b.center);
+    assert.ok(Math.max(...centers)-Math.min(...centers)<2,'all eight actions aligned in one mobile row: '+JSON.stringify({width,geometry}));
+    assert.ok(geometry.buttons.every((b,i)=>!i||b.x>=geometry.buttons[i-1].x+geometry.buttons[i-1].w-1),JSON.stringify({width,geometry}));
+   }
    const before=await archive();
    await first.getByRole('button',{name:'Ins Folgejahr übernehmen'}).click();
    const dialog=page.getByRole('dialog',{name:'Abrechnung ins Folgejahr übernehmen'});
