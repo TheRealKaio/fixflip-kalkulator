@@ -615,13 +615,13 @@ console.log('OCR-Randzeichen, Kontonummern, Mindestlänge und Flächeneinheiten 
 // Confirm reset before clearing visible fields; restore draft/payment state on failure.
 (async()=>{
  const writes=[];let cleared=0;let fail=true;
- const ctx=vm.createContext({settlementPayments:{a:42},settlementStorage:{getItem:()=> 'original-draft',setItem:(k,v)=>writes.push([k,v])},storageKey:'draft',billingUnitRecord:()=>({id:'u'}),savedLeases:[{id:'a',unitId:'u'}],settlementPaymentKey:l=>l.id,saveDraft:()=>true,notes:{},clearConfirmedBilling:()=>cleared++});
+ const ctx=vm.createContext({followUpDrafts:[{id:'completed'},{id:'other'}],activeFollowUpId:'completed',settlementPayments:{a:42},settlementStorage:{getItem:()=> 'original-draft',setItem:(k,v)=>writes.push([k,v])},storageKey:'draft',billingUnitRecord:()=>({id:'u'}),savedLeases:[{id:'a',unitId:'u'}],settlementPaymentKey:l=>l.id,saveDraft:()=>true,notes:{},clearConfirmedBilling:()=>cleared++});
  vm.runInContext(section('    async function resetSavedBilling(', '    function beginBillingIntake()'),ctx);
  const confirm=async()=>{if(fail)throw Error('offline');};
  await assert.rejects(ctx.resetSavedBilling(confirm),/offline/);
- assert.equal(cleared,0);assert.equal(ctx.settlementPayments.a,42);assert.deepEqual(writes,[['draft','original-draft']]);
+ assert.equal(cleared,0);assert.equal(ctx.settlementPayments.a,42);assert.deepEqual(writes,[['draft','original-draft']]);assert.equal(ctx.followUpDrafts.length,2);assert.equal(ctx.activeFollowUpId,'completed');
  fail=false;let release;const pending=ctx.resetSavedBilling(()=>new Promise(r=>release=r));
- assert.equal(cleared,0);release();await pending;assert.equal(cleared,1);assert.equal(ctx.settlementPayments.a,undefined);
+ assert.equal(cleared,0);release();await pending;assert.equal(cleared,1);assert.equal(ctx.settlementPayments.a,undefined);assert.equal(ctx.followUpDrafts.length,1);assert.equal(ctx.followUpDrafts[0].id,'other');
  console.log('Settlement reset: failed confirmation preserves draft, successful confirmation clears it.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
 

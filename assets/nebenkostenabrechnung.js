@@ -6539,7 +6539,7 @@ ${form.elements.fromName.value}`;
      return settlementArchive.some(r=>followUpKey(r)===followUpKey(target));
     }
     function followUpTarget(record){
-     if(!record||record.leaseId||record.editing||(!record.pdfId&&!record.report)||!record.editData?.fields||!Array.isArray(record.editData.rows)||!record.editData.rows.length||!record.objectId||!record.unitId||record.editData.rows.some(row=>!Array.isArray(row)||!standardSections.some(section=>section.id===row[0])||!Array.isArray(row[1])||row[1].length!==positionFields.length))return null;
+     if(!record||record.leaseId||record.tenantName!=='Vermieter gesamt'||record.editing||(!record.pdfId&&!record.report)||!record.editData?.fields||!Array.isArray(record.editData.rows)||!record.editData.rows.length||!record.objectId||!record.unitId||record.editData.rows.some(row=>!Array.isArray(row)||!standardSections.some(section=>section.id===row[0])||!Array.isArray(row[1])||row[1].length!==positionFields.length))return null;
      const period=nextSettlementPeriod(record);
      if(!period||Number(period.year)>new Date().getFullYear()+1)return null;
      const target={...period,objectId:record.objectId,unitId:record.unitId};
