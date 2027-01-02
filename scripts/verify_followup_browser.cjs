@@ -91,9 +91,10 @@ async function copy(page,label){
    const parked=draft.followUpDrafts[0];assert.equal(parked.year,'2026');assert.equal(parked.sourceYear,'2025');
    assert.equal(parked.rows[0][1][5],'480,00');assert.deepEqual(parked.rows[0][3].meter,{});assert.equal(parked.rows[0][3].ocrOriginal,'');
    assert.equal(parked.payments[JSON.stringify(['lease-u1','2026-01-01','2026-12-31'])],'1.800,00');
-   const water=page.locator('.review-position-row').filter({has:page.locator('.review-position[value="Wasser"]')});
-   // Inputs are live values; use the known copied first cost row, whose DOM order is retained.
-   const input=page.locator('.review-position-row').filter({has:page.locator('.review-money')}).first().locator('.review-money');
+   await page.locator('.wizard-panel[data-panel="2"]').waitFor({state:'visible'});
+   const costGroup=page.locator('[data-toggle-position-section="umlagefaehig"]');
+   assert.equal(await costGroup.getAttribute('aria-expanded'),'true','the first populated cost group opens with the copied draft');
+   const input=page.locator('.review-position-row[data-category="umlagefaehig"]').first().locator('.review-money');
    await input.fill('3.000,00');await input.press('Tab');
    await allYears(page);await copy(page,'2025 · WEG Test · WE 2 · Vermieter gesamt');
    draft=await read();assert.equal(draft.followUpDrafts.length,2);assert.equal(draft.followUpDrafts.find(d=>d.unitId==='u1').rows[0][1][2],'3.000,00');

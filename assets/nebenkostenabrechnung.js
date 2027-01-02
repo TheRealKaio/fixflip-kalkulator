@@ -6622,6 +6622,8 @@ ${form.elements.fromName.value}`;
      for(const [key,fields] of Object.entries(balanceFields))fields.forEach(({input},index)=>{input.value=restoredEuroInput(draft.references?.[key]?.[index]||'');});
      byId('positionTemplateBody').querySelectorAll('.review-position-row').forEach(row=>row.remove());
      for(const [block,values,flags,timing] of draft.rows)restorePositionRow(block,values,flags,timing);
+     const firstCostSection=standardSections.find(section=>draft.rows.some(([block,values])=>block===section.id&&values.some(value=>String(value??'').trim())));
+     if(firstCostSection)setPositionSectionExpanded(firstCostSection.id,true);
      renderUnits();renderBillingContacts();updateSubtotals();updateBalance();
      if(!saveDraft(notes,'')){settlementNotice(notes.textContent);return false;}
      try{await confirmSettlementStorage(store,owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);if(!uid())return false;}
