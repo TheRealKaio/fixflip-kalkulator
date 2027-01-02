@@ -6523,7 +6523,7 @@ ${form.elements.fromName.value}`;
     const archiveConfirmIcon='<path d="M5 12l4 4L19 6"/>';
     const archiveUndoIcon='<path d="M9 10H4V5m0 5 4-4a7 7 0 1 1 0 11"/>';
     const archivePencilIcon='<path d="m16 3 5 5M4 20l4-1 13-13a2 2 0 0 0-4-4L4 15z"/>';
-    const archiveFollowUpIcon='<rect x="3" y="4" width="18" height="18" rx="3"/><path d="M7 2v5m10-5v5M3 9h18m-14 6h10m-4-4 4 4-4 4"/>';
+    const archiveFollowUpIcon='<rect x="2" y="3.5" width="20" height="19" rx="3"/><path d="M7 1.5v5m10-5v5M2 9h20m-16 7h12m-5-5 5 5-5 5"/>';
     // Only completed landlord snapshots can seed the following year's independent draft.
     function nextSettlementPeriod(record){
      const year=Number(record?.year);
@@ -17163,7 +17163,8 @@ ${form.elements.fromName.value}`;
       .archive-actions .archive-icon-button[aria-disabled="true"]{cursor:pointer;pointer-events:auto}
       @media(max-width:700px) and (orientation:portrait){.settlement-archive-row .archive-actions{flex-wrap:wrap}}
       .archive-icon-button svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-      .archive-actions .archive-follow-up-button{color:var(--nic-green,#075c55);background:#f0f8f4;border:1px solid #b9d8cd;border-radius:6px;flex-shrink:0}
+      .archive-actions .archive-follow-up-button{color:var(--nic-green,#075c55)}
+      .follow-up-dialog #followUpDialogTitle:focus{outline:none;box-shadow:none}
       .archive-follow-up-draft{padding-inline:8px;background:#edf4fc;border-radius:8px}.archive-follow-up-draft .archive-link{font-weight:600;flex:1 1 auto}
       .follow-up-open{color:var(--nic-green,#075c55);border:1px solid currentColor;border-radius:7px;padding:8px 12px;min-height:36px}
       .follow-up-years{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-block:12px}.follow-up-year{display:grid;gap:4px;padding:12px;border-radius:8px;background:#edf4fc}.follow-up-year:last-child{background:#edf7f1;color:#075c55}.follow-up-year strong{font-size:1.55em}.follow-up-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}.follow-up-actions button{flex:1 1 120px}.follow-up-notice{margin:8px 0;padding:10px 12px;background:#fff7d9;border:1px solid #eadca6;border-radius:8px;line-height:1.4}.follow-up-notice[hidden]{display:none!important}

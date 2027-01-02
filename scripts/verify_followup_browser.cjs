@@ -64,7 +64,19 @@ async function copy(page,label){
    assert.equal(await row(page,'2024 · WEG Test · WE 1 · Vermieter gesamt').locator('[data-follow-up]').count(),0);
    const first=row(page,'2025 · WEG Test · WE 1 · Vermieter gesamt');
    assert.equal(await first.locator('.archive-actions button').first().getAttribute('aria-label'),'Ins Folgejahr übernehmen');
-   for(const width of [320,390]){
+   for(const width of [1440,320,390]){
+    await page.setViewportSize({width,height:844});
+    const style=await first.locator('.archive-actions').evaluate(el=>{
+     const cal=el.querySelector('[data-follow-up]'),edit=el.querySelector('[aria-label="Abrechnung korrigieren"]');
+     const metric=e=>{const svg=e.querySelector('svg'),r=svg.getBoundingClientRect(),b=svg.getBBox(),s=getComputedStyle(e);return {w:r.width,h:r.height,inkW:b.width,inkH:b.height,bg:s.backgroundColor,border:s.borderTopWidth};};
+     return {cal:metric(cal),edit:metric(edit)};
+    });
+    assert.equal(style.cal.bg,'rgba(0, 0, 0, 0)',JSON.stringify(style));
+    assert.equal(style.cal.border,'0px',JSON.stringify(style));
+    assert.equal(style.cal.w,style.edit.w,JSON.stringify(style));
+    assert.equal(style.cal.h,style.edit.h,JSON.stringify(style));
+    assert.ok(style.cal.inkW>=style.edit.inkW-1&&style.cal.inkH>=style.edit.inkH-1,JSON.stringify(style));
+    if(width===1440)continue;
     await page.setViewportSize({width,height:844});
     const geometry=await first.locator('.archive-actions').evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth,buttons:[...el.querySelectorAll('button')].map(e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,center:r.y+r.height/2};})}));
     assert.equal(geometry.buttons.length,8);
@@ -76,6 +88,11 @@ async function copy(page,label){
    const before=await archive();
    await first.getByRole('button',{name:'Ins Folgejahr übernehmen'}).click();
    const dialog=page.getByRole('dialog',{name:'Abrechnung ins Folgejahr übernehmen'});
+   const heading=dialog.locator('#followUpDialogTitle');
+   await heading.evaluate(el=>el.focus());
+   assert.equal(await heading.evaluate(el=>getComputedStyle(el).outlineStyle),'none','the non-interactive dialog heading must not have a visible focus frame');
+   await page.keyboard.press('Tab');
+   assert.equal(await dialog.getByRole('button',{name:'Abbrechen'}).evaluate(el=>el.matches(':focus-visible')),true,'keyboard focus remains visible on dialog actions');
    await dialog.getByRole('button',{name:'Abbrechen'}).click();
    assert.deepEqual((await read()).followUpDrafts??[],[]);
    await copy(page,'2025 · WEG Test · WE 1 · Vermieter gesamt');
