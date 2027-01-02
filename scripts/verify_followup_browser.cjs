@@ -83,7 +83,9 @@ async function copy(page,label){
    assert.equal(await page.locator('#wizardFrom').inputValue(),'2026-01-01');
    assert.equal(await page.locator('#wizardTo').inputValue(),'2026-12-31');
    assert.equal(await page.locator('#reviewUnit').inputValue(),'WE 1');
-   assert.equal(await page.locator('[data-follow-up-notice]').isVisible(),true);
+   await page.locator('[data-follow-up-notice]').waitFor({state:'visible'});
+   assert.match(await page.locator('[data-follow-up-notice]').innerText(),/Aus Abrechnung 2025 übernommen/);
+   assert.equal(await page.locator('[data-follow-up-notice]').evaluate(el=>Boolean(el.closest('details'))),false,'notice must remain visible when the mobile stepper is collapsed');
    assert.deepEqual(await archive(),before,'source archive unchanged');
    let draft=await read();assert.equal(draft.followUpDrafts.length,1);
    const parked=draft.followUpDrafts[0];assert.equal(parked.year,'2026');assert.equal(parked.sourceYear,'2025');

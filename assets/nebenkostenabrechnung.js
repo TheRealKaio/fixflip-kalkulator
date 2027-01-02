@@ -14207,7 +14207,7 @@ ${form.elements.fromName.value}`;
      }
     } catch { notes.textContent = 'Der gespeicherte Entwurf konnte nicht geladen werden.'; }
 
-    const followUpNote=makeImportEl('p','','follow-up-notice');followUpNote.dataset.followUpNotice='';followUpNote.hidden=true;wizardNavigation.after(followUpNote);updateFollowUpNotice();
+    const followUpNote=makeImportEl('p','','follow-up-notice');followUpNote.dataset.followUpNotice='';followUpNote.hidden=true;wizardProgress.details.after(followUpNote);updateFollowUpNotice();
     // Save edits to a carried-forward draft on focus/change without extra visible success notices.
     byId('abrechnung').addEventListener('change',event=>{if(!activeFollowUpId)return;if(activeWizardStep===3){savePaymentEditors();return;}if(event.target.closest('.review-position-row')&&!saveDraft(notes,''))settlementNotice(notes.textContent);});
     renderUnits();
