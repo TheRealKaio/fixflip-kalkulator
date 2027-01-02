@@ -394,13 +394,14 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
    const archived=page.locator('#settlementArchive .settlement-archive-row');
    await archived.first().waitFor();
    const signedIn=await page.evaluate(()=>NICAccess.user?.role||'');
-   // Complete demo rows show the same seven actions as real accounts.
+   // Landlord rows additionally offer the following year when no target exists.
    for(const row of await archived.all()){
     const actions=row.locator('.archive-actions > button');
-    assert.equal(await actions.count(),7);
-    assert.equal(await row.locator('.archive-actions > button:visible').count(),7);
+    const eligible=(await row.innerText()).includes('Vermieter gesamt');
+    assert.equal(await actions.count(),eligible?8:7);
+    assert.equal(await row.locator('.archive-actions > button:visible').count(),eligible?8:7);
     assert.equal(await row.locator('.archive-actions > button[aria-disabled="true"]').count(),signedIn?0:4);
-    if(!signedIn)assert.equal(await row.locator('.archive-actions > button:not([aria-disabled="true"]):enabled').count(),3);
+    if(!signedIn)assert.equal(await row.locator('.archive-actions > button:not([aria-disabled="true"]):enabled').count(),eligible?4:3);
    }
    assert.equal(await page.locator('#printPreviewButton').isHidden(),true);
    assert.equal(await page.getByRole('button',{name:'PDF mit Anlagen herunterladen',exact:true}).count(),0);

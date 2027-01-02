@@ -592,6 +592,9 @@ function nic_settlement_changed_rules(array $next,array $previous): array {
     if($before)$masterFields=array_merge($masterFields,['wizardYear','wizardFrom','wizardTo']);
     foreach($masterFields as $field)
         if(($before['fields'][$field]??'')!==($after['fields'][$field]??''))$required[]='step2';
+    if(($before['followUpDrafts']??[])!==($after['followUpDrafts']??[])||($before['activeFollowUpId']??'')!==($after['activeFollowUpId']??'')){
+        array_push($required,'edit','billing','archive','step2','step3','step4');
+    }
     if(($before['confirmedVacancy']??'')!==($after['confirmedVacancy']??''))$required[]='step2';
     if(empty($before['manualTemplatePrepared'])&&!empty($after['manualTemplatePrepared']))$required[]='manual';
     if(($before['taxDraftUnit']??'')!==($after['taxDraftUnit']??'')&&!empty($after['taxDraftUnit']))$required[]='step2';
@@ -995,7 +998,7 @@ function nic_demo_template_values(mixed $values): array {
     $draft=$decoded[$draftKey];$archive=$decoded[$archiveKey];
     if(!is_array($draft)||($draft['modelVersion']??null)!==2||($draft['contactVersion']??null)!==1||
        !is_array($draft['contacts']??null)||($draft['ocrImportAudit']??null)!==null||
-       !is_array($draft['fields']??null)||!is_array($draft['rows']??null)||
+       !is_array($draft['fields']??null)||!is_array($draft['rows']??null)||!empty($draft['followUpDrafts'])||!empty($draft['activeFollowUpId'])||
        !is_array($archive)||!array_is_list($archive)||count($archive)>250)nic_fail('Ungültige Demo-Stammdaten oder Abrechnungen.');
     $validId=static fn($id)=>is_string($id)&&preg_match('/^[a-zA-Z0-9._:-]{1,128}$/D',$id);
     $ids=[];
@@ -1717,6 +1720,7 @@ function nic_validate_versioned_contact_draft(string $raw): stdClass {
     }
     $tenancies=[];
     nic_contact_migration_draft($draft,[$directory,[]],$tenancies,'Abrechnungsentwurf');
+    nic_validate_follow_up_drafts($draft);
     return $draft;
 }
 function nic_contact_archive_references(array $archive,array $deleted,array $landlordObjects,int $depth=0): bool {
@@ -1802,8 +1806,56 @@ function nic_settlement_contact_deletions(PDO $db,string $owner,array $previous,
     return array_keys($registered+$removed);
 }
 
+// The parked drafts live inside the existing revisioned, owner-scoped draft state.
+// IDs enter the normal deletion registry; no extra document or database namespace.
+function nic_validate_follow_up_drafts(stdClass $draft): void {
+    if(!property_exists($draft,'followUpDrafts')&&!property_exists($draft,'activeFollowUpId'))return;
+    $items=$draft->followUpDrafts??null;$active=$draft->activeFollowUpId??'';
+    if(!is_array($items)||!array_is_list($items)||count($items)>500||!is_string($active))
+        throw new InvalidArgumentException('Ungültige Folgejahresentwürfe.');
+    $units=[];$objects=[];$leases=[];
+    foreach($draft->objects??[] as $object)$objects[$object->id]=$object;
+    foreach($draft->units??[] as $unit)$units[$unit->id]=$unit;
+    foreach($draft->leases??[] as $lease)$leases[$lease->id]=$lease;
+    $ids=[];$keys=[];
+    $date=static function(mixed $value):bool{
+        return is_string($value)&&preg_match('/^([1-9][0-9]{3})-([0-9]{2})-([0-9]{2})$/D',$value,$m)===1&&checkdate((int)$m[2],(int)$m[3],(int)$m[1]);
+    };
+    $strings=static fn(mixed $value):bool=>$value instanceof stdClass&&!array_filter((array)$value,static fn($v)=>!is_string($v));
+    foreach($items as $item){
+        if(!$item instanceof stdClass||!nic_canonical_record_id($item->id??null)||isset($ids[$item->id])||
+            !is_string($item->objectId??null)||!isset($objects[$item->objectId])||!is_string($item->unitId??null)||
+            !isset($units[$item->unitId])||$units[$item->unitId]->objectId!==$item->objectId||
+            !is_string($item->sourceYear??null)||!preg_match('/^[1-9][0-9]{3}$/D',$item->sourceYear)||
+            !is_string($item->year??null)||!preg_match('/^[1-9][0-9]{3}$/D',$item->year)||(int)$item->year<=(int)$item->sourceYear||
+            !$date($item->periodStart??null)||!$date($item->periodEnd??null)||$item->periodStart>$item->periodEnd||
+            !$strings($item->fields??null)||!$strings($item->payments??null)||!(($item->references??null) instanceof stdClass)||
+            !is_array($item->rows??null)||!array_is_list($item->rows)||count($item->rows)>1000||
+            !is_bool($item->manualTemplatePrepared??null)||
+            array_diff(array_keys((array)$item),['id','objectId','unitId','year','sourceYear','periodStart','periodEnd','fields','rows','references','payments','manualTemplatePrepared']))
+            throw new InvalidArgumentException('Ungültiger Folgejahresentwurf oder verwaiste Einheit.');
+        $ids[$item->id]=true;$key=json_encode([$item->objectId,$item->unitId,$item->year],JSON_THROW_ON_ERROR);
+        if(isset($keys[$key]))throw new InvalidArgumentException('Doppelter Folgejahresentwurf.');$keys[$key]=true;
+        if(($item->fields->wizardYear??null)!==$item->year)throw new InvalidArgumentException('Abweichendes Jahr im Folgejahresentwurf.');
+        nic_contact_migration_fields($item->fields,[(array)$draft->contacts,[]],'Folgejahresentwurf.fields');
+        foreach($item->rows as $row){
+            if(!is_array($row)||count($row)!==4||!is_string($row[0])||!is_array($row[1])||count($row[1])!==6||
+                array_filter($row[1],static fn($v)=>!is_string($v))||!is_array($row[2])||array_filter($row[2],static fn($v)=>!is_string($v))||!($row[3] instanceof stdClass))
+                throw new InvalidArgumentException('Ungültige Kostenposition im Folgejahresentwurf.');
+        }
+        nic_contact_migration_timing($item->rows,[(array)$draft->contacts,[]],'Folgejahresentwurf.rows');
+        foreach((array)$item->references as $values)if(!is_array($values)||array_filter($values,static fn($v)=>!is_string($v)))
+            throw new InvalidArgumentException('Ungültige Referenz im Folgejahresentwurf.');
+        foreach((array)$item->payments as $payment=>$value){
+            $parts=json_decode($payment,true);if(!is_array($parts)||count($parts)!==3||!is_string($parts[0])||!isset($leases[$parts[0]])||
+                $leases[$parts[0]]->unitId!==$item->unitId||!$date($parts[1])||!$date($parts[2]))
+                throw new InvalidArgumentException('Vorauszahlung ohne zugehöriges Mietverhältnis im Folgejahresentwurf.');
+        }
+    }
+    if($active!==''&&!isset($ids[$active]))throw new InvalidArgumentException('Aktiver Folgejahresentwurf fehlt.');
+}
 function nic_master_record_types(): array {
-    return ['objects','units','leases','meters','readings','terms','settlements'];
+    return ['objects','units','leases','meters','readings','terms','settlements','followUpDrafts'];
 }
 function nic_canonical_record_id(mixed $id): bool {
     return is_string($id)&&preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/D',$id)===1;
@@ -1867,6 +1919,7 @@ function nic_master_draft_ids(stdClass $draft): array {
             foreach(nic_contact_migration_list($resident->shortTerm->terms??[],'Untermietkonditionen') as $term)
                 $add('terms',$term->id??null,true);
     }
+    foreach($draft->followUpDrafts??[] as $followUp)$add('followUpDrafts',$followUp->id??null,true);
     return $ids;
 }
 function nic_archive_uses_removed_master(array $records,array $removed,int $depth=0): bool {
@@ -2543,6 +2596,7 @@ function nic_personal_backup_guard(array $current,array $snapshot): array {
         if(($oldDraft->contactVersion??null)!==1||($newDraft->contactVersion??null)!==1||($oldDraft->modelVersion??null)!==2||($newDraft->modelVersion??null)!==2)
             throw new InvalidArgumentException('Die Sicherung verwendet einen abweichenden älteren Datenstand. Bitte wende dich an den Support.');
         if(array_diff_key((array)$oldDraft->contacts,(array)$newDraft->contacts))throw new InvalidArgumentException('Seit dieser Sicherung sind neue Kontakte hinzugekommen.');
+        if(!empty($oldDraft->followUpDrafts)&&nic_backup_json($oldDraft->followUpDrafts)!==nic_backup_json($newDraft->followUpDrafts??[]))throw new InvalidArgumentException('Folgejahresentwürfe wurden seit der Sicherung verändert. Es wird nichts überschrieben.');
         $oldIds=nic_master_draft_ids($oldDraft);$newIds=nic_master_draft_ids($newDraft);
         foreach($oldIds as $type=>$ids)if(array_diff_key($ids,$newIds[$type]??[]))throw new InvalidArgumentException('Seit dieser Sicherung sind neue Stammdaten hinzugekommen.');
         // Financing and resident associations are nested, not in every master inventory.
@@ -2577,7 +2631,7 @@ function nic_personal_backup_summary(array $data,array $documents): array {
     $draft=is_string($raw)?json_decode($raw,true,64,JSON_THROW_ON_ERROR):[];
     [$archive]=nic_archived_settlement_inventory($payload);
     return ['contacts'=>count($draft['contacts']??[]),'objects'=>count($draft['objects']??[]),'units'=>count($draft['units']??[]),
-        'leases'=>count($draft['leases']??[]),'settlements'=>count($archive),'documents'=>count($documents)];
+        'leases'=>count($draft['leases']??[]),'settlements'=>count($archive),'documents'=>count($documents)]+(!empty($draft['followUpDrafts'])?['followUpDrafts'=>count($draft['followUpDrafts'])]:[]);
 }
 function nic_personal_backup_fingerprint(array $records): string {
     return hash('sha256',nic_backup_json($records));
@@ -3466,7 +3520,11 @@ function nic_run(): void {
         if($namespace==='settlement-state'){
             $previous=$stored===false?[]:json_decode($stored['payload'],true,64,JSON_THROW_ON_ERROR);
             $previousDraft=$previous['values']['nic-settlement-draft-v1']??null;
-            $oldVersion=is_string($previousDraft)?(json_decode($previousDraft,true)['contactVersion']??null):null;
+            $oldDraftState=is_string($previousDraft)?json_decode($previousDraft,true):[];
+            $oldVersion=$oldDraftState['contactVersion']??null;
+            if(!empty($oldDraftState['followUpDrafts'])&&!property_exists($versionedDraft??new stdClass(),'followUpDrafts')){
+                $db->rollBack();nic_fail('Folgejahresentwürfe dürfen nicht durch eine ältere Anwendung überschrieben werden. Bitte neu laden.',409);
+            }
             $newVersion=$draftVersion;
             if($previousDraft===null&&$draftRaw!==null&&$newVersion!==1){$db->rollBack();nic_fail('Neue Kontakte benötigen eindeutige Kennungen. Bitte aktualisierte Anwendung öffnen.',409);}
             $allowInitial=$previousDraft===null&&$newVersion===1;

@@ -563,9 +563,9 @@ await page.locator('[data-page="abrechnungen"]').evaluate(el=>el.click());
 const savedSettlements = page.locator('#settlementArchive');
 await savedSettlements.waitFor({state:'visible'});
 assert.equal(await savedSettlements.getByRole('button',{name:/Abrechnungen (öffnen|schließen)/}).count(), 0);
-// The archive year is independent of the draft year and defaults to last calendar year.
+// The archive year is independent of the draft year and defaults to all years.
 const archiveYear=savedSettlements.getByLabel('Jahr',{exact:true});
-assert.equal(await archiveYear.inputValue(),String(new Date().getFullYear()-1));
+assert.equal(await archiveYear.inputValue(),'');
 assert.deepEqual(await archiveYear.locator('option').evaluateAll(options=>options.map(option=>option.value)),['',...Array.from({length:new Date().getFullYear()-1999},(_,i)=>String(new Date().getFullYear()-i))]);
 await page.setViewportSize({width:390,height:844});
 const archiveFilterToggle=savedSettlements.getByRole('button',{name:'Abrechnungen filtern',exact:true});

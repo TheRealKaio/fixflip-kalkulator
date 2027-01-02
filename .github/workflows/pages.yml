@@ -126,9 +126,19 @@ jobs:
           echo "$EXPECTED_SHA  ci-artifacts/$STAGE.tar.gz" | sha256sum --check --strict
           tar -xzf "ci-artifacts/$STAGE.tar.gz"
       - name: Install pinned browser dependencies
+        timeout-minutes: 10
         run: |
-          npm install --prefix /tmp/nic-browser playwright@1.56.1 pdf-lib@1.17.1 pdfjs-dist@4.10.38 --silent
-          /tmp/nic-browser/node_modules/.bin/playwright install --with-deps chromium webkit
+          # A transient npm/apt/CDN stall must not hold the complete release gate open for hours.
+          # Retry the exact pinned dependencies once; still fail closed if either install cannot be verified.
+          for attempt in 1 2; do
+            echo "Install browser dependencies (attempt $attempt/2)"
+            if timeout --kill-after=15s 4m bash -e -c 'npm install --prefix /tmp/nic-browser playwright@1.56.1 pdf-lib@1.17.1 pdfjs-dist@4.10.38 --no-audit --no-fund --loglevel=warn && /tmp/nic-browser/node_modules/.bin/playwright install --with-deps chromium webkit'; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 1 ]; then sleep 5; fi
+          done
+          echo "Pinned browser dependencies could not be installed after two attempts" >&2
+          exit 1
       - name: Install pinned PDF report dependencies
         if: matrix.stage == 'intermediate' || matrix.stage == 'final'
         run: bash scripts/install_ci_pdf_dependencies.sh
