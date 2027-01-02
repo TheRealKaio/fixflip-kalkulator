@@ -15,7 +15,7 @@ const rows=[['umlagefaehig',['Wasser','Verbrauch','2.400,00','245','49','480,00'
 const record=(n,year)=>({id:'record-'+n+'-'+year,objectId:'obj',unitId:'u'+n,year:String(year),objectName:'WEG Test',unit:'WE '+n,tenantName:'Vermieter gesamt',periodStart:year+'-01-01',periodEnd:year+'-12-31',savedAt:'2026-01-01T00:00:00Z',sentAt:'2026-01-01T00:00:00Z',sentBy:'user',pdfId:'pdf-'+n+'-'+year,report:['div','',{},[]],editData:{fields:{objectName:'WEG Test',reviewUnit:'WE '+n,wizardYear:String(year),wizardFrom:year+'-01-01',wizardTo:year+'-12-31',billingLandlord:'owner'},rows,references:{umlagefaehig:['2.400,00','480,00']},payments:{[JSON.stringify(['lease-u'+n,year+'-01-01',year+'-12-31'])]:'1.800,00'},master:JSON.stringify([object,units[n-1],leases.filter(l=>l.unitId==='u'+n)])}});
 const sourceRecords=[record(1,2025),record(2,2025),record(3,2025),record(3,2026),record(1,2024),{...record(1,2025),id:'tenant-report',leaseId:'lease-u1',tenantId:'tenant',tenantName:'Jona Beispielfeld'}];
 const initial={modelVersion:2,contactVersion:1,contacts,objects:[object],units,leases,fields:{},rows:[]};
-async function fixture(browser,privateMode=false){
+async function fixture(browser,privateMode=false,startState=initial,startArchive=sourceRecords){
  const page=await browser.newPage({viewport:{width:1440,height:950}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());page.setDefaultTimeout(7500);
  await page.route('http://localhost/**',route=>{
@@ -25,7 +25,7 @@ async function fixture(browser,privateMode=false){
   if(path==='/checkbox.css')return route.fulfill({contentType:'text/css',path:'assets/checkbox.css'});
   return route.fulfill({contentType:'text/html',body:html});
  });
- let stored={revision:1,payload:{values:{[DK]:JSON.stringify(initial),[AK]:JSON.stringify(sourceRecords)}}};
+ let stored={revision:1,payload:{values:{[DK]:JSON.stringify(startState),[AK]:JSON.stringify(startArchive)}}};
  if(privateMode){
   await page.exposeFunction('fixturePrivateData',async(namespace,value,revision,owner)=>{
    assert.equal(namespace,'settlement-state');assert.equal(owner,'fixture-owner');
@@ -33,7 +33,7 @@ async function fixture(browser,privateMode=false){
    assert.equal(revision,stored.revision);stored={revision:revision+1,payload:value};return {ok:true,revision:stored.revision};
   });
   await page.addInitScript(()=>{window.NICAccess={enabled:true,user:{id:'fixture-owner',role:'user'},init:async()=>true,refresh:async()=>true,privateData:(...args)=>window.fixturePrivateData(...args),privateDocuments:async()=>({records:[],keys:[]})};});
- }else await page.addInitScript(({dk,ak,data,archive})=>{if(!localStorage.getItem(dk))localStorage.setItem(dk,JSON.stringify(data));if(!localStorage.getItem(ak))localStorage.setItem(ak,JSON.stringify(archive));},{dk:DK,ak:AK,data:initial,archive:sourceRecords});
+ }else await page.addInitScript(({dk,ak,data,archive})=>{if(!localStorage.getItem(dk))localStorage.setItem(dk,JSON.stringify(data));if(!localStorage.getItem(ak))localStorage.setItem(ak,JSON.stringify(archive));},{dk:DK,ak:AK,data:startState,archive:startArchive});
  const read=async()=>privateMode?JSON.parse(stored.payload.values[DK]):page.evaluate(key=>JSON.parse(localStorage.getItem(key)),DK);
  const archive=async()=>privateMode?JSON.parse(stored.payload.values[AK]):page.evaluate(key=>JSON.parse(localStorage.getItem(key)),AK);
  await page.goto(url);await page.locator('#archiveFilterJahr').waitFor({state:'attached'});
@@ -161,6 +161,49 @@ async function copy(page,label,targetYear){
    assert.deepEqual(errors,[]);
    console.log('PASS',privateMode?'private revisioned storage':'guest storage','follow-up icon, confirmation, copy, periods, previously saved values, multiple drafts, reload, no archive alteration.');
   }finally{await page.close();}
+  // Real-world conflict: an ordinary, unrelated intake is occupied. Opening
+  // a new archived draft must offer a safe choice rather than a dead-end notice.
+  const working={...initial,fields:{...record(2,2025).editData.fields},rows:record(2,2025).editData.rows,references:record(2,2025).editData.references};
+  const correcting=sourceRecords.map(r=>r.id==='record-2-2025'?{...r,editing:true}:r);
+  const conflict=await fixture(browser,privateMode,working,correcting);
+  const cp=conflict.page;
+  try{
+   await allYears(cp);await cp.setViewportSize({width:390,height:844});
+   const originalArchive=await conflict.archive();
+   await row(cp,'2025 · WEG Test · WE 1 · Vermieter gesamt').getByRole('button',{name:'Ins Zieljahr übernehmen'}).click();
+   await cp.getByRole('dialog',{name:'Abrechnung ins Zieljahr übernehmen'}).getByRole('button',{name:'Übernehmen',exact:true}).click();
+   const sheet=cp.getByRole('dialog',{name:'Welche Erfassung möchtest du öffnen?'});
+   await sheet.waitFor();
+   assert.match(await sheet.innerText(),/2026 · WEG Test · WE 1/);
+   assert.match(await sheet.innerText(),/Bisherige Erfassung: 2025 · WEG Test · WE 2/);
+   for(const width of [320,390,1440]){
+    await cp.setViewportSize({width,height:844});
+    const geometry=await sheet.evaluate(el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,bottom:r.bottom,top:r.top,scroll:el.scrollWidth,width:el.clientWidth,innerWidth:window.innerWidth,innerHeight:window.innerHeight};});
+    assert.ok(geometry.left>=-1&&geometry.right<=geometry.innerWidth+1&&geometry.scroll<=geometry.width+1,JSON.stringify({width,geometry}));
+    if(width<700)assert.ok(Math.abs(geometry.bottom-geometry.innerHeight)<2,JSON.stringify({width,geometry}));
+    else assert.ok(geometry.top>0&&geometry.bottom<geometry.innerHeight,JSON.stringify({width,geometry}));
+   }
+   await cp.setViewportSize({width:390,height:844});
+   await sheet.getByRole('button',{name:'Abbrechen',exact:true}).click();
+   await sheet.waitFor({state:'detached'});
+   const park=await conflict.read();
+   assert.equal(park.fields.wizardYear,'2025');assert.equal(park.fields.reviewUnit,'WE 2');assert.equal(park.followUpDrafts.length,1);
+   const target=()=>row(cp,'2026 · WEG Test · WE 1 · Vermieter gesamt').getByRole('button',{name:'Entwurf öffnen'});
+   await allYears(cp);await target().click();await sheet.waitFor();
+   await sheet.getByRole('button',{name:'Bisherige Erfassung fortsetzen'}).click();
+   await cp.locator('#abrechnung.page.active').waitFor({state:'visible'});
+   assert.equal(await cp.locator('#wizardYear').inputValue(),'2025');assert.equal(await cp.locator('#reviewUnit').inputValue(),'WE 2');
+   assert.equal((await conflict.read()).followUpDrafts.length,1);assert.deepEqual(await conflict.archive(),originalArchive);
+   await allYears(cp);await target().click();await sheet.waitFor();
+   await sheet.getByRole('button',{name:'Verwerfen & Entwurf öffnen',exact:true}).click();
+   await sheet.waitFor({state:'detached'});await cp.locator('#abrechnung.page.active').waitFor({state:'visible'});
+   assert.equal(await cp.locator('#wizardYear').inputValue(),'2026');assert.equal(await cp.locator('#reviewUnit').inputValue(),'WE 1');
+   const after=await conflict.read();assert.equal(after.followUpDrafts.length,1);
+   assert.equal(after.followUpDrafts[0].id,park.followUpDrafts[0].id);assert.deepEqual(after.objects,park.objects);
+   assert.deepEqual(await conflict.archive(),originalArchive.map(r=>r.id==='record-2-2025'?{...r,editing:false}:r));
+   assert.deepEqual(conflict.errors,[]);
+   console.log('PASS',privateMode?'private revisioned storage':'guest storage','conflict sheet: cancel, continue, discard, preserved parked draft and archived PDF state.');
+  }finally{await cp.close();}
  }
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exit(1);});

@@ -21,3 +21,17 @@ const record={year:'2025',periodStart:'2025-01-01',periodEnd:'2025-12-31',editDa
 const before=JSON.stringify(record),draft=create(record,{year:'2026',periodStart:'2026-01-01',periodEnd:'2026-12-31',objectId:'obj',unitId:'unit'});
 assert.equal(JSON.stringify(record),before);assert.deepEqual(draft.rows.map(r=>r[1]),record.editData.rows.map(r=>r[1]));assert.deepEqual(draft.rows[0][3].meter,{});assert.equal(draft.rows[0][3].externalTarget,'');assert.equal(draft.rows[0][3].ocrOriginal,undefined);assert.equal(draft.payments['["lease","2026-01-01","2026-12-31"]'],'1.800,00');assert.equal(draft.fields.wizardYear,'2026');
 console.log('PASS: independent following-year snapshot, leap dates, exact signed/zero values, copied payments, no old evidence or mutation.');
+
+// An interrupted or failed conflict resolution must not remove the ordinary form or parked drafts.
+(async()=>{
+ const vm=require('node:vm');
+ const body=src.slice(src.indexOf('    async function discardBlockingBilling('),src.indexOf('    function showFollowUpSwitchDialog('));
+ const active=[{id:'archive',unitId:'unit',objectId:'obj',year:'2025',editing:true,pdfId:'pdf'}];const parked=[{id:'target'}];
+ const writes=[];let clear=0;
+ const c=vm.createContext({activeFollowUpId:'',hasActiveBillingDraft:()=>true,settlementStorage:{getItem:k=>k==='draft'?'prior-draft':JSON.stringify(active),setItems:o=>writes.push(o)},storageKey:'draft',archiveKey:'archive',settlementArchive:active,settlementPayments:{p:42,q:77},followUpDrafts:parked,billingUnitRecord:()=>({id:'unit',objectId:'obj'}),byId:()=>({value:'2025'}),savedLeases:[{id:'p',unitId:'unit'},{id:'q',unitId:'other'}],settlementPaymentKey:l=>l.id,saveDraft:(status,message,reset,extra)=>{assert.equal(reset,true);assert.equal(JSON.parse(extra.archive)[0].editing,false);return true;},notes:{},clearConfirmedBilling:()=>clear++});
+ vm.runInContext(body,c);
+ await assert.rejects(c.discardBlockingBilling(async()=>{throw Error('offline');},()=>true),/offline/);
+ assert.equal(clear,0);assert.equal(c.settlementPayments.p,42);assert.equal(c.followUpDrafts,parked);assert.equal(c.settlementArchive,active);assert.equal(writes.length,1);
+ await c.discardBlockingBilling(async()=>{},()=>true);assert.equal(clear,1);assert.equal(c.settlementPayments.p,undefined);assert.equal(c.settlementPayments.q,77);assert.equal(c.followUpDrafts,parked);assert.equal(c.settlementArchive[0].editing,false);assert.equal(c.settlementArchive[0].pdfId,'pdf');
+ console.log('PASS: conflict reset rollback, unrelated payments and parked drafts, archive PDF retained.');
+})().catch(error=>{console.error(error);process.exitCode=1;});

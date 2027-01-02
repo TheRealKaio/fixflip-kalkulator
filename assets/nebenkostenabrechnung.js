@@ -6591,14 +6591,91 @@ ${form.elements.fromName.value}`;
     }
     function followUpCanOpen(d){
      if(!followUpPermissions(true)||modelBlocked||ocrRunning||billingCreationRunning)return false;
-     if(!matchFollowUpUnit(d)||followUpYearExists(d)){settlementNotice('Für dieses Folgejahr liegt bereits eine Abrechnung vor oder die Einheit fehlt. Der Entwurf bleibt erhalten.');return false;}
-     if(hasActiveBillingDraft()&&!activeFollowUpId){settlementNotice('Es ist noch ein anderer Erfassungsstand geöffnet. Bitte beende ihn zuerst. Dein Folgejahresentwurf bleibt gespeichert.');return false;}
+     if(!d||!matchFollowUpUnit(d)||!savedObjects.some(o=>o.id===d.objectId)||followUpYearExists(d)){settlementNotice('Für dieses Zieljahr liegt bereits eine Abrechnung vor oder die Einheit fehlt. Der Entwurf bleibt erhalten.');return false;}
      return true;
+    }
+    // Discard only the ordinary active intake, never the independent saved drafts
+    // or archived PDFs. For a cancelled archive correction, restore its existing
+    // archive entry's edit flag as part of the same revisioned state write.
+    async function discardBlockingBilling(confirmStorage,ownsState){
+     if(activeFollowUpId||!hasActiveBillingDraft()||!ownsState())throw Error('Der Erfassungsstand hat sich geändert. Bitte öffne den Entwurf erneut.');
+     const previousDraft=settlementStorage.getItem(storageKey),previousArchive=settlementArchive,previousPayments=settlementPayments,previousFollowUps=followUpDrafts;
+     const previousArchiveValue=settlementStorage.getItem(archiveKey);
+     const unit=billingUnitRecord(),year=String(byId('wizardYear').value);
+     const nextArchive=previousArchive.map(r=>r.editing&&r.unitId===unit?.id&&r.objectId===unit?.objectId&&String(r.year)===year?{...r,editing:false}:r);
+     const archiveChanged=nextArchive.some((r,i)=>r!==previousArchive[i]);
+     settlementPayments={...previousPayments};
+     for(const lease of savedLeases)if(lease.unitId===unit?.id)delete settlementPayments[settlementPaymentKey(lease)];
+     try{
+      if(!saveDraft(notes,'',true,archiveChanged?{[archiveKey]:JSON.stringify(nextArchive)}:null))throw Error(notes.textContent||'Der Arbeitsstand konnte nicht zurückgesetzt werden.');
+      await confirmStorage();
+      if(!ownsState())throw Error('Benutzerkonto gewechselt.');
+     }catch(error){
+      if(ownsState()){
+       settlementPayments=previousPayments;followUpDrafts=previousFollowUps;activeFollowUpId='';
+       settlementArchive=previousArchive;
+       const restore={};if(previousDraft!==null)restore[storageKey]=previousDraft;if(archiveChanged&&previousArchiveValue!==null)restore[archiveKey]=previousArchiveValue;
+       try{if(Object.keys(restore).length)settlementStorage.setItems(restore);}catch{/* Existing visible form and parked drafts remain intact; report the original error. */}
+      }
+      throw error;
+     }
+     if(archiveChanged)settlementArchive=nextArchive;
+     clearConfirmedBilling();
+    }
+    function showFollowUpSwitchDialog(draft){
+     const store=privateSettlementStore,owner=store?.owner,demo=demoStore,account=window.NICAccess?.user?.id;
+     const ownsState=()=>privateSettlementStore===store&&demoStore===demo&&window.NICAccess?.user?.id===account&&(!store||owner===account);
+     const confirmStorage=()=>confirmSettlementStorage(store,owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);
+     return new Promise(resolve=>{
+      const dialog=makeImportEl('dialog',undefined,'card import-assignment-dialog follow-up-switch-dialog');dialog.lang='de';dialog.setAttribute('aria-labelledby','followUpSwitchTitle');
+      const heading=makeImportEl('h3','Welche Erfassung möchtest du öffnen?');heading.id='followUpSwitchTitle';heading.tabIndex=-1;heading.autofocus=true;
+      const handle=makeImportEl('div',undefined,'follow-up-switch-handle');handle.setAttribute('aria-hidden','true');
+      let busy=false,accepted=false;
+      const close=action('',()=>dialog.close());close.className='follow-up-switch-close';close.setAttribute('aria-label','Schließen');close.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14m0-14L5 19"/></svg>';
+      const header=makeImportEl('div',undefined,'follow-up-switch-header');header.append(heading,close);
+      const introduction=makeImportEl('p','Eine andere Abrechnung ist noch in Bearbeitung.');
+      const currentDetails=[byId('wizardYear').value,byId('objectName').value,byId('reviewUnit').value].filter(Boolean).join(' · ');
+      const current=makeImportEl('p',currentDetails?'Bisherige Erfassung: '+currentDetails:'','follow-up-switch-current muted');current.hidden=!currentDetails;
+      const object=savedObjects.find(o=>o.id===draft.objectId),unit=matchFollowUpUnit(draft);
+      const selected=makeImportEl('div',undefined,'follow-up-switch-selected');selected.append(makeImportEl('span','Gespeicherter Entwurf'),makeImportEl('strong',[draft.year,object?.fields.propertyName,unit?.name].filter(Boolean).join(' · ')));
+      const status=makeImportEl('p','','follow-up-switch-status');status.setAttribute('role','status');status.hidden=true;
+      const showError=message=>{status.hidden=false;status.textContent=message;};
+      const resume=action('Bisherige Erfassung fortsetzen',()=>{
+       if(!ownsState()||!followUpPermissions(true)){dialog.close();return;}
+       dialog.close();root.querySelector('[data-page="abrechnung"]').click();
+      });
+      const discard=action('Verwerfen & Entwurf öffnen',async()=>{
+       if(busy)return;
+       busy=true;for(const button of [resume,discard,cancel,close])button.disabled=true;
+       status.hidden=true;status.textContent='';
+       try{
+        await confirmStorage();
+        const latest=followUpDrafts.find(d=>d.id===draft.id);
+        if(!ownsState()||!followUpCanOpen(latest)||activeFollowUpId||!hasActiveBillingDraft())throw Error('Der Erfassungsstand hat sich geändert. Bitte öffne den Entwurf erneut.');
+        await discardBlockingBilling(confirmStorage,ownsState);
+        if(!ownsState())throw Error('Benutzerkonto gewechselt.');
+        accepted=true;dialog.close();
+       }catch(error){showError(error.message||'Die bisherige Erfassung konnte nicht verworfen werden. Bitte erneut versuchen.');}
+       finally{busy=false;for(const button of [resume,discard,cancel,close])button.disabled=false;}
+      });discard.classList.add('settlement-highlight');
+      const explanation=makeImportEl('p','Nur die bisherige laufende Erfassung wird verworfen. Gespeicherte Abrechnungen und Entwürfe bleiben erhalten.','muted');
+      const cancel=action('Abbrechen',()=>dialog.close());cancel.className='follow-up-switch-cancel';
+      const actions=makeImportEl('div',undefined,'follow-up-switch-actions');actions.append(resume,discard);
+      dialog.append(handle,header,introduction,current,selected,actions,explanation,status,cancel);
+      dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
+      dialog.addEventListener('close',()=>{dialog.remove();resolve(accepted);},{once:true});
+      root.append(dialog);dialog.showModal();
+     });
     }
     async function openFollowUpDraft(draft){
      if(followUpOpening||!followUpCanOpen(draft))return false;
      followUpOpening=true;
-     try{return await openFollowUpDraftInternal(draft);}finally{followUpOpening=false;}
+     try{
+      if(hasActiveBillingDraft()&&!activeFollowUpId&&!await showFollowUpSwitchDialog(draft))return false;
+      const latest=followUpDrafts.find(d=>d.id===draft.id);
+      if(!followUpCanOpen(latest))return false;
+      return await openFollowUpDraftInternal(latest);
+     }finally{followUpOpening=false;}
     }
     async function openFollowUpDraftInternal(draft){
      const store=privateSettlementStore,owner=store?.owner,demo=demoStore;
@@ -17197,6 +17274,27 @@ ${form.elements.fromName.value}`;
       .archive-icon-button svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
       .archive-actions .archive-follow-up-button{color:var(--nic-green,#075c55)}
       .follow-up-dialog #followUpDialogTitle:focus{outline:none;box-shadow:none}
+      .follow-up-switch-dialog{width:min(520px,calc(100% - 32px));padding:20px;overflow:auto;overscroll-behavior:contain}
+      .follow-up-switch-header{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+      .follow-up-switch-header h3{margin:0;min-width:0;line-height:1.35}
+      .follow-up-switch-header h3:focus{outline:none;box-shadow:none}
+      .follow-up-switch-close{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;min-width:44px;border:0;background:transparent;padding:0;color:var(--nic-ink)}
+      .follow-up-switch-close svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+      .follow-up-switch-dialog>p{margin:12px 0;overflow-wrap:anywhere}
+      .follow-up-switch-current{font-size:var(--nic-subtext-font-size,14px)}
+      .follow-up-switch-current[hidden],.follow-up-switch-status[hidden]{display:none!important}
+      .follow-up-switch-selected{display:grid;gap:4px;padding:12px;border-radius:8px;background:#edf4fc;overflow-wrap:anywhere}
+      .follow-up-switch-selected span{color:var(--nic-green);font-size:var(--nic-subtext-font-size,14px);font-weight:650}
+      .follow-up-switch-actions{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+      .follow-up-switch-actions button{width:100%;min-height:44px;white-space:normal;overflow-wrap:anywhere}
+      .follow-up-switch-cancel{display:block;width:100%;min-height:44px;padding:10px 0;border:0;background:transparent;color:var(--nic-green);font-weight:650;text-align:center}
+      .follow-up-switch-status{color:var(--nic-ink);background:#fff7d9;padding:8px;border-radius:6px}
+      .follow-up-switch-handle{display:none}
+      @media(max-width:700px) and (orientation:portrait){
+       .follow-up-switch-dialog{position:fixed;inset:auto 0 0;margin:0 auto;width:100%;max-width:100%;max-height:min(90dvh,calc(100dvh - 16px));padding:14px 18px max(16px,env(safe-area-inset-bottom));border-radius:16px 16px 0 0}
+       .follow-up-switch-handle{display:block;width:40px;height:4px;margin:0 auto 12px;border-radius:4px;background:#c7cecb}
+      }
+
       .archive-follow-up-draft{padding-inline:8px;background:#edf4fc;border-radius:8px}.archive-follow-up-draft .archive-link{font-weight:600;flex:1 1 auto}
       .follow-up-open{color:var(--nic-green,#075c55);border:1px solid currentColor;border-radius:7px;padding:8px 12px;min-height:36px}
       .follow-up-years{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-block:12px}.follow-up-year{display:grid;gap:4px;padding:12px;border-radius:8px;background:#edf4fc}.follow-up-target-year{background:#edf7f1;color:#075c55;text-align:center;padding-inline:6px;min-width:0}.follow-up-year strong,.follow-up-year-picker input{font-size:clamp(18px,6vw,1.55em);font-weight:700;line-height:1.25}.follow-up-year-picker{display:grid;grid-template-columns:minmax(20px,1fr) minmax(0,3.8em) minmax(20px,1fr);align-items:center;min-width:0;gap:0}.follow-up-year-picker input{color:inherit;background:transparent;border:0;border-bottom:1px solid #81a99d;border-radius:0;text-align:center;width:100%;min-width:0;padding:2px 0;box-shadow:none}.follow-up-year-arrow{display:grid;place-items:center;min-width:0;width:100%;min-height:44px;padding:0;border:0;background:transparent;color:inherit;box-shadow:none}.follow-up-year-arrow svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.follow-up-year-arrow:disabled{opacity:.35;cursor:default}.follow-up-year-hint{margin:-6px 0 12px;text-align:center;font-size:var(--nic-hint-font-size,12px)}.follow-up-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}.follow-up-actions button{flex:1 1 120px}.follow-up-notice{margin:8px 0;padding:10px 12px;background:#fff7d9;border:1px solid #eadca6;border-radius:8px;line-height:1.4}.follow-up-notice[hidden]{display:none!important}
